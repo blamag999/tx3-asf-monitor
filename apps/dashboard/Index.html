@@ -1,62 +1,185 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><style>
-:root{color-scheme:dark;font:15px system-ui;background:#101819;color:#e1ece8}
-body{max-width:1080px;margin:auto;padding:18px}header,.grid,nav{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-header{justify-content:space-between}select,article,section{background:#1a2628;border:1px solid #344646;border-radius:8px;padding:10px}
-article{flex:1 1 142px}small{color:#acc3bd}strong{display:block;font-size:20px}section{margin:12px 0;overflow:auto}
-h1{font-size:24px}h2{font-size:18px}canvas{width:100%;height:145px}p{margin:.5em 0}#status{color:#f0c889}select{color:inherit}
-</style></head><body><header><h1>TX3 · Giám sát ASF</h1><nav><label>Thiết bị <select id="device"></select></label>
-<label>Lịch sử <select id="days"><option value="1">24 giờ</option><option value="7">7 ngày</option><option value="30">30 ngày</option></select></label></nav></header>
-<p id="status" aria-live="polite"></p><main id="content"></main><script>
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><style>
+:root{color-scheme:dark;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#edf4fb;background:#0c1219;--panel:#17212b;--line:#31404e;--muted:#a8b9c8;--mint:#74e7cc}
+*{box-sizing:border-box}body{max-width:1152px;margin:auto;padding:28px 24px 48px}
+header,.heading,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+header{padding-bottom:16px;border-bottom:1px solid var(--line)}h1,h2,h3,p{margin:0}
+h1{font-size:clamp(24px,4vw,34px);letter-spacing:-.04em}h2{font-size:20px}h3{font-size:15px}
+section{margin-top:24px}.heading{margin-bottom:10px}small,label,.muted,summary{color:var(--muted)}
+select,button{font:inherit;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+button,summary,select{cursor:pointer}button[aria-pressed=true]{border-color:var(--mint);color:var(--mint);background:#19372f}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.grid,.charts,.bot{display:grid;gap:12px}.grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+article,.panel{min-width:0;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.value{display:block;font-size:clamp(24px,3vw,38px);letter-spacing:-.04em;line-height:1.35}
+strong,td{font-variant-numeric:tabular-nums}.value small{font-size:.5em;letter-spacing:0}
+progress{width:100%;height:5px;accent-color:var(--mint);display:block;margin-top:9px}
+summary{padding:10px 0;width:fit-content}.details{display:flex;flex-wrap:wrap;gap:10px 24px}
+.bot{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:16px 32px}
+.badge{display:inline-block;margin-left:10px;border-radius:99px;background:#273644;padding:2px 9px;font-size:12px}
+.active{background:#163d34;color:var(--mint)}.warn{color:#f5c475}
+.game{font-size:22px;font-weight:650;overflow-wrap:anywhere}.stat{display:block;font-size:20px}
+.bot details{grid-column:1/-1;border-top:1px solid var(--line)}.bot+.bot{margin-top:10px}
+table{width:100%;border-collapse:collapse}td,th{text-align:right;padding:8px 4px;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left;overflow-wrap:anywhere}th{font-size:13px;color:var(--muted)}
+.charts{grid-template-columns:1fr 1fr}canvas{width:100%;height:120px;display:block}.ranges{display:flex;gap:4px}
+@media(max-width:720px){body{padding:18px 14px}.grid,.bot{grid-template-columns:1fr 1fr}.charts{grid-template-columns:1fr}.bot-main{grid-column:1/-1}.bot{gap:12px}article,.panel{padding:13px}button,select,summary{min-height:44px}}
+</style></head><body>
+<header><div><h1>TX3 · Giám sát hệ thống</h1><small id="status" role="status">Đang tải…</small></div>
+<label>Thiết bị <select id="device"></select></label></header>
+<main id="content"></main>
+<script>
 const el=id=>document.getElementById(id), missing='Thiếu dữ liệu';
-const fmt=(n,unit='',div=1)=>n==null?missing:(n/div).toLocaleString('vi-VN',{maximumFractionDigits:2})+' '+unit;
+const numeric=Number.isFinite;
+const number=n=>n.toLocaleString('vi-VN',{maximumFractionDigits:2});
+const fmt=(n,u='')=>numeric(n)?(number(n)+' '+u).trim():missing;
 const clock=t=>new Date(t*1000).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
-function node(parent,tag,text){const child=document.createElement(tag);if(text!=null)child.textContent=text;parent.append(child);return child;}
-function block(title){const s=node(el('content'),'section');node(s,'h2',title);return s;}
-function chart(s,data,index,label,color){
-  node(s,'p',label);const c=node(s,'canvas');c.width=960;c.height=145;c.setAttribute('aria-label',label);
-  const g=c.getContext('2d'),pts=data.points,values=pts.map(p=>p[index]).filter(Number.isFinite);
-  if(!values.length){node(s,'small',missing);return;}
-  const lo=Math.min(0,...values), hi=Math.max(1,...values);
-  node(s,'small',fmt(lo)+' – '+fmt(hi)+' · '+clock(data.since)+' → '+clock(data.now)+' · Khoảng trống: thiếu dữ liệu');
-  let prev=null;g.strokeStyle=color;g.fillStyle=color;g.lineWidth=2;g.beginPath();
-  for(const p of pts){
-    if(p[index]==null){prev=null;continue;}
-    const x=(p[0]-data.since)/(data.now-data.since)*960,y=140-(p[index]-lo)/(hi-lo)*135;
-    if(prev && p[0]-prev<=450)g.lineTo(x,y);else g.moveTo(x,y);
-    g.fillRect(x,y,2,2);prev=p[0];
-  }g.stroke();
+function bytes(n){
+  if(!numeric(n))return missing;
+  const i=n>=2**30?3:n>=2**20?2:n>=1024?1:0;
+  return fmt(n/1024**i,['B','KiB','MiB','GiB'][i]);
 }
-function render(d){
-  el('content').replaceChildren();el('device').replaceChildren(...d.devices.map(v=>new Option(v,v)));
-  if(!d.device){el('status').textContent='Chưa có mẫu đo';return;}
-  el('device').value=d.device;
-  el('status').textContent=d.latest?(d.now-d.latest.t>600?'Dữ liệu cũ · ':'Mẫu mới nhất · ')+clock(d.latest.t):missing;
-  if(d.latest){
-    const m=d.latest.m,s=block('Hệ thống'),grid=node(s,'div');grid.className='grid';
-    const mib=k=>fmt(m[k],'MiB',1048576);
-    for(const [k,v] of Object.entries({'CPU':fmt(m.cpu,'%'),'Tải 1 phút':fmt(m.load),'Tần số':fmt(m.mhz,'MHz'),
-      'Nhiệt độ':fmt(m.temp,'°C'),'RAM':mib('ram')+' / '+mib('ramTotal'),'ZRAM':mib('zram')+' / '+mib('zramTotal'),
-      'Đĩa gốc':mib('disk')+' / '+mib('diskTotal'),'Đã chạy':fmt(m.uptime,'giờ',3600),'Bộ nhớ ASF':mib('asfMem')})){
-      const a=node(grid,'article');node(a,'small',k);node(a,'strong',v);
-    }
-    const a=d.latest.asf,b=block('ArchiSteamFarm');
-    node(b,'p','Phiên bản '+(a.Version??missing)+' · Khởi động '+(a.ProcessStartTime??missing));
-    if(!a.bots?.length)node(b,'p',a.bots?'Không có bot':missing);
-    const flag=v=>v==null?missing:v?'Có':'Không';
-    for(const bot of a.bots||[]){
-      node(b,'h3',bot.BotName??missing);node(b,'p','Đăng nhập: '+flag(bot.IsConnectedAndLoggedOn)+' · Đang farm: '+flag(bot.NowFarming)+' · Tạm dừng: '+flag(bot.Paused));
-      node(b,'p','Thẻ còn lại: '+fmt(bot.remaining)+' · Ước tính: '+(bot.TimeRemaining??missing));
-      for(const [label,list] of [['Đang chơi',bot.CurrentGamesFarming],['Hàng đợi',bot.GamesToFarm]]){
-        node(b,'h4',label);if(!list?.length)node(b,'p',list?'Trống':missing);
-        for(const game of list||[])node(b,'p',(game.GameName??missing)+' (#'+game.AppID+') · '+fmt(game.CardsRemaining,'thẻ')+' · '+fmt(game.HoursPlayed,'giờ'));
-      }
+function duration(seconds){
+  if(!numeric(seconds))return missing;
+  const parts=[Math.floor(seconds/86400),Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60];
+  return parts.map((n,i)=>n?n+' '+['ngày','giờ','phút'][i]:'').filter(Boolean).join(' ')||fmt(Math.floor(seconds),'giây');
+}
+function estimate(raw){
+  if(!raw)return missing;
+  const m=/^(?:(\d+)\.)?(\d+):(\d+):(\d+)(?:\.\d+)?$/.exec(raw);
+  return m?duration(Number(m[1]||0)*86400+Number(m[2])*3600+Number(m[3])*60+Number(m[4])):raw;
+}
+function node(parent,tag,text,cls){
+  const x=document.createElement(tag);
+  if(text!=null)x.textContent=text;
+  if(cls)x.className=cls;
+  parent.append(x);return x;
+}
+function section(title){
+  const box=node(el('content'),'section'),head=node(box,'div',null,'heading');
+  node(head,'h2',title);return {box,head};
+}
+function disclosure(parent,key,title){
+  const det=node(parent,'details');det.dataset.key=key;
+  node(det,'summary',title);return det;
+}
+function system(m){
+  const {box,head}=section('Hệ thống TX3');
+  node(head,'small','Đã chạy · '+duration(m.uptime));
+  const grid=node(box,'div',null,'grid');
+  function metric(label,n,unit,caption,meter){
+    const card=node(grid,'article');node(card,'small',label);
+    const value=node(card,'strong',numeric(n)?number(n):'—','value');
+    if(numeric(n))node(value,'small',' '+unit);
+    else node(card,'small',missing);
+    if(caption)node(card,'small',caption);
+    if(meter && numeric(n)){
+      const p=node(card,'progress');p.max=100;p.value=n;p.setAttribute('aria-label',label);
     }
   }
-  const n=block('Lưu lượng eth0');for(const p of d.net)node(n,'p',p.key+' · Nhận '+fmt(p.rx,'MiB',1048576)+' ('+p.nrx+' mẫu) · Gửi '+fmt(p.tx,'MiB',1048576)+' ('+p.ntx+' mẫu)');
-  const s=block('Lịch sử hệ thống');chart(s,d,1,'CPU (%)','#78dfb4');chart(s,d,2,'Nhiệt độ (°C)','#f0ae75');
+  metric('CPU',m.cpu,'%','Tải 1 phút · '+fmt(m.load));
+  metric('Nhiệt độ',m.temp,'°C');
+  for(const [label,k] of [['RAM','ram'],['Đĩa gốc','disk']]){
+    const total=m[k+'Total'];
+    metric(label,numeric(m[k])&&total>0?100*m[k]/total:null,'%',null,true);
+  }
+  const detail=disclosure(box,'system','Chi tiết hệ thống'),list=node(detail,'div',null,'panel details');
+  for(const [label,value] of [['Tần số',fmt(m.mhz,'MHz')],['RAM',bytes(m.ram)+' / '+bytes(m.ramTotal)],
+    ['Đĩa gốc',bytes(m.disk)+' / '+bytes(m.diskTotal)],['ZRAM',bytes(m.zram)+' / '+bytes(m.zramTotal)],['Bộ nhớ ASF',bytes(m.asfMem)]])
+    node(list,'p',label+' · '+value);
 }
-let seq=0;
-function refresh(){const id=++seq;google.script.run.withSuccessHandler(d=>{if(id===seq)render(d);})
-  .withFailureHandler(()=>{if(id===seq)el('status').textContent='Không tải được dữ liệu';}).snapshot(el('device').value,Number(el('days').value));}
-el('device').onchange=el('days').onchange=refresh;refresh();setInterval(refresh,60000);
+function table(parent,headers,rows){
+  const t=node(parent,'table'),head=node(node(t,'thead'),'tr'),body=node(t,'tbody');
+  headers.forEach(k=>node(head,'th',k).scope='col');
+  rows.forEach(values=>{const r=node(body,'tr');values.forEach(v=>node(r,'td',v));});
+}
+function farming(a){
+  const {box,head}=section('ArchiSteamFarm');
+  const start=Date.parse(a.ProcessStartTime);
+  node(head,'small','Phiên bản '+(a.Version??missing)+' · Khởi động '+(numeric(start)?clock(start/1000):missing));
+  if(!a.bots?.length)node(box,'p',a.bots?'Không có bot':missing,'panel');
+  for(const [i,b] of (a.bots||[]).entries()){
+    const card=node(box,'article',null,'bot'),main=node(card,'div',null,'bot-main');
+    const name=node(main,'h3',b.BotName??missing);
+    const state=b.IsConnectedAndLoggedOn===false?'Mất kết nối':b.Paused?'Tạm dừng':b.NowFarming?'Đang farm':
+      b.IsConnectedAndLoggedOn && b.NowFarming===false?'Đang chờ':missing;
+    node(name,'span',state,'badge '+(state==='Đang farm'?'active':state==='Đang chờ'?'':'warn'));
+    if(!b.CurrentGamesFarming?.length)node(main,'p',b.CurrentGamesFarming?'Chưa chơi game':'Game đang chơi · '+missing);
+    for(const g of b.CurrentGamesFarming||[]){
+      node(main,'p',g.GameName??missing,'game');
+      node(main,'small','AppID '+g.AppID+' · '+fmt(g.CardsRemaining,'thẻ')+' · '+fmt(g.HoursPlayed,'giờ'));
+    }
+    for(const [label,v] of [['Tổng thẻ còn',fmt(b.remaining)],['Ước tính',estimate(b.TimeRemaining)]]){
+      const stat=node(card,'div');node(stat,'small',label);node(stat,'strong',v,'stat');
+    }
+    const q=b.GamesToFarm,det=disclosure(card,'bot/'+(b.BotName??i),'Hàng đợi'+(q?' · '+q.length+' game':''));
+    if(q?.length)table(det,['Game / AppID','Thẻ còn','Giờ chơi'],q.map(g=>[(g.GameName??missing)+' · '+g.AppID,fmt(g.CardsRemaining),fmt(g.HoursPlayed)]));
+    else node(det,'p',q?'Hàng đợi trống':missing);
+  }
+}
+function network(net){
+  const {box}=section('Lưu lượng eth0'),panel=node(box,'div',null,'panel');
+  if(!net.some(p=>numeric(p.rx)||numeric(p.tx))){node(panel,'p','Chưa có số đo lưu lượng eth0','muted');return;}
+  table(panel,['Kỳ','Nhận','Gửi'],net.map((p,i)=>[['Hôm nay','Tháng này','Năm nay'][i],
+    bytes(p.rx)+' · '+p.nrx+' mẫu',bytes(p.tx)+' · '+p.ntx+' mẫu']));
+}
+function plot(parent,d,index,label,unit,color){
+  const card=node(parent,'article');node(card,'h3',label);
+  const values=d.points.map(p=>p[index]).filter(numeric);
+  if(values.length<2){
+    node(card,'p',values.length?fmt(values[0],unit)+' · Đã có 1 mẫu, chờ mẫu tiếp theo':missing,'muted');return;
+  }
+  const lo=Math.min(...values),hi=Math.max(...values);
+  node(card,'small',fmt(lo,unit)+' – '+fmt(hi,unit));
+  const c=node(card,'canvas');c.width=720;c.height=140;c.setAttribute('aria-label',label);
+  const g=c.getContext('2d');g.strokeStyle='#31404e';
+  for(const y of [5,70,135]){g.beginPath();g.moveTo(0,y);g.lineTo(720,y);g.stroke();}
+  g.strokeStyle=g.fillStyle=color;g.lineWidth=2;g.beginPath();
+  let prev=null;
+  for(const p of d.points){
+    if(!numeric(p[index])){prev=null;continue;}
+    const x=2+716*(p[0]-d.since)/(d.now-d.since),y=hi===lo?70:135-130*(p[index]-lo)/(hi-lo);
+    if(prev!==null && p[0]-prev<=450)g.lineTo(x,y);else g.moveTo(x,y);
+    g.fillRect(x-1,y-1,2,2);prev=p[0];
+  }
+  g.stroke();node(card,'small',clock(d.since)+' → '+clock(d.now));
+}
+let days=1,seq=0,lastDevice='';
+function render(d){
+  const same=d.device===lastDevice,scroll=window.scrollY;
+  const open=new Set([...document.querySelectorAll('details[open]')].map(x=>x.dataset.key));
+  const focus=document.activeElement,focusKey=focus.parentElement?.dataset.key,focusDays=focus.dataset.days;
+  el('content').replaceChildren();
+  el('device').replaceChildren(...d.devices.map(v=>new Option(v,v)));
+  lastDevice=d.device;
+  if(!d.device){el('status').textContent='Chưa có mẫu đo';return;}
+  el('device').value=d.device;
+  const stale=d.latest && d.now-d.latest.t>600;
+  el('status').className=stale?'warn':'';
+  el('status').textContent=d.latest?(stale?'Dữ liệu cũ · ':'Cập nhật lúc ')+clock(d.latest.t):missing;
+  if(d.latest){system(d.latest.m);farming(d.latest.asf);}
+  network(d.net);
+  const {box,head}=section('Lịch sử hệ thống'),picker=node(head,'div',null,'ranges');
+  for(const [n,title] of [[1,'24 giờ'],[7,'7 ngày'],[30,'30 ngày']]){
+    const btn=node(picker,'button',title);btn.dataset.days=n;btn.setAttribute('aria-pressed',String(days===n));
+    btn.onclick=()=>{days=n;refresh();};
+  }
+  const charts=node(box,'div',null,'charts');
+  plot(charts,d,1,'CPU','%','#74e7cc');plot(charts,d,2,'Nhiệt độ','°C','#f5c475');
+  if(same){
+    document.querySelectorAll('details').forEach(det=>{
+      det.open=open.has(det.dataset.key);
+      if(focusKey===det.dataset.key)det.querySelector('summary').focus({preventScroll:true});
+    });
+    if(focusDays)picker.querySelector('[data-days="'+focusDays+'"]')?.focus({preventScroll:true});
+    window.scrollTo(0,scroll);
+  }
+}
+function refresh(){
+  const id=++seq;
+  google.script.run.withSuccessHandler(d=>{if(id===seq)render(d);})
+    .withFailureHandler(()=>{if(id===seq)el('status').textContent='Không tải được dữ liệu · sẽ thử lại';})
+    .snapshot(el('device').value,days);
+}
+el('device').onchange=refresh;refresh();setInterval(refresh,60000);
 </script></body></html>
