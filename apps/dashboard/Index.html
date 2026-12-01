@@ -1,0 +1,62 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><style>
+:root{color-scheme:dark;font:15px system-ui;background:#101819;color:#e1ece8}
+body{max-width:1080px;margin:auto;padding:18px}header,.grid,nav{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+header{justify-content:space-between}select,article,section{background:#1a2628;border:1px solid #344646;border-radius:8px;padding:10px}
+article{flex:1 1 142px}small{color:#acc3bd}strong{display:block;font-size:20px}section{margin:12px 0;overflow:auto}
+h1{font-size:24px}h2{font-size:18px}canvas{width:100%;height:145px}p{margin:.5em 0}#status{color:#f0c889}select{color:inherit}
+</style></head><body><header><h1>TX3 · Giám sát ASF</h1><nav><label>Thiết bị <select id="device"></select></label>
+<label>Lịch sử <select id="days"><option value="1">24 giờ</option><option value="7">7 ngày</option><option value="30">30 ngày</option></select></label></nav></header>
+<p id="status" aria-live="polite"></p><main id="content"></main><script>
+const el=id=>document.getElementById(id), missing='Thiếu dữ liệu';
+const fmt=(n,unit='',div=1)=>n==null?missing:(n/div).toLocaleString('vi-VN',{maximumFractionDigits:2})+' '+unit;
+const clock=t=>new Date(t*1000).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
+function node(parent,tag,text){const child=document.createElement(tag);if(text!=null)child.textContent=text;parent.append(child);return child;}
+function block(title){const s=node(el('content'),'section');node(s,'h2',title);return s;}
+function chart(s,data,index,label,color){
+  node(s,'p',label);const c=node(s,'canvas');c.width=960;c.height=145;c.setAttribute('aria-label',label);
+  const g=c.getContext('2d'),pts=data.points,values=pts.map(p=>p[index]).filter(Number.isFinite);
+  if(!values.length){node(s,'small',missing);return;}
+  const lo=Math.min(0,...values), hi=Math.max(1,...values);
+  node(s,'small',fmt(lo)+' – '+fmt(hi)+' · '+clock(data.since)+' → '+clock(data.now)+' · Khoảng trống: thiếu dữ liệu');
+  let prev=null;g.strokeStyle=color;g.fillStyle=color;g.lineWidth=2;g.beginPath();
+  for(const p of pts){
+    if(p[index]==null){prev=null;continue;}
+    const x=(p[0]-data.since)/(data.now-data.since)*960,y=140-(p[index]-lo)/(hi-lo)*135;
+    if(prev && p[0]-prev<=450)g.lineTo(x,y);else g.moveTo(x,y);
+    g.fillRect(x,y,2,2);prev=p[0];
+  }g.stroke();
+}
+function render(d){
+  el('content').replaceChildren();el('device').replaceChildren(...d.devices.map(v=>new Option(v,v)));
+  if(!d.device){el('status').textContent='Chưa có mẫu đo';return;}
+  el('device').value=d.device;
+  el('status').textContent=d.latest?(d.now-d.latest.t>600?'Dữ liệu cũ · ':'Mẫu mới nhất · ')+clock(d.latest.t):missing;
+  if(d.latest){
+    const m=d.latest.m,s=block('Hệ thống'),grid=node(s,'div');grid.className='grid';
+    const mib=k=>fmt(m[k],'MiB',1048576);
+    for(const [k,v] of Object.entries({'CPU':fmt(m.cpu,'%'),'Tải 1 phút':fmt(m.load),'Tần số':fmt(m.mhz,'MHz'),
+      'Nhiệt độ':fmt(m.temp,'°C'),'RAM':mib('ram')+' / '+mib('ramTotal'),'ZRAM':mib('zram')+' / '+mib('zramTotal'),
+      'Đĩa gốc':mib('disk')+' / '+mib('diskTotal'),'Đã chạy':fmt(m.uptime,'giờ',3600),'Bộ nhớ ASF':mib('asfMem')})){
+      const a=node(grid,'article');node(a,'small',k);node(a,'strong',v);
+    }
+    const a=d.latest.asf,b=block('ArchiSteamFarm');
+    node(b,'p','Phiên bản '+(a.Version??missing)+' · Khởi động '+(a.ProcessStartTime??missing));
+    if(!a.bots?.length)node(b,'p',a.bots?'Không có bot':missing);
+    const flag=v=>v==null?missing:v?'Có':'Không';
+    for(const bot of a.bots||[]){
+      node(b,'h3',bot.BotName??missing);node(b,'p','Đăng nhập: '+flag(bot.IsConnectedAndLoggedOn)+' · Đang farm: '+flag(bot.NowFarming)+' · Tạm dừng: '+flag(bot.Paused));
+      node(b,'p','Thẻ còn lại: '+fmt(bot.remaining)+' · Ước tính: '+(bot.TimeRemaining??missing));
+      for(const [label,list] of [['Đang chơi',bot.CurrentGamesFarming],['Hàng đợi',bot.GamesToFarm]]){
+        node(b,'h4',label);if(!list?.length)node(b,'p',list?'Trống':missing);
+        for(const game of list||[])node(b,'p',(game.GameName??missing)+' (#'+game.AppID+') · '+fmt(game.CardsRemaining,'thẻ')+' · '+fmt(game.HoursPlayed,'giờ'));
+      }
+    }
+  }
+  const n=block('Lưu lượng eth0');for(const p of d.net)node(n,'p',p.key+' · Nhận '+fmt(p.rx,'MiB',1048576)+' ('+p.nrx+' mẫu) · Gửi '+fmt(p.tx,'MiB',1048576)+' ('+p.ntx+' mẫu)');
+  const s=block('Lịch sử hệ thống');chart(s,d,1,'CPU (%)','#78dfb4');chart(s,d,2,'Nhiệt độ (°C)','#f0ae75');
+}
+let seq=0;
+function refresh(){const id=++seq;google.script.run.withSuccessHandler(d=>{if(id===seq)render(d);})
+  .withFailureHandler(()=>{if(id===seq)el('status').textContent='Không tải được dữ liệu';}).snapshot(el('device').value,Number(el('days').value));}
+el('device').onchange=el('days').onchange=refresh;refresh();setInterval(refresh,60000);
+</script></body></html>
