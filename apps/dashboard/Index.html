@@ -1,32 +1,42 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><style>
-:root{color-scheme:dark;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#edf4fb;background:#0c1219;--panel:#17212b;--line:#31404e;--muted:#a8b9c8;--mint:#74e7cc}
-*{box-sizing:border-box}body{max-width:1152px;margin:auto;padding:28px 24px 48px}
-header,.heading,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
-header{padding-bottom:16px;border-bottom:1px solid var(--line)}h1,h2,h3,p{margin:0}
-h1{font-size:clamp(24px,4vw,34px);letter-spacing:-.04em}h2{font-size:20px}h3{font-size:15px}
-section{margin-top:24px}.heading{margin-bottom:10px}small,label,.muted,summary{color:var(--muted)}
-select,button{font:inherit;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
-button,summary,select{cursor:pointer}button[aria-pressed=true]{border-color:var(--mint);color:var(--mint);background:#19372f}
-:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
-.grid,.charts,.bot{display:grid;gap:12px}.grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-article,.panel{min-width:0;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
-.value{display:block;font-size:clamp(24px,3vw,38px);letter-spacing:-.04em;line-height:1.35}
-strong,td{font-variant-numeric:tabular-nums}.value small{font-size:.5em;letter-spacing:0}
-progress{width:100%;height:5px;accent-color:var(--mint);display:block;margin-top:9px}
-summary{padding:10px 0;width:fit-content}.details{display:flex;flex-wrap:wrap;gap:10px 24px}
-.bot{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:16px 32px}
-.badge{display:inline-block;margin-left:10px;border-radius:99px;background:#273644;padding:2px 9px;font-size:12px}
-.active{background:#163d34;color:var(--mint)}.warn{color:#f5c475}
-.game{font-size:22px;font-weight:650;overflow-wrap:anywhere}.stat{display:block;font-size:20px}
-.bot details{grid-column:1/-1;border-top:1px solid var(--line)}.bot+.bot{margin-top:10px}
-table{width:100%;border-collapse:collapse}td,th{text-align:right;padding:8px 4px;border-bottom:1px solid var(--line)}
-td:first-child,th:first-child{text-align:left;overflow-wrap:anywhere}th{font-size:13px;color:var(--muted)}
-.charts{grid-template-columns:1fr 1fr}canvas{width:100%;height:120px;display:block}.ranges{display:flex;gap:4px}
-@media(max-width:720px){body{padding:18px 14px}.grid,.bot{grid-template-columns:1fr 1fr}.charts{grid-template-columns:1fr}.bot-main{grid-column:1/-1}.bot{gap:12px}article,.panel{padding:13px}button,select,summary{min-height:44px}}
-</style></head><body>
+/* Compact operations dashboard; native controls and system fonts keep it self-contained. */
+:root{color-scheme:dark;font:16px/1.5 "Segoe UI",system-ui,sans-serif;--bg:#0f172a;--surface:#1b2538;--line:#45556d;--text:#f8fafc;--muted:#b3c1d5;--green:#89efa9;--amber:#ffcc83;--radius:16px;background:var(--bg);color:var(--text)}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top right,#203d44 0,transparent 38rem),var(--bg)}
+.shell{max-width:1180px;margin:auto;padding:28px clamp(16px,4vw,48px) 48px}
+header,.heading,.toolbar,nav,.ranges{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.heading{justify-content:space-between}header{padding:12px 0 22px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4vw,42px);letter-spacing:-.05em;line-height:1.15}h2{font-size:21px;letter-spacing:-.025em}
+h3{font-size:16px}small,.muted,label{color:var(--muted);font-size:14px}
+nav{border-block:1px solid var(--line);gap:8px 18px}nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);text-decoration:none}
+nav:empty{display:none}nav a:hover,summary:hover{color:var(--green)}
+section{margin-top:26px;scroll-margin-top:16px}.heading{margin-bottom:12px}
+.grid,.charts,.bot{display:grid;gap:12px}.grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:linear-gradient(115deg,#253f46,#202e44 58%,#1a2639);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.grid article{padding:20px;min-width:0}.grid article+article{border-left:1px solid var(--line)}
+.value,.stat,.numeric,td{font-variant-numeric:tabular-nums}.value{display:block;font-size:clamp(30px,4vw,49px);line-height:1.25;letter-spacing:-.055em;margin:5px 0}.value small{font-size:.43em;letter-spacing:0}
+progress{display:block;width:100%;height:5px;accent-color:var(--green);margin-top:12px}
+.panel,.bot,.charts article{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.bot{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:16px 32px;border-inline-start:4px solid #71869a}
+.bot:has(.active){border-inline-start-color:var(--green)}.bot+.bot{margin-top:10px}
+.game{font-size:clamp(22px,3vw,30px);font-weight:650;letter-spacing:-.035em;overflow-wrap:anywhere}
+.stat{display:block;font-size:22px}.badge{display:inline-flex;align-items:center;margin-left:10px;padding:2px 9px;border-radius:8px;background:#324156;font-size:13px}
+.active{background:#153e30;color:var(--green)}.warn{color:var(--amber)}
+details summary,button,select{cursor:pointer;min-height:44px}
+summary{width:fit-content;padding:10px 0;color:var(--muted)}.bot details{grid-column:1/-1;border-top:1px solid var(--line)}
+.details{display:flex;gap:8px 22px;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:right;padding:10px 5px}
+tr+tr td,thead th{border-top:1px solid var(--line)}th{color:var(--muted);font-size:13px}
+th:first-child,td:first-child{text-align:left;overflow-wrap:anywhere}
+select,button{font:inherit;color:var(--text);border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:6px 12px}
+button:hover,select:hover{border-color:var(--green)}button[aria-pressed=true]{background:var(--green);color:#092518;border-color:var(--green)}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}.ranges{gap:8px}
+.charts{grid-template-columns:repeat(2,minmax(0,1fr))}canvas{display:block;width:100%;height:130px}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid article{padding:14px}.grid article:nth-child(3){border-left:0}.grid article:nth-child(n+3){border-top:1px solid var(--line)}
+.charts{grid-template-columns:1fr}.bot{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.bot-main{grid-column:1/-1}.shell{padding-top:12px}.toolbar{gap:8px}nav{font-size:14px}td,th{padding:8px 3px}}
+</style></head><body><div class="shell">
 <header><div><h1>TX3 · Giám sát hệ thống</h1><small id="status" role="status">Đang tải…</small></div>
-<label>Thiết bị <select id="device"></select></label></header>
+<div class="toolbar"><label>Thiết bị <select id="device"></select></label><button id="reload" type="button">Làm mới</button></div></header>
+<nav aria-label="Mục theo dõi"></nav>
 <main id="content"></main>
 <script>
 const el=id=>document.getElementById(id), missing='Thiếu dữ liệu';
@@ -55,8 +65,11 @@ function node(parent,tag,text,cls){
   if(cls)x.className=cls;
   parent.append(x);return x;
 }
+const sections={'Hệ thống TX3':'tx3','ArchiSteamFarm':'asf','Lưu lượng eth0':'network','Lịch sử hệ thống':'history'};
 function section(title){
   const box=node(el('content'),'section'),head=node(box,'div',null,'heading');
+  box.id=sections[title];
+  const link=node(document.querySelector('nav'),'a',title);link.href='#'+box.id;
   node(head,'h2',title);return {box,head};
 }
 function disclosure(parent,key,title){
@@ -119,9 +132,10 @@ function farming(a){
 }
 function network(net){
   const {box}=section('Lưu lượng eth0'),panel=node(box,'div',null,'panel');
+  node(panel,'p','Mỗi khoảng đo là chênh lệch giữa hai lần đọc bộ đếm mạng.','muted');
   if(!net.some(p=>numeric(p.rx)||numeric(p.tx))){node(panel,'p','Chưa có số đo lưu lượng eth0','muted');return;}
   table(panel,['Kỳ','Nhận','Gửi'],net.map((p,i)=>[['Hôm nay','Tháng này','Năm nay'][i],
-    bytes(p.rx)+' · '+p.nrx+' mẫu',bytes(p.tx)+' · '+p.ntx+' mẫu']));
+    bytes(p.rx)+' · '+p.nrx+' khoảng đo',bytes(p.tx)+' · '+p.ntx+' khoảng đo']));
 }
 function plot(parent,d,index,label,unit,color){
   const card=node(parent,'article');node(card,'h3',label);
@@ -150,6 +164,7 @@ function render(d){
   const open=new Set([...document.querySelectorAll('details[open]')].map(x=>x.dataset.key));
   const focus=document.activeElement,focusKey=focus.parentElement?.dataset.key,focusDays=focus.dataset.days;
   el('content').replaceChildren();
+  document.querySelector('nav').replaceChildren();
   el('device').replaceChildren(...d.devices.map(v=>new Option(v,v)));
   lastDevice=d.device;
   if(!d.device){el('status').textContent='Chưa có mẫu đo';return;}
@@ -164,6 +179,7 @@ function render(d){
     const btn=node(picker,'button',title);btn.dataset.days=n;btn.setAttribute('aria-pressed',String(days===n));
     btn.onclick=()=>{days=n;refresh();};
   }
+  node(box,'p',fmt(d.points.length,'mẫu hệ thống')+' trong khoảng đã chọn','muted');
   const charts=node(box,'div',null,'charts');
   plot(charts,d,1,'CPU','%','#74e7cc');plot(charts,d,2,'Nhiệt độ','°C','#f5c475');
   if(same){
@@ -181,5 +197,8 @@ function refresh(){
     .withFailureHandler(()=>{if(id===seq)el('status').textContent='Không tải được dữ liệu · sẽ thử lại';})
     .snapshot(el('device').value,days);
 }
-el('device').onchange=refresh;refresh();setInterval(refresh,60000);
+el('reload').onclick=()=>{el('status').textContent='Đang cập nhật…';refresh();};
+el('device').onchange=refresh;refresh();
+setInterval(()=>{if(!document.hidden)refresh();},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 </script></body></html>
