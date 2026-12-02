@@ -28,11 +28,22 @@
       <input id="password" type="password" autocomplete="current-password" required>
       <button class="primary" type="submit" data-text="login">Đăng nhập</button>
     </form>
+    <div id="login-feedback"></div>
   </section>
   <p id="notice" role="status" aria-live="polite" hidden></p>
+
   <nav id="sections" class="actions" aria-label="Control Panel" hidden>
-    <button id="overview-tab" type="button" data-text="overview">Tổng quan</button>
-    <button id="settings-tab" type="button" data-admin="title">Cài đặt</button>
+    <button id="overview-tab" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-7 9 7v10h-6v-7H9v7H3z"/></svg><span data-text="overview">Tổng quan</span></button>
+    <button id="settings-tab" type="button" aria-expanded="false" aria-controls="settings-nav"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16M8 4v6M16 9v6M10 14v6"/></svg><span id="settings-label" data-admin="title">Cài đặt</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 10l3 3 3-3"/></svg></button>
+<nav id="settings-nav" aria-label="Settings" hidden>
+    <button type="button" data-page="system" data-admin="system">Hệ thống</button>
+    <button type="button" data-page="services" data-admin="services">Dịch vụ</button>
+    <button type="button" data-page="backup" data-admin="backup">Sao lưu</button>
+    <button type="button" data-page="maintenance" data-admin="maintenance">Bảo trì</button>
+    <button type="button" data-page="logs" data-admin="commandLogs">Nhật ký lệnh</button>
+    <button type="button" data-page="updates" data-admin="updates">Cập nhật</button>
+    <button type="button" data-page="password" data-admin="changePassword">Đổi mật khẩu</button>
+    </nav>
   </nav>
   <section id="dashboard" hidden>
     <div class="overview">
@@ -148,15 +159,7 @@
         <span data-text="refresh">Làm mới</span>
       </button>
     </div>
-    <nav id="settings-nav" aria-label="Settings">
-    <button type="button" data-page="system" data-admin="system">Hệ thống</button>
-    <button type="button" data-page="services" data-admin="services">Dịch vụ</button>
-    <button type="button" data-page="backup" data-admin="backup">Sao lưu</button>
-    <button type="button" data-page="maintenance" data-admin="maintenance">Bảo trì</button>
-    <button type="button" data-page="logs" data-admin="commandLogs">Nhật ký lệnh</button>
-    <button type="button" data-page="updates" data-admin="updates">Cập nhật</button>
-    <button type="button" data-page="password" data-admin="changePassword">Đổi mật khẩu</button>
-    </nav>
+    
     <p id="inventory-feedback" role="status" aria-live="polite" hidden></p>
     <div class="admin-grid">
       <article class="card admin-card" id="card-system">

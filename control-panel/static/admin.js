@@ -293,8 +293,8 @@ async function checkUpdates() {
 
 function renderAdmin() {
   const focused = document.activeElement?.id;
-  el("settings-tab").textContent = tr("title");
-  el("settings-title").textContent = tr("title");
+  el("settings-label").textContent = tr("title");
+  el("settings-title").textContent = tr(selectedPage === "password" ? "changePassword" : selectedPage === "logs" ? "commandLogs" : selectedPage);
   document.querySelectorAll("[data-admin]").forEach(heading => {
     heading.textContent = tr(heading.dataset.admin);
   });
@@ -495,10 +495,12 @@ function switchSection(settings) {
   document.querySelectorAll(".admin-grid > article").forEach(card => {
     card.hidden = card.id !== "card-" + selectedPage;
   });
-  el("settings-title").textContent = tr("title");
+  el("settings-title").textContent = tr(selectedPage === "password" ? "changePassword" : selectedPage === "logs" ? "commandLogs" : selectedPage);
   document.body.classList.toggle("authenticated", !!csrf);
   el("overview-tab").setAttribute("aria-pressed", String(!adminOpen));
   el("settings-tab").setAttribute("aria-pressed", String(adminOpen));
+  el("settings-tab").setAttribute("aria-expanded", String(adminOpen));
+  el("settings-nav").hidden = !adminOpen;
   if (csrf && (adminOpen || !admin)) loadAdmin();
 }
 
