@@ -66,6 +66,7 @@ let maintState = null;
 let logState = null;
 let logErrorsOnly = false;
 let adminOpen = false;
+let selectedPage = "system";
 let adminBusy = false;
 let inventoryPending = null;
 let updateState = null;
@@ -142,9 +143,8 @@ function toggle(key, label, checked, handler) {
   const track = node("span");
   track.className = "switch-track";
   track.setAttribute("aria-hidden", "true");
-  control.append(node("span", label), track,
-    badge(tr(busy ? "working" : checked === null ? "unknown" : checked ? "on" : "off"),
-      busy ? "warn" : checked ? "good" : "neutral"));
+  control.append(node("span", label), track);
+  if (busy || checked === null) control.append(badge(tr(busy ? "working" : "unknown"), busy ? "warn" : "neutral"));
   control.addEventListener("click", async () => {
     if (disabled || pending.has(key)) return;
     pending.add(key);
@@ -294,7 +294,7 @@ async function checkUpdates() {
 function renderAdmin() {
   const focused = document.activeElement?.id;
   el("settings-tab").textContent = tr("title");
-  el("settings-title").textContent = tr("title");
+  el("settings-title").textContent = tr(selectedPage === "password" ? "changePassword" : selectedPage);
   document.querySelectorAll("[data-admin]").forEach(heading => {
     heading.textContent = tr(heading.dataset.admin);
   });
@@ -360,7 +360,9 @@ function renderMaintenance() {
   }
   const u = maintState.usage || {};
   const tempBytes = (u.tx3_tmp_bytes || 0) + (u.incomplete_bytes || 0) + (u.apt_cache_bytes || 0);
-  const nextText = maintState.next_run ? new Date(maintState.next_run * 1000).toLocaleString() : "—";
+  const rawNext = maintState.next_run;
+  const nextDate = rawNext && /^\d+(?:\.\d+)?$/.test(String(rawNext)) ? new Date(Number(rawNext) * 1000) : new Date(rawNext || NaN);
+  const nextText = Number.isFinite(nextDate.valueOf()) ? nextDate.toLocaleString(language) : "—";
   const last = maintState.last_run;
   const lastText = last ? `${last.status || "—"} (${formatSize(last.freed_bytes || 0)})` : "—";
   target.replaceChildren(
@@ -486,7 +488,15 @@ function switchSection(settings) {
   adminOpen = settings;
   el("dashboard").hidden = !csrf || adminOpen;
   el("settings").hidden = !csrf || !adminOpen;
-  el("settings-tab").setAttribute("aria-pressed", String(adminOpen));
+  document.querySelectorAll("[data-page]").forEach(button => {
+    const active = adminOpen && button.dataset.page === selectedPage;
+    button.setAttribute("aria-pressed", String(active));
+  });
+  document.querySelectorAll(".admin-grid > article").forEach(card => {
+    card.hidden = card.id !== "card-" + selectedPage;
+  });
+  el("settings-title").textContent = tr(selectedPage === "password" ? "changePassword" : selectedPage);
+  document.body.classList.toggle("authenticated", !!csrf);
   el("overview-tab").setAttribute("aria-pressed", String(!adminOpen));
   if (csrf && (adminOpen || !admin)) loadAdmin();
 }
@@ -540,7 +550,10 @@ el("change-password-form").addEventListener("submit", async event => {
 el("archive-details").addEventListener("toggle", event => {
   if (event.currentTarget.open) runAction("backup-inventory", null, tr("archiveList"));
 });
-el("settings-tab").addEventListener("click", () => switchSection(true));
+document.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => {
+  selectedPage = button.dataset.page;
+  switchSection(true);
+}));
 el("overview-tab").addEventListener("click", () => switchSection(false));
 el("reload-admin").addEventListener("click", () => loadAdmin());
 el("refresh").addEventListener("click", () => loadAdmin());

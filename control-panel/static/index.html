@@ -32,7 +32,13 @@
   <p id="notice" role="status" aria-live="polite" hidden></p>
   <nav id="sections" class="actions" aria-label="Control Panel" hidden>
     <button id="overview-tab" type="button" data-text="overview">Dashboard</button>
-    <button id="settings-tab" type="button">Cài đặt</button>
+    <span class="nav-label" id="settings-tab">Cài đặt</span>
+    <button type="button" data-page="system" data-admin="system">Hệ thống</button>
+    <button type="button" data-page="services" data-admin="services">Dịch vụ</button>
+    <button type="button" data-page="backup" data-admin="backup">Sao lưu</button>
+    <button type="button" data-page="maintenance" data-admin="maintenance">Bảo trì</button>
+    <button type="button" data-page="updates" data-admin="updates">Cập nhật</button>
+    <button type="button" data-page="password" data-admin="changePassword">Đổi mật khẩu</button>
   </nav>
   <section id="dashboard" hidden>
     <div class="overview">
