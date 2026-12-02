@@ -9,7 +9,7 @@ conf= snapshot= digest= resume=0 mode=
 usage() {
     cat <<'HELP'
 Usage: recover.sh --rclone-conf FILE [--latest | --snapshot NAME]
-                  [--sha256 DIGEST] [--resume] (--dry-run | --verify-only | --stage-only)
+                  [--sha256 DIGEST] [--resume] [--dry-run | --verify-only | --stage-only]
 HELP
 }
 fail() { printf '%s\n' "$1" >&2; exit 1; }
@@ -31,7 +31,25 @@ while (( $# )); do
     esac
     shift
 done
-[[ -n $mode ]] || { usage >&2; fail "Automatic system installation is pending"; }
+mode=${mode:-apply}
+if [[ $mode == apply ]]; then
+    [[ $EUID == 0 && $(uname -m) == aarch64 && -r /etc/armbian-release ]] ||
+        fail "System recovery requires root on Armbian ARM64"
+    [[ $(. /etc/os-release; printf '%s' "${VERSION_CODENAME:-}") == bookworm ]] ||
+        fail "This recovery bundle targets Armbian Bookworm"
+    (( $(df -PM / | awk 'END {print $4}') >= 512 )) || fail "At least 512 MiB free is required"
+    for path in /opt/asf/ArchiSteamFarm /opt/tx3-panel/VERSION /opt/tx3-backup/backup.sh; do
+        [[ ! -e $path || $resume == 1 ]] || fail "Use a freshly booted TX3 for system recovery"
+    done
+    missing=0
+    for tool in rclone curl unzip openssl; do
+        command -v "$tool" >/dev/null || missing=1
+    done
+    if (( missing )) || ! dpkg-query -W -f='${Status}' libicu72 2>/dev/null | grep -qx 'install ok installed'; then
+        apt-get update
+        apt-get install -y rclone ca-certificates curl unzip openssl libicu72
+    fi
+fi
 [[ -f $conf && -r $conf ]] || fail "Supply a readable rclone configuration"
 [[ -z $digest || $digest =~ ^[0-9a-f]{64}$ ]] || fail "Invalid SHA-256 digest"
 for executable in rclone python3 flock sha256sum realpath; do
@@ -43,7 +61,11 @@ fi
 [[ -n $snapshot ]] || snapshot=latest
 [[ $snapshot == latest || $snapshot =~ $pattern ]] || fail "Invalid snapshot name"
 
-state=${TX3_RECOVERY_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/tx3-recovery}
+if [[ $mode == apply ]]; then
+    state=/var/lib/tx3-recovery
+else
+    state=${TX3_RECOVERY_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/tx3-recovery}
+fi
 mkdir -p -m 700 -- "$state"
 [[ -d $state && ! -L $state && -O $state && $(stat -c '%a' "$state") == 700 ]] ||
     fail "Recovery state directory must be private and owned by the current user"
@@ -59,10 +81,14 @@ import json
 import sys
 with open(sys.argv[1], encoding="utf-8") as stream:
     checkpoint = json.load(stream)
-print(checkpoint["snapshot"], checkpoint["sha256"])
+print(checkpoint["snapshot"], checkpoint["sha256"], checkpoint["phase"])
 PY
     )
-    read -r saved_snapshot saved_digest <<< "$saved"
+    read -r saved_snapshot saved_digest saved_phase <<< "$saved"
+    if [[ $mode == apply && $saved_phase == completed ]]; then
+        printf 'System recovery already completed for %s\n' "$saved_snapshot"
+        exit 0
+    fi
     [[ $saved_snapshot =~ $pattern && $saved_digest =~ ^[0-9a-f]{64}$ ]] || fail "Invalid recovery checkpoint"
     [[ $snapshot == latest || $snapshot == "$saved_snapshot" ]] || fail "Snapshot differs from checkpoint"
     [[ -z $digest || $digest == "$saved_digest" ]] || fail "Digest differs from checkpoint"
@@ -142,13 +168,32 @@ os.replace(output.name, Path(directory) / "checkpoint.json")
 PY
 }
 checkpoint selected
-if [[ ! -f $archive ]] || ! printf '%s  %s\n' "$digest" "$archive" | sha256sum -c --status; then
+download() {
+    local name=$1 hash=$2 destination=$3
+    if [[ -f $destination ]] && printf '%s  %s\n' "$hash" "$destination" | sha256sum -c --status; then return; fi
     temporary=$(mktemp "$state/.archive.XXXXXX")
-    "${rclone_command[@]}" cat "$remote$snapshot" > "$temporary" ||
+    "${rclone_command[@]}" cat "$remote$name" > "$temporary" ||
         fail "Snapshot download failed. Check Drive access and Google OAuth."
-    printf '%s  %s\n' "$digest" "$temporary" | sha256sum -c --status || fail "Snapshot checksum mismatch"
-    mv -T -- "$temporary" "$archive"
+    printf '%s  %s\n' "$hash" "$temporary" | sha256sum -c --status || fail "Snapshot checksum mismatch"
+    mv -T -- "$temporary" "$destination"
     temporary=
+}
+download "$snapshot" "$digest" "$archive"
+if [[ $mode == apply ]]; then
+    if [[ ! -f "$state/apply.started" ]]; then
+        for path in /opt/asf/ArchiSteamFarm /opt/tx3-panel/VERSION /opt/tx3-backup/backup.sh; do
+            [[ ! -e $path ]] || fail "Resume requires a recovery started on a fresh TX3"
+        done
+    fi
+    download "$baseline" "$baseline_sha" "$state/$baseline"
+    apply_stage=$(mktemp -d "$state/.apply.XXXXXX")
+    trap '[[ -z $temporary ]] || rm -f -- "$temporary"; rm -rf -- "$apply_stage"' EXIT
+    python3 "$script_dir/stage.py" "$archive" --sha256 "$digest" --stage "$apply_stage/data"
+    touch "$state/apply.started"
+    checkpoint applying
+    bash "$script_dir/apply.sh" "$apply_stage/data" "$state" "$conf" "$state/$baseline"
+    checkpoint completed
+    exit 0
 fi
 if [[ $mode == --stage-only ]]; then
     if [[ -e $staged || -L $staged ]]; then

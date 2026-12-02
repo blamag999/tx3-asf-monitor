@@ -29,6 +29,31 @@ class UpdateTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 update.release()
 
+    def test_bridge_discovers_suite_without_changing_github_latest(self):
+        def release(tag=None):
+            return (tag or update.BRIDGE, "package")
+        with patch.object(update, "release", side_effect=release) as releases, \
+                patch.object(update, "installed", return_value=update.BRIDGE):
+            info = update.update_info()
+        self.assertEqual(info["latest"], update.SUITE)
+        self.assertTrue(info["available"])
+        self.assertEqual(releases.call_count, 2)
+
+    def test_suite_cannot_bypass_bridge(self):
+        with patch.object(update.os, "geteuid", return_value=0), \
+                patch.object(update, "key_ready", return_value=True), \
+                patch.object(update, "installed", return_value="panel-v1.1.5"), \
+                patch.object(update, "fetch") as fetch:
+            with self.assertRaisesRegex(ValueError, "bridge release"):
+                update.apply(update.SUITE)
+        fetch.assert_not_called()
+
+    def test_suite_requires_suite_signature(self):
+        filename = "tx3-suite-" + update.SUITE + ".tar.gz"
+        data = {"tag_name": update.SUITE, "assets": [{"name": filename}, {"name": filename + ".sig"}]}
+        with patch.object(update, "fetch", return_value=json.dumps(data)):
+            self.assertEqual(update.release(update.SUITE), (update.SUITE, filename))
+
     def test_rejects_untrusted_hosts_and_bad_tags(self):
         for url in ("http://github.com/x", "https://github.com.attacker.invalid/x",
                     "https://owner@github.com/x"):

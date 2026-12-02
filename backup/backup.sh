@@ -2,7 +2,9 @@
 set -Eeuo pipefail
 umask 077
 DIR=${TX3_BACKUP_DIR:-/var/backups/tx3}
-CONF=${TX3_RCLONE_CONF:-/home/hung/.config/rclone/rclone.conf}
+fallback_conf=/home/hung/.config/rclone/rclone.conf
+if [[ -r /etc/tx3-backup/rclone.conf ]]; then fallback_conf=/etc/tx3-backup/rclone.conf; fi
+CONF=${TX3_RCLONE_CONF:-$fallback_conf}
 REMOTE=backupcrypt:
 BASE=tx3-2026-12-02_030000.tar.gz
 MODE=${1:-backup}
@@ -242,6 +244,11 @@ STATUS
     mv -T -- "$TMP" "$DIR/status.json"
     TMP=
 }
+recovery_sync=$(dirname -- "$0")/rclone-recovery.py
+if [[ "$MODE" == backup && -f "$recovery_sync" ]]; then
+    python3 "$recovery_sync" "$CONF" "$DIR" ||
+        { echo "Rclone recovery copy failed. Check Drive folder permissions and OAuth." >&2; exit 1; }
+fi
 if [[ "$MODE" == verify || "$PRUNE" == 0 ]]; then
     publish_status "${remote_names[@]}"
     exit 0

@@ -57,3 +57,9 @@ Dữ liệu dưới đây đã được người vận hành quan sát trên **T
 - Kiểm kê trực tiếp còn chờ kết nối SSH tới TX3. Bản kê hiện dựa trên tài liệu
   bàn giao và cần đối chiếu với cấu hình thực tế.
 - **FULL DEVICE RECOVERY UAT DEFERRED**. Chưa chạy phục hồi trên thiết bị hoặc ổ thử.
+
+Quy trình Recovery cài từ snapshot đã có mã cho Armbian Bookworm ARM64 và
+checkpoint riêng. Luồng tải, kiểm SHA-256, retry, Suite rollback và luân
+phiên cấu hình Rclone được kiểm thử với dữ liệu giả lập. Chưa có kiểm kê
+SSH trực tiếp, thư mục Drive của chủ máy để kiểm tra quyền qua API thật,
+hoặc thiết bị/ổ thử cho phục hồi đầu cuối.

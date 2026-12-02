@@ -202,3 +202,25 @@ tiến trình web chạy dưới user `tx3-panel`. Xem log qua
 
 Để tắt bản thử, chạy
 `sudo systemctl disable --now tx3-panel.service && sudo systemctl stop tx3-panel-helper.socket`.
+
+### Cập nhật TX3 Suite qua Control Panel
+
+1. Trên Panel v1.1.5, vào **Cài đặt → Cập nhật**, kiểm tra và cài v1.2.0.
+2. Sau khi Panel chạy lại, mở lại mục cập nhật, kiểm tra và cài v1.2.1.
+   Bản này xác minh chữ ký Suite bằng khóa đã cài trên TX3, cập nhật Backup,
+   Monitor, Panel và đặt công cụ Recovery trong `/opt/tx3-recovery`.
+
+GitHub Latest giữ v1.2.0 để Panel cũ luôn cài được bản cầu nối. Từ v1.2.0,
+Panel kiểm tra v1.2.1 theo tag. Suite dùng cấu hình và dữ liệu đang có, kiểm
+tra baseline Backup trước khi thay file, và khôi phục file đã lưu nếu bước
+cài đặt hoặc kiểm tra dịch vụ thất bại. Khi cài Suite, Panel ghi trạng thái
+vào `/var/lib/tx3-panel-update/status.json` và log vào
+`journalctl -u tx3-panel-online-update.service`.
+
+### Cập nhật một lần lên v1.2.2
+
+Panel v1.1.5, v1.2.0 và v1.2.1 đều có thể vào **Cài đặt → Cập nhật** và
+cài trực tiếp v1.2.2. Gói đã ký dùng định dạng Panel mà updater cũ đọc
+được và chứa sẵn installer Suite. Cấu hình, state và baseline được giữ
+khi cập nhật. Tính năng lưu `rclone.conf` riêng chỉ upload sau khi remote
+`tx3recovery` được cấu hình và kiểm tra là thư mục Drive riêng.

@@ -19,6 +19,9 @@ KEY = Path("/etc/tx3-panel-release.pub")
 STATUS = Path("/var/lib/tx3-panel-update/status.json")
 ROOT = Path(__file__).parent
 TAG = re.compile(r"panel-v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})")
+BRIDGE = "panel-v1.2.0"
+SUITE = "panel-v1.2.1"
+SUITE_ROOTS = {"control-panel", "backup", "monitor", "recovery", "docs"}
 LIMIT = 8 * 1024 * 1024
 HOSTS = {"api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
 
@@ -77,7 +80,7 @@ def release(tag=None):
     version(found)
     if tag is not None and found != tag:
         raise ValueError("Unexpected tag")
-    filename = "tx3-control-" + found + ".tar.gz"
+    filename = ("tx3-suite-" if found == SUITE else "tx3-control-") + found + ".tar.gz"
     assets = data.get("assets")
     if not isinstance(assets, list):
         raise ValueError("Missing release assets")
@@ -104,6 +107,12 @@ def update_info():
              "available": False, "release_url": RELEASES, "last": last_update()}
     try:
         latest, _ = release()
+        if version(state["installed"]) >= version(BRIDGE) and version(latest) <= version(SUITE):
+            try:
+                latest, _ = release(SUITE)
+            except urllib.error.HTTPError as error:
+                if error.code != 404:
+                    raise
     except (OSError, ValueError):
         return state
     state["latest"] = latest
@@ -112,13 +121,14 @@ def update_info():
     return state
 
 
-def unpack(archive, target):
+def unpack(archive, target, suite=False):
+    roots = SUITE_ROOTS if suite else {"control-panel"}
     expanded = 0
     files = set()
     with tarfile.open(archive, "r:gz") as bundle:
         for index, member in enumerate(bundle):
             name = PurePosixPath(member.name)
-            if (index >= 200 or not name.parts or name.parts[0] != "control-panel"
+            if (index >= 500 or not name.parts or name.parts[0] not in roots
                     or ".." in name.parts or member.name.startswith("/")):
                 raise ValueError("Unexpected release path")
             if member.isdir():
@@ -145,6 +155,8 @@ def write_status(tag, state):
 def apply(tag):
     if os.geteuid() != 0 or not key_ready() or version(tag) <= version(installed()):
         raise ValueError("Update authorization or version check failed")
+    if tag == SUITE and installed() != BRIDGE:
+        raise ValueError("Install the bridge release before installing the suite")
     write_status(tag, "running")
     try:
         _, filename = release(tag)
@@ -157,11 +169,12 @@ def apply(tag):
             signature.write_bytes(fetch(asset + ".sig", 16 * 1024))
             subprocess.run(["/usr/bin/openssl", "dgst", "-sha256", "-verify", str(KEY),
                             "-signature", str(signature), str(archive)], check=True, timeout=10)
-            app = unpack(archive, target)
+            app = unpack(archive, target, suite=True) if tag == SUITE else unpack(archive, target)
             if (app / "VERSION").read_text().strip() != tag:
                 raise ValueError("Signed version differs from release")
+            installer = target / "recovery" / "install-suite.sh" if tag == SUITE else app / "install.sh"
             subprocess.run(["/usr/bin/timeout", "--signal=TERM", "180",
-                            "/bin/bash", str(app / "install.sh")], check=True)
+                            "/bin/bash", str(installer)], check=True)
     except (OSError, ValueError, tarfile.TarError, subprocess.SubprocessError):
         write_status(tag, "failed")
         raise
