@@ -1,0 +1,118 @@
+#!/bin/bash
+set -Eeuo pipefail
+umask 077
+[[ $EUID == 0 ]] || { echo "Run with sudo" >&2; exit 1; }
+cd -- "$(dirname -- "$0")"
+
+units=(tx3-panel.service tx3-panel-helper.socket tx3-panel-helper@.service)
+app=/opt/tx3-panel
+unit_path=/etc/systemd/system
+exec 9>/run/lock/tx3-panel-install.lock
+flock -n 9
+jobs_idle() {
+    local running
+    running=$(systemctl list-units 'tx3-panel-helper@*.service' --state=activating,active,deactivating \
+        --no-legend --no-pager)
+    if [[ -n "$running" ]]; then
+        echo "A Control Panel job is running. Wait for it before changing the installation." >&2
+        return 1
+    fi
+}
+jobs_idle
+case "${1:-install}" in
+    install) [[ $# -le 1 ]];;
+    uninstall)
+        [[ $# == 2 && "$2" == --confirm ]] || { echo "Use uninstall --confirm" >&2; exit 2; }
+        systemctl disable --now tx3-panel.service
+        systemctl stop tx3-panel-helper.socket
+        for unit in "${units[@]}"; do rm -f -- "$unit_path/$unit"; done
+        rm -rf -- "$app"
+        systemctl daemon-reload
+        exit 0
+        ;;
+    *) exit 2 ;;
+esac
+
+getent passwd tx3-panel >/dev/null ||
+    useradd --system --user-group --no-create-home --shell /usr/sbin/nologin tx3-panel
+install -d -m 700 /etc/tx3-panel
+if [[ ! -e /etc/tx3-panel/panel-password ]]; then
+    (set -C; /usr/bin/python3 -c 'import secrets; print(secrets.token_hex(32))' > /etc/tx3-panel/panel-password)
+fi
+stage=$(mktemp -d /opt/.tx3-panel-stage.XXXXXX)
+old=$(mktemp -d /var/backups/tx3-panel-install.XXXXXX)
+rollback_needed=0
+had_app=0
+was_active=0
+was_enabled=0
+cleanup() {
+    local rc=$?
+    trap - EXIT
+    if (( rc && rollback_needed )); then
+        set +e
+        systemctl stop tx3-panel.service tx3-panel-helper.socket
+        if (( ! was_enabled )); then systemctl disable tx3-panel.service; fi
+        if (( had_app )); then
+            rm -rf -- "$app"
+            cp -a -- "$old/app" "$app"
+        else
+            rm -rf -- "$app"
+        fi
+        for unit in "${units[@]}"; do
+            if [[ -e "$old/$unit" ]]; then
+                cp -a -- "$old/$unit" "$unit_path/$unit"
+            else
+                rm -f -- "$unit_path/$unit"
+            fi
+        done
+        systemctl daemon-reload
+        if (( was_active )); then systemctl start tx3-panel.service; fi
+        echo "Installation failed. Previous files: $old" >&2
+    fi
+    rm -rf -- "$stage"
+    exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+chmod 755 "$stage"
+install -d -m 755 "$stage/static"
+install -m 644 admin.py resources.py server.py helper.py "$stage/"
+install -m 644 static/* "$stage/static/"
+if [[ -d "$app" ]]; then
+    cp -a -- "$app" "$old/app"
+    had_app=1
+fi
+for unit in "${units[@]}"; do
+    if [[ -e "$unit_path/$unit" ]]; then cp -a -- "$unit_path/$unit" "$old/$unit"; fi
+done
+if systemctl is-active --quiet tx3-panel.service; then was_active=1; fi
+if systemctl is-enabled --quiet tx3-panel.service; then was_enabled=1; fi
+rollback_needed=1
+if (( was_active )); then
+    systemctl stop tx3-panel.service
+    if ! jobs_idle; then
+        rollback_needed=0
+        systemctl start tx3-panel.service
+        exit 1
+    fi
+fi
+if systemctl is-active --quiet tx3-panel-helper.socket; then systemctl stop tx3-panel-helper.socket; fi
+rm -rf -- "$app"
+mv -T -- "$stage" "$app"
+for unit in "${units[@]}"; do install -m 644 "systemd/$unit" "$unit_path/"; done
+systemd-analyze verify "${units[@]/#/$unit_path/}"
+systemctl daemon-reload
+systemctl enable --now tx3-panel.service
+for attempt in {1..20}; do
+    if curl --noproxy '*' -fsS --max-time 2 http://127.0.0.1:8780/ -o /dev/null 2>/dev/null; then
+        break
+    fi
+    sleep 1
+done
+curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8780/admin.js -o /dev/null
+systemctl is-active --quiet tx3-panel.service
+systemctl is-active --quiet tx3-panel-helper.socket
+rollback_needed=0
+printf 'Control Panel update PASS. Previous files: %s\n' "$old"

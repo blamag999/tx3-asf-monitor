@@ -113,6 +113,7 @@ function applyLanguage() {
   document.querySelectorAll("[data-text]").forEach(node => { node.textContent = t(node.dataset.text); });
   showNotice(notice);
   render();
+  document.dispatchEvent(new Event("panel-language"));
 }
 
 function setSession(token) {
@@ -121,6 +122,7 @@ function setSession(token) {
   el("logout").hidden = !csrf;
   el("login").hidden = !!csrf;
   if (!csrf) current = null;
+  document.dispatchEvent(new Event("panel-session"));
 }
 
 async function refresh() {

@@ -1,6 +1,6 @@
 # TX3 Control Panel Core
 
-TX3-02 cung cấp API JSON cho quản trị viên qua SSH tunnel. Backend dùng Python
+Control Panel cung cấp giao diện quản trị và API JSON cho quản trị viên qua SSH tunnel. Backend dùng Python
 stdlib và chạy dưới user riêng `tx3-panel`. Core đã nghiệm thu trên TX3 ngày 02/12/2026. [Kết quả nghiệm thu](SYSTEM-CHECK.md#12-control-panel-core--tx3-02). Dashboard TX3-03 hiển thị CPU, RAM/swap/ZRAM, lưu trữ, nhiệt độ, mạng và dịch vụ bằng tiếng Việt hoặc tiếng Anh.
 
 ## Quyền truy cập
@@ -9,9 +9,7 @@ stdlib và chạy dưới user riêng `tx3-panel`. Core đã nghiệm thu trên 
 - Đăng nhập bằng khóa riêng của panel. Session tồn tại tối đa 30 phút và dùng
   cookie HttpOnly, SameSite=Strict. Các POST kiểm tra Host và Origin. POST sau
   khi đăng nhập cũng yêu cầu token CSRF.
-- Helper root chỉ chạy khi có yêu cầu qua Unix socket. Nó kiểm tra UID của bên
-  kết nối và chỉ chạy một lệnh cố định để đọc dung lượng journal. API chỉ trả
-  về dung lượng hoặc trạng thái thất bại. Job và session lưu trong RAM. Journal
+- Helper root chỉ chạy khi có yêu cầu qua Unix socket. Nó kiểm tra UID của bên kết nối và xác minh lại từng thao tác theo allowlist. API trả trạng thái job hoặc kết quả đã lọc. Job và session lưu trong RAM. Journal
   của panel ghi trạng thái đăng nhập và job, không ghi khóa hay token.
 
 ## Kiểm thử
@@ -22,31 +20,15 @@ python3 -B -m unittest discover -s control-panel/tests -v
 
 ## Cài hoặc cập nhật trên TX3
 
-Chạy từ gốc checkout. Các lệnh tạo user, credential và unit dành riêng cho
-panel. Giữ nguyên Tailscale Serve và luôn kết nối qua SSH tunnel trong TX3-02.
+Chạy từ gốc checkout hoặc thư mục vừa giải nén. Bộ cài dùng tài khoản và
+credential hiện hữu nếu đã có, lưu bản sao ứng dụng và unit trước khi thay,
+rồi thử truy cập dashboard. Nếu lỗi, bộ cài khôi phục bản trước.
 
 ```bash
 (
   set -e
-  getent passwd tx3-panel >/dev/null ||
-    sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin tx3-panel
-  sudo install -d -m 755 /opt/tx3-panel
-  sudo install -d -m 700 /etc/tx3-panel
-  sudo sh -c 'umask 077; if [ ! -e /etc/tx3-panel/panel-password ]; then
-    set -C
-    /usr/bin/python3 -c "import secrets; print(secrets.token_hex(32))" > /etc/tx3-panel/panel-password
-  fi'
-  sudo install -m 644 control-panel/server.py control-panel/helper.py control-panel/resources.py /opt/tx3-panel/
-  sudo install -d -m 755 /opt/tx3-panel/static
-  sudo install -m 644 control-panel/static/* /opt/tx3-panel/static/
-  sudo install -m 644 control-panel/systemd/tx3-panel* /etc/systemd/system/
-  sudo systemd-analyze verify /etc/systemd/system/tx3-panel*
-  sudo systemctl daemon-reload
-  sudo systemctl enable tx3-panel.service
-  sudo systemctl restart tx3-panel.service
-  systemctl is-active tx3-panel.service
-  systemctl is-active tx3-panel-helper.socket
-  systemctl show tx3-panel.service -p User -p MainPID -p MemoryCurrent
+  python3 -B -m unittest discover -s control-panel/tests -v
+  sudo bash control-panel/install.sh
 )
 ```
 
@@ -71,6 +53,27 @@ Trên TX3, đối chiếu tổng RAM và swap với `free -b`, phân vùng gốc
 is-active`. Tải CPU và bộ nhớ có thể thay đổi giữa hai lần đo. Kiểm tra bố
 cục và đăng nhập/đăng xuất trên điện thoại và desktop.
 
+## Cài đặt
+
+| Mục | Thao tác |
+|---|---|
+| Hệ thống | Xem và đổi hostname, timezone, NTP, có hộp thoại xác nhận. |
+| Dịch vụ | Xem inventory systemd, trạng thái active/enabled, điều khiển ASF và timer Monitor. |
+| Mạng, Tailscale và lưu trữ | Xem interface, trạng thái Tailscale, thiết bị lưu trữ, CPU governor và tần số. |
+| Phần mềm | Xem mô phỏng APT, cài hoặc gỡ `htop`, `tree`, `ncdu`. Chặn kế hoạch có upgrade hoặc gỡ gói khác. |
+| Sao lưu | Xem lịch, liệt kê archive local/cloud, chạy backup, sync và verify qua Backup V2. |
+| Bảo trì | Xem unit lỗi, đo dung lượng journal, dọn archive journal cũ hơn 30 ngày khi xác nhận. |
+
+Các thay đổi đang chờ kiểm chứng trên TX3 gồm rollback cấu hình mạng,
+mount/unmount, thay governor, locale, reboot/shutdown và chỉnh chu kỳ
+Monitor. Tác vụ quản lý SSH/firewall, tìm kiếm toàn bộ kho APT, tải archive
+qua web và các thay đổi sâu của Tailscale cũng chưa có trong bản này.
+Kiểm tra smoke qua S25 và desktop, hệ thống dịch vụ, thao tác backup verify,
+mô phỏng APT, đo RAM lúc chạy và lặp lại cài đặt trước khi nghiệm thu release.
+
+Để gỡ ứng dụng và unit panel, dùng `sudo bash control-panel/install.sh
+uninstall --confirm`. Giữ lại credential để có thể cài lại cùng khóa.
+
 ## API và nghiệm thu
 
 Mọi POST gửi `Origin: http://127.0.0.1:8780`. Login và tạo job dùng
@@ -80,6 +83,7 @@ Mọi POST gửi `Origin: http://127.0.0.1:8780`. Login và tạo job dùng
 | Phương thức | Đường dẫn | Thao tác |
 |---|---|---|
 | POST | `/api/login` | Body `{"password":"<khóa panel>"}`. Trả cookie và `csrf`. |
+| GET | `/api/admin` | Inventory quản trị đã lọc, yêu cầu session. |
 | GET | `/api/resources` | Trả số liệu Linux, yêu cầu session. |
 | GET | `/api/session` | Trả CSRF token của session hiện tại. |
 | POST | `/api/jobs` | Body `{"action":"journal-usage"}`. Trả HTTP 202 và `id`. |

@@ -14,6 +14,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from admin import ARCHIVE, inventory, validate
 from resources import Resources
 
 HOST = "127.0.0.1:8780"
@@ -24,6 +25,7 @@ STATIC_ROOT = Path(__file__).with_name("static")
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
+    "/admin.js": ("admin.js", "text/javascript; charset=utf-8"),
     "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
 }
 
@@ -40,12 +42,40 @@ def journal_usage(path):
     return usage.decode("ascii").strip()
 
 
-def run_job(job_id, path):
+def admin_result(path, payload):
+    with socket.socket(socket.AF_UNIX) as connection:
+        connection.settimeout(1900)
+        connection.connect(path)
+        connection.sendall(json.dumps(payload, separators=(",", ":")).encode() + b"\n")
+        with connection.makefile("rb") as reply:
+            data = json.loads(reply.readline(4096))
+    if not isinstance(data, dict) or set(data) - {"changes", "allowed", "local", "cloud"}:
+        raise ValueError("Invalid helper reply")
+    if "changes" in data and (
+        not isinstance(data["changes"], list)
+        or not all(isinstance(item, str) and re.fullmatch(r"(?:Inst|Remv) [A-Za-z0-9.+:-]+", item)
+                   for item in data["changes"])
+        or type(data.get("allowed")) is not bool
+    ):
+        raise ValueError("Invalid package plan")
+    if "local" in data or "cloud" in data:
+        for key in ("local", "cloud"):
+            names = data.get(key)
+            if not isinstance(names, list) or len(names) > 30 or any(
+                not isinstance(name, str) or not ARCHIVE.fullmatch(name) for name in names
+            ):
+                raise ValueError("Invalid backup inventory")
+    return data
+
+
+def run_job(job_id, path, payload):
+    action = payload["action"]
     try:
-        result = {"state": "succeeded", "usage": journal_usage(path)}
+        data = {"usage": journal_usage(path)} if action == ACTION else admin_result(path, payload)
+        result = {"state": "succeeded", **data}
     except (OSError, ValueError):
         result = {"state": "failed"}
-    logging.info("job=%s action=%s state=%s", job_id, ACTION, result["state"])
+    logging.info("job=%s action=%s state=%s", job_id, action, result["state"])
     return result
 
 
@@ -76,7 +106,7 @@ class Panel(HTTPServer):
 
     def server_close(self):
         super().server_close()
-        self.executor.shutdown()
+        self.executor.shutdown(wait=False, cancel_futures=True)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -154,6 +184,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reject(401)
         if self.path == "/api/resources":
             return self.reply(200, self.server.resource_snapshot())
+        if self.path == "/api/admin":
+            return self.reply(200, inventory())
         if self.path == "/api/session":
             return self.reply(200, {"csrf": self.session()[1]})
         match = re.fullmatch(r"/api/jobs/([0-9a-f]{32})", self.path)
@@ -181,9 +213,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reject(404)
         try:
             data = self.body()
+            validate(data)
         except (ValueError, TimeoutError):
-            return self.reject(400)
-        if data != {"action": ACTION}:
             return self.reject(400)
         jobs = self.server.jobs
         if jobs and not next(reversed(jobs.values()))[1].done():
@@ -191,8 +222,8 @@ class Handler(BaseHTTPRequestHandler):
         if len(jobs) >= 32:
             jobs.popitem(last=False)
         job_id = secrets.token_hex(16)
-        logging.info("job=%s action=%s state=accepted", job_id, ACTION)
-        jobs[job_id] = (token, self.server.executor.submit(run_job, job_id, self.server.helper_path))
+        logging.info("job=%s action=%s state=accepted", job_id, data["action"])
+        jobs[job_id] = (token, self.server.executor.submit(run_job, job_id, self.server.helper_path, data))
         self.reply(202, {"id": job_id})
 
     def login(self):

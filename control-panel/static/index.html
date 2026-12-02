@@ -6,6 +6,7 @@
 <title>TX3 Control Panel</title>
 <link rel="stylesheet" href="/dashboard.css">
 <script src="/dashboard.js" defer></script>
+<script src="/admin.js" defer></script>
 </head>
 <body>
 <header class="bar">
@@ -25,6 +26,10 @@
     </form>
   </section>
   <p id="notice" role="status" aria-live="polite" hidden></p>
+  <nav id="sections" class="actions" hidden>
+    <button id="overview-tab" type="button" data-text="overview">Tổng quan hệ thống</button>
+    <button id="settings-tab" type="button">Cài đặt</button>
+  </nav>
   <section id="dashboard" hidden>
     <div class="overview">
       <div><h1 data-text="overview">Tổng quan hệ thống</h1><p id="hostname" class="muted"></p></div>
@@ -72,6 +77,22 @@
         <h2 data-text="services">Dịch vụ</h2>
         <div id="services" class="rows"></div>
       </article>
+    </div>
+  </section>
+  <section id="settings" hidden>
+    <div class="overview">
+      <h1 id="settings-title">Cài đặt</h1>
+      <button id="reload-admin" type="button">Làm mới</button>
+    </div>
+    <p id="admin-feedback" role="status" aria-live="polite" hidden></p>
+    <div class="admin-grid">
+      <article class="card"><h2 data-admin="system">Hệ thống</h2><div id="admin-system"></div></article>
+      <article class="card"><h2 data-admin="services">Dịch vụ</h2><div id="admin-services"></div></article>
+      <article class="card"><h2 data-admin="network">Mạng và Tailscale</h2><div id="admin-network"></div></article>
+      <article class="card"><h2 data-admin="storage">Lưu trữ và phần cứng</h2><div id="admin-storage"></div></article>
+      <article class="card"><h2 data-admin="software">Phần mềm</h2><div id="admin-software"></div></article>
+      <article class="card"><h2 data-admin="backup">Sao lưu</h2><div id="admin-backup"></div></article>
+      <article class="card"><h2 data-admin="maintenance">Bảo trì</h2><div id="admin-maintenance"></div></article>
     </div>
   </section>
 </main>

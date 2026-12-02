@@ -11,5 +11,5 @@ PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
 RestrictAddressFamilies=AF_UNIX
-RuntimeMaxSec=15
+RuntimeMaxSec=1910
 UMask=0077

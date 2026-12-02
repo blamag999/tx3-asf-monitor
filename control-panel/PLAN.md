@@ -1,5 +1,5 @@
 # Armbian Control Panel — kế hoạch và trạng thái
-Ngày lập: 2026-12-02. Trạng thái: Control Panel Core đã nghiệm thu trên TX3. Thiết bị mục tiêu đầu tiên: Tanix TX3 Mini S905W, Armbian Bookworm ARM64.
+Ngày lập: 2026-12-02. Trạng thái: Core đã nghiệm thu trên TX3. Bản quản trị tích hợp chờ nghiệm thu thiết bị. Thiết bị mục tiêu đầu tiên: Tanix TX3 Mini S905W, Armbian Bookworm ARM64.
 
 ## 1. Quyết định và phạm vi
 - Đã chốt: backup ngày 1 mỗi tháng lúc 03:00 (giờ địa phương); giữ khả năng backup thủ công khi thay đổi cấu hình. Lịch V2 đã được cài và nghiệm thu trên TX3.
@@ -43,13 +43,13 @@ Ngày lập: 2026-12-02. Trạng thái: Control Panel Core đã nghiệm thu tr�
 | TX3-00 | Kiểm kê hệ thống theo SYSTEM-CHECK.md | IN PROGRESS (Tailscale PASS) | Có output thực tế, không secrets |
 | TX3-01 | Backup V2, installer, lịch tháng, baseline/retention | DONE — nghiệm thu trên TX3 | Timer, ASF/Monitor, sync/verify, baseline, retention và trạng thái lỗi thực tế |
 | TX3-02 | Core backend, auth, privileged helper, job/audit | DONE — nghiệm thu trên TX3 | Unauthorized/CSRF/injection bị chặn; không root web |
-| TX3-03 | Dashboard tài nguyên responsive | Mã và kiểm thử cloud PASS, chờ nghiệm thu TX3 | Số đo đối chiếu Linux; desktop/mobile |
-| TX3-04 | Quản lý systemd | PENDING | Active/enabled đúng; protected units không bị tắt |
-| TX3-05 | Cấu hình Armbian/mạng/phần cứng/lưu trữ | PENDING | Capability detection; rollback mạng; unsupported ẩn/disable |
-| TX3-06 | Software Center | PENDING | APT simulation, lock, install/remove gói thử an toàn, bảo vệ dependency |
-| TX3-07 | ASF/Monitor/Backup integration | PENDING | Không thay đổi config/secret ngoài ý muốn; lịch và trạng thái đúng |
-| TX3-08 | Maintenance/logs | PENDING | Redaction, giới hạn log, xác nhận cleanup |
-| TX3-09 | Installer/uninstaller, tối ưu, UAT, docs/release | PENDING | Cài lại idempotent; gỡ panel không ảnh hưởng dịch vụ; reboot/remote/mobile/RAM thực tế |
+| TX3-03 | Dashboard tài nguyên responsive | Owner đăng nhập và xem dashboard trên S25; còn đối chiếu TX3/desktop | Số đo đối chiếu Linux; desktop/mobile |
+| TX3-04 | Quản lý systemd | Có inventory và allowlist ASF/Monitor; chờ UAT | Active/enabled đúng; protected units không bị tắt |
+| TX3-05 | Cấu hình Armbian/mạng/phần cứng/lưu trữ | Có hostname/timezone/NTP và inventory; còn rollback mạng và thao tác thiết bị | Capability detection; rollback mạng; unsupported ẩn/disable |
+| TX3-06 | Software Center | Có APT plan/cài/gỡ theo allowlist; còn UAT APT trên TX3 | APT simulation, lock, install/remove gói thử an toàn, bảo vệ dependency |
+| TX3-07 | ASF/Monitor/Backup integration | Có ASF/Monitor và tác vụ Backup V2; còn lịch Monitor và các liên kết | Không thay đổi config/secret ngoài ý muốn; lịch và trạng thái đúng |
+| TX3-08 | Maintenance/logs | Có journal và unit lỗi; còn phần chẩn đoán mở rộng | Redaction, giới hạn log, xác nhận cleanup |
+| TX3-09 | Installer/uninstaller, tối ưu, UAT, docs/release | Có một bộ cài/gỡ; còn kiểm thử rollback, reboot và release trên TX3 | Cài lại idempotent; gỡ panel không ảnh hưởng dịch vụ; reboot/remote/mobile/RAM thực tế |
 
 Có thể song song phần UI và backend sau khi TX3-00 xác định capability. Không đánh dấu DONE chỉ dựa trên mã nguồn: ghi commit, test, kết quả và giới hạn vào bảng/checkpoint. Ưu tiên test theo phạm vi thay đổi; không chạy build/deploy không cần thiết. Phiên bản release đề xuất v1.1.0, chưa chốt.
 
@@ -71,3 +71,5 @@ Có thể song song phần UI và backend sau khi TX3-00 xác định capability
 2026-12-02: **TX3-02 DONE**. Owner triển khai và nghiệm thu Control Panel Core từ commit `69ed6fb19e4c694e8b9ff76481598a0847474d1d`. Kiểm thử targeted PASS 4/4. API, helper, tiến trình không root, RAM trên TX3 và đường truy cập SSH tunnel từ S25 đều đã kiểm tra. [Bằng chứng nghiệm thu](SYSTEM-CHECK.md#12-control-panel-core--tx3-02).
 
 2026-12-02: **TX3-03 — Dashboard tài nguyên responsive**. Đã có dashboard VI/EN, API số liệu Linux chỉ đọc sau xác thực và bố cục 1/2/3 cột. Kiểm thử targeted PASS 7/7; Chromium headless kiểm tra đăng nhập, đăng xuất, tiếp tục session, đối chiếu RAM/dung lượng/uptime với Linux và bố cục 390/768/1440 px. Còn cài và đối chiếu số liệu trên TX3, thử từ S25 và desktop qua SSH tunnel. [Hướng dẫn](README.md#dashboard).
+
+2026-12-02: Owner xác nhận đăng nhập và xem dashboard trên S25. Bản tích hợp bổ sung Cài đặt và thao tác quản trị giới hạn cho TX3-04 đến TX3-09 trong một gói. Targeted tests PASS 11/11, Chromium PASS cho điều hướng Cài đặt, APT plan giả lập và journal job. Chờ cài, đối chiếu và nghiệm thu chung trên TX3. Xem [phạm vi còn mở](README.md#cài-đặt).

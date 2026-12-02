@@ -1,9 +1,11 @@
-"""One request per systemd-activated Unix connection."""
+"""Serve one validated request per systemd-activated Unix connection."""
+import json
 import pwd
-import re
 import socket
 import struct
 import subprocess
+
+from admin import decode, execute
 
 ACTION = b"journal-usage\n"
 
@@ -12,24 +14,20 @@ def handle(connection, allowed_uid):
     credentials = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
     _, uid, _ = struct.unpack("3i", credentials)
     connection.settimeout(5)
+    if uid != allowed_uid:
+        connection.sendall(b"denied\n")
+        return
     with connection.makefile("rb") as request:
-        if uid != allowed_uid or request.readline(len(ACTION) + 1) != ACTION:
-            connection.sendall(b"denied\n")
-            return
+        line = request.readline(1025)
+    legacy = line == ACTION
     try:
-        result = subprocess.run(
-            ["/usr/bin/journalctl", "--disk-usage", "--no-pager"],
-            env={"LC_ALL": "C"}, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            timeout=5, check=True,
-        )
-        usage = re.fullmatch(rb"Archived and active journals take up ([0-9.]+[BKMGTPE]?) in the file system\.\n",
-                             result.stdout)
-        if usage:
-            connection.sendall(usage[1] + b"\n")
-        else:
-            connection.sendall(b"unavailable\n")
-    except (OSError, subprocess.SubprocessError):
-        connection.sendall(b"unavailable\n")
+        if len(line) > 1024 or not line.endswith(b"\n"):
+            raise ValueError("invalid request")
+        result = execute({"action": "journal-usage"} if legacy else decode(line))
+        reply = result["usage"].encode() if legacy else json.dumps(result).encode()
+    except (ValueError, OSError, subprocess.SubprocessError):
+        reply = b"denied" if not line.startswith(b"{") and not legacy else b"unavailable"
+    connection.sendall(reply + b"\n")
 
 
 if __name__ == "__main__":
