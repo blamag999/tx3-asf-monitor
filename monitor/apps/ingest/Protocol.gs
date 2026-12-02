@@ -13,7 +13,8 @@ function label_(x) {
 function sample_(s, e, now) {
   keys_(s,['device','id','at','metrics','asf']);
   check_(s.device === e.device && s.id === e.id && count_(s.at) && s.at >= now-90000 && s.at <= now+300);
-  keys_(s.metrics,METRICS);
+  keys_(s.metrics,Object.hasOwnProperty.call(s.metrics,'dnsAvailable') ? METRICS.concat('dnsAvailable') : METRICS);
+  if(Object.hasOwnProperty.call(s.metrics,'dnsAvailable'))check_([0,1].includes(s.metrics.dnsAvailable));
   METRICS.forEach(k => check_(nullable_(s.metrics[k], n => Number.isFinite(n) && (k==='temp'||n>=0))));
   keys_(s.asf,['Version','ProcessStartTime','bots']);
   check_(nullable_(s.asf.Version,x=>typeof x==='string' && /^\d+(\.\d+){2,3}$/.test(x)));
