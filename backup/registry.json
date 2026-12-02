@@ -91,14 +91,16 @@
         "AdGuardHome.service",
         "tx3-adguard-firewall.service"
       ],
-      "required": [],
-      "optional": [
+      "required": [
         "opt/AdGuardHome/AdGuardHome.yaml",
         "opt/AdGuardHome/data/filters",
         "etc/systemd/system/AdGuardHome.service",
-        "etc/systemd/system/AdGuardHome.service.d",
         "etc/systemd/system/tx3-adguard-firewall.service",
         "usr/local/sbin/tx3-adguard-firewall"
+      ],
+      "optional": [
+        "etc/systemd/system/AdGuardHome.service.d",
+        "etc/systemd/system/tx3-adguard-firewall.service.d"
       ]
     }
   },

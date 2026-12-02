@@ -35,7 +35,7 @@ class BackupTest(unittest.TestCase):
         self.cloud.mkdir()
         self.calls = self.root / "calls"
         self.calls.touch()
-        for unit in ("asf.service", "tx3-asf-monitor.timer", "tx3-backup.timer"):
+        for unit in ("asf.service", "AdGuardHome.service", "tx3-asf-monitor.timer", "tx3-backup.timer"):
             (self.root / unit).write_text("active")
         for unit in ("tx3-asf-monitor.service", "tx3-backup.service"):
             (self.root / unit).write_text("inactive")
@@ -83,7 +83,12 @@ class BackupTest(unittest.TestCase):
                      "etc/tx3-asf-monitor", "var/lib/private/tx3-asf-monitor",
                      "etc/systemd/system/asf.service",
                      "etc/systemd/system/tx3-asf-monitor.service",
-                     "etc/systemd/system/tx3-asf-monitor.timer"):
+                     "etc/systemd/system/tx3-asf-monitor.timer",
+                     "opt/AdGuardHome/AdGuardHome.yaml",
+                     "opt/AdGuardHome/data/filters/filter.txt",
+                     "etc/systemd/system/AdGuardHome.service",
+                     "etc/systemd/system/tx3-adguard-firewall.service",
+                     "usr/local/sbin/tx3-adguard-firewall"):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(f"V1 {name}")
@@ -216,7 +221,7 @@ class BackupTest(unittest.TestCase):
             with self.subTest(failure=failure):
                 (self.root / "failed-once").unlink(missing_ok=True)
                 calls = self.run_script("backup.sh", "backup", success=False, FAIL=failure)
-                for unit in ("asf.service", "tx3-asf-monitor.timer"):
+                for unit in ("asf.service", "tx3-asf-monitor.timer", "AdGuardHome.service"):
                     self.assertIn(f"systemctl stop {unit}", calls)
                     self.assertIn(f"systemctl start {unit}", calls)
                     self.assertEqual((self.root / unit).read_text(), "active")
@@ -247,6 +252,19 @@ class BackupTest(unittest.TestCase):
             self.assertEqual(manifest["archive"], snapshot.name)
             self.assertIn("etc/tx3-panel", manifest["paths"])
         self.stage_snapshot(snapshot, self.root / "staging")
+
+    def test_registry_includes_adguard_and_excludes_blocky(self):
+        dropin = self.root / "etc/systemd/system/tx3-adguard-firewall.service.d/order.conf"
+        dropin.parent.mkdir(parents=True)
+        dropin.write_text("[Unit]\nBefore=AdGuardHome.service\n")
+        self.run_script("backup.sh", "backup")
+        snapshot, = (path for path in self.local.glob("*.tar.gz") if path.name != BASE)
+        with tarfile.open(snapshot, "r:gz") as data:
+            names = set(data.getnames())
+            self.assertIn("opt/AdGuardHome/AdGuardHome.yaml", names)
+            self.assertIn("opt/AdGuardHome/data/filters/filter.txt", names)
+            self.assertIn("etc/systemd/system/tx3-adguard-firewall.service.d/order.conf", names)
+            self.assertFalse(any("blocky" in name.lower() for name in names))
 
     def stage_snapshot(self, archive, destination, success=True):
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()

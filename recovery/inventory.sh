@@ -15,9 +15,10 @@ for package in openvpn vnstat tailscale rclone; do
 done
 printf '\n== Services and schedules ==\n'
 systemctl list-timers --all --no-pager
-systemctl list-unit-files --no-pager asf.service 'tx3-*' 'openvpn*' vnstat.service tailscaled.service cron.service rc-local.service
+systemctl list-unit-files --no-pager asf.service AdGuardHome.service 'tx3-*' 'openvpn*' vnstat.service tailscaled.service cron.service rc-local.service
 for unit in asf.service tx3-asf-monitor.service tx3-asf-monitor.timer \
-    tx3-backup.timer tx3-panel.service tailscaled.service openvpn.service vnstat.service cron.service rc-local.service; do
+    AdGuardHome.service tx3-adguard-firewall.service tx3-backup.timer tx3-panel.service \
+    tailscaled.service openvpn.service vnstat.service cron.service rc-local.service; do
     systemctl show --no-pager -p Id,LoadState,FragmentPath,DropInPaths,UnitFileState,ActiveState,User,DynamicUser,StateDirectory "$unit" || true
 done
 printf '\n== Application, configuration and state metadata ==\n'

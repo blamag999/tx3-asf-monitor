@@ -44,12 +44,14 @@ echo "bd2c440f8de3ae5db05dd93852e0b24454a104eca1d7186c9927139fca927841  $DIR/$BA
 R=(rclone --config "$CONF" --tpslimit 1 --tpslimit-burst 1 --retries 3 --retries-sleep 60s --low-level-retries 5 --contimeout 15s --timeout 60s)
 A=0
 M=0
+D=0
 TMP=
 META=
 restore() {
     local rc=0
     if (( A )); then systemctl start asf.service && A=0 || rc=1; fi
     if (( M )); then systemctl start tx3-asf-monitor.timer && M=0 || rc=1; fi
+    if (( D )); then systemctl start AdGuardHome.service && D=0 || rc=1; fi
     return "$rc"
 }
 cleanup() {
@@ -132,12 +134,16 @@ with open(destination, "w", encoding="utf-8") as output:
 MANIFEST
     monitor_state=$(systemctl show -p ActiveState --value tx3-asf-monitor.timer)
     asf_state=$(systemctl show -p ActiveState --value asf.service)
-    for state in "$monitor_state" "$asf_state"; do
+    adguard_state=$(systemctl show -p ActiveState --value AdGuardHome.service)
+    for state in "$monitor_state" "$asf_state" "$adguard_state"; do
         case "$state" in active|inactive|failed) ;; *) echo "Unexpected service state: $state" >&2; exit 1;; esac
     done
     if [[ "$monitor_state" == active ]]; then M=1; systemctl stop tx3-asf-monitor.timer; fi
     systemctl stop tx3-asf-monitor.service
     if [[ "$asf_state" == active ]]; then A=1; systemctl stop asf.service; fi
+    # AdGuard rewrites its YAML and filter files at runtime. Keep the firewall
+    # loaded while taking a consistent snapshot, then restore the prior state.
+    if [[ "$adguard_state" == active ]]; then D=1; systemctl stop AdGuardHome.service; fi
     tar --exclude='__pycache__' --exclude='*.pyc' --exclude='*.log' \
         --exclude='opt/asf/config/logs' -czf "$TMP" -C / "${files[@]}" -C "$META" .tx3
     tar -tzf "$TMP" >/dev/null

@@ -16,3 +16,14 @@ Mode transition PASS: 6s failover, 14s recovery. Actual uncached DNS through rou
 
 ## Remaining integration
 Reconcile feature branches against main, remove obsolete Blocky components only after checking shared dependencies, preserve installed configuration without credentials in Git, provide reproducible installers and protected backups, panel summary via authenticated read-only usage of AdGuard API (no browser credentials), bounded runtime probes and safe rollback. LF packaging. No live changes until operator authorizes UAT. Verify commit and remote branch tip.
+
+## Backup/recovery implementation gate
+
+The backup registry now treats AdGuard YAML, filter data, both systemd units and
+the firewall program as required, includes both unit drop-in directories when
+present, and excludes Blocky. Snapshot creation briefly stops AdGuard while
+leaving the firewall applied. Recovery is limited to a checksum-pinned official
+v1.0.1 Linux ARM64 asset and a previously verified snapshot; it restores
+root-only credentials/filter permissions and starts the firewall before DNS.
+Repository tests may prove archive selection, checksum failure and rollback,
+but they do not replace the remaining hardware reboot and negative-client UAT.
