@@ -1,0 +1,60 @@
+# Armbian Control Panel — kế hoạch và trạng thái
+Ngày lập: 2026-12-02. Trạng thái: PLANNED, chưa triển khai. Thiết bị mục tiêu đầu tiên: Tanix TX3 Mini S905W, Armbian Bookworm ARM64.
+
+## 1. Quyết định và phạm vi
+- Đã chốt: backup ngày 1 mỗi tháng lúc 03:00 (giờ địa phương); giữ khả năng backup thủ công khi thay đổi cấu hình. Lịch thực tế chưa được đổi.
+- Đề xuất cần nghiệm thu: giữ baseline không tự xóa, 2 bản định kỳ local và 3 bản định kỳ cloud; mã hóa Rclone Crypt, kiểm tra toàn vẹn trước khi prune, upload bù khi lỗi.
+- Control Panel là giao diện quản trị Armbian tổng quát, ASF/Monitor/Backup là module bổ sung. Google Dashboard lịch sử và ASF UI tiếp tục độc lập.
+- Ưu tiên native, không Docker, không Node runtime, Python stdlib + HTML/CSS/JS thuần, không CDN/database mới. Tiếng Việt/Anh, responsive desktop/mobile, một bộ cài. Mục tiêu RAM backend dưới 30 MiB khi hoạt động, đo thực tế; socket activation và idle exit là phương án cần xác minh.
+- Không làm thay đổi hệ thống đang ổn định khi chỉ cài panel. Không triển khai lên TX3 trước khi kiểm tra tương thích và được chủ thiết bị đồng ý.
+
+## 2. Danh mục chức năng
+| Module | Phạm vi |
+|---|---|
+| Tổng quan | CPU/core, RAM, swap/ZRAM, nhiệt độ, eMMC, uptime, IP, trạng thái dịch vụ |
+| Hệ thống | hostname, timezone, locale, NTP, reboot/shutdown có xác nhận |
+| Mạng | Ethernet, Wi-Fi nếu có, DHCP/static IP, DNS, IPv6, Tailscale status; thay đổi kết nối cần rollback |
+| Phần cứng | CPU frequency/governor nếu hỗ trợ, nhiệt độ, ZRAM; mặc định chỉ đọc cho thao tác chưa xác minh |
+| Lưu trữ | dung lượng, phân vùng, USB/SD, mount/unmount ổ phụ, disk usage; không format root |
+| Software Center | danh mục native phổ biến, tìm APT, gói đã cài/cập nhật, mô phỏng dependency/dung lượng trước khi cài/gỡ, tiến trình và lỗi; không tự thêm repo tùy ý |
+| Dịch vụ | tự phát hiện systemd units, phân biệt active/enabled, start/stop/restart/enable/disable theo allowlist |
+| ASF | trạng thái, start/stop/restart/autostart, link ASF UI; không lộ bot secrets |
+| Monitor | timer on/off, chu kỳ có validation, link Google Dashboard |
+| Backup | lịch, retention, baseline, chạy ngay, danh sách local/cloud, verify, trạng thái/log; tải archive chỉ qua cơ chế bảo mật |
+| Bảo mật | SSH/firewall/users/ports; đọc trước, chỉ cho phép thay đổi an toàn đã kiểm chứng |
+| Bảo trì | APT cache, journal retention, failed units, DNS/gateway/connectivity, cập nhật bảo mật, timers, báo cáo/log đã lọc |
+
+## 3. Kiến trúc và giới hạn an toàn
+- Backend loopback, ưu tiên Tailscale Serve HTTPS riêng tư (không Funnel); xác minh identity/ACL và chặn truy cập trực tiếp giả mạo header. SSH tunnel là phương án dự phòng. LAN chỉ mở khi có thiết kế xác thực/TLS phù hợp.
+- User riêng không root; privileged helper root-owned với action allowlist và kiểm tra tham số chặt chẽ; không shell tùy ý, không sudo wildcard. APT chỉ dùng kho tin cậy, gói được phép, bảo vệ gói hệ thống, hiển thị kế hoạch thay đổi và yêu cầu xác nhận.
+- POST cho mutation, CSRF, kiểm tra origin/session, xác nhận thao tác nguy hiểm, audit log không chứa secrets. Tác vụ dài có job status, khóa chống đồng thời (APT/backup), giới hạn output.
+- Không tắt SSH/Tailscale/network đang phục vụ quản trị từ xa; không flash eMMC, bootloader, DTB, format root. Kernel/OS upgrade chỉ đọc hoặc defer cho đến khi có quy trình recovery riêng. Không tự mở port router.
+- Dùng systemctl, journalctl, apt/dpkg, hostnamectl, timedatectl, network backend thực tế, /proc và /sys; chỉ dùng armbian-config command ID/API nếu phiên bản thực tế hỗ trợ. Không giả định menu tương tác có API ổn định.
+- Cấu trúc dự kiến: control-panel/{server.py,services.py,settings.py,backup.py,static/,systemd/,install.sh,tests/}; backup/{backup.sh,install.sh,systemd/}. Tách module theo chức năng, không di chuyển collector đang chạy nếu chưa có migration.
+
+## 4. Roadmap / checklist
+| ID | Công việc | Trạng thái | Gate |
+|---|---|---|---|
+| TX3-00 | Kiểm kê hệ thống theo SYSTEM-CHECK.md | PENDING | Có output thực tế, không secrets |
+| TX3-01 | Lưu script backup thật, installer, lịch tháng, baseline/retention | PENDING | Backup + verify + restore thử; lỗi cloud không mất local; service được khôi phục |
+| TX3-02 | Core backend, auth, privileged helper, job/audit | PENDING | Unauthorized/CSRF/injection bị chặn; không root web |
+| TX3-03 | Dashboard tài nguyên responsive | PENDING | Số đo đối chiếu Linux; desktop/mobile |
+| TX3-04 | Quản lý systemd | PENDING | Active/enabled đúng; protected units không bị tắt |
+| TX3-05 | Cấu hình Armbian/mạng/phần cứng/lưu trữ | PENDING | Capability detection; rollback mạng; unsupported ẩn/disable |
+| TX3-06 | Software Center | PENDING | APT simulation, lock, install/remove gói thử an toàn, bảo vệ dependency |
+| TX3-07 | ASF/Monitor/Backup integration | PENDING | Không thay đổi config/secret ngoài ý muốn; lịch và trạng thái đúng |
+| TX3-08 | Maintenance/logs | PENDING | Redaction, giới hạn log, xác nhận cleanup |
+| TX3-09 | Installer/uninstaller, tối ưu, UAT, docs/release | PENDING | Cài lại idempotent; gỡ panel không ảnh hưởng dịch vụ; reboot/remote/mobile/RAM thực tế |
+
+Có thể song song phần UI và backend sau khi TX3-00 xác định capability. Không đánh dấu DONE chỉ dựa trên mã nguồn: ghi commit, test, kết quả và giới hạn vào bảng/checkpoint. Ưu tiên test theo phạm vi thay đổi; không chạy build/deploy không cần thiết. Phiên bản release đề xuất v1.1.0, chưa chốt.
+
+## 5. Tiêu chí nghiệm thu chung
+- ASF tiếp tục farm, monitor gửi Google Sheets, backup chạy độc lập khi panel dừng.
+- Truy cập Windows/Android qua Tailscale; SSH password vẫn hoạt động; không public Internet.
+- UI compact, trạng thái thật, lỗi dễ hiểu, không báo thành công trước khi job hoàn tất.
+- Đo RAM khi idle/active và CPU; không coi ước tính là số đo.
+- Kiểm thử mất kết nối, lỗi APT/Rclone, restart/reboot và rollback; không thực hiện thao tác phá hủy để thử.
+- Cập nhật tài liệu từng module và ghi rõ việc chưa nghiệm thu.
+
+## 6. Checkpoint
+2026-12-02: lập kế hoạch từ yêu cầu chủ thiết bị. Chưa có code Control Panel, chưa đổi timer backup, chưa xác minh lỗi SSH Tailscale. Bước tiếp theo: TX3-00, sau đó TX3-01 và core. Xem [kiểm kê hệ thống](SYSTEM-CHECK.md).
