@@ -87,9 +87,17 @@ jobs:
             exit 1
           fi
           asset="$RUNNER_TEMP/tx3-control-$TAG.tar.gz"
+          suite="$RUNNER_TEMP/tx3-suite-$TAG.tar.gz"
           git archive --format=tar.gz --output="$asset" "$GITHUB_SHA" control-panel/
-          openssl dgst -sha256 -sign "$keydir/private.pem" -out "$asset.sig" "$asset"
-          openssl dgst -sha256 -verify "$keydir/public.pem" -signature "$asset.sig" "$asset"
+          git archive --format=tar.gz --output="$suite" "$GITHUB_SHA" \
+            control-panel/ backup/ recovery/ monitor/ docs/07-RECOVERY.md
+          for package in "$asset" "$suite"; do
+            openssl dgst -sha256 -sign "$keydir/private.pem" -out "$package.sig" "$package"
+            openssl dgst -sha256 -verify "$keydir/public.pem" -signature "$package.sig" "$package"
+          done
+          cd "$RUNNER_TEMP"
+          sha256sum "${asset##*/}" "${suite##*/}" > "tx3-$TAG.sha256"
+          sha256sum --check "tx3-$TAG.sha256"
 
       - name: Publish signed release
         if: steps.version.outputs.publish == 'true'
@@ -99,5 +107,7 @@ jobs:
         shell: bash
         run: |
           asset="$RUNNER_TEMP/tx3-control-$TAG.tar.gz"
-          gh release create "$TAG" "$asset" "$asset.sig" --repo "$GITHUB_REPOSITORY" \
+          suite="$RUNNER_TEMP/tx3-suite-$TAG.tar.gz"
+          gh release create "$TAG" "$asset" "$asset.sig" "$suite" "$suite.sig" \
+            "$RUNNER_TEMP/tx3-$TAG.sha256" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --latest --title "TX3 Control Panel ${TAG#panel-}" --generate-notes
