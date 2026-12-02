@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TX3 Control Panel</title>
+<link rel="stylesheet" href="/dashboard.css">
+<script src="/dashboard.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">TX</span><span>TX3 Control Panel</span></div>
+  <div class="actions">
+    <button id="language" type="button" aria-label="English">EN</button>
+    <button id="logout" type="button" data-text="logout" hidden>Đăng xuất</button>
+  </div>
+</header>
+<main>
+  <section id="login" class="card signin">
+    <h1 data-text="login">Đăng nhập</h1>
+    <form id="login-form">
+      <label for="password" data-text="password">Khóa Control Panel</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button class="primary" type="submit" data-text="login">Đăng nhập</button>
+    </form>
+  </section>
+  <p id="notice" role="status" aria-live="polite" hidden></p>
+  <section id="dashboard" hidden>
+    <div class="overview">
+      <div><h1 data-text="overview">Tổng quan hệ thống</h1><p id="hostname" class="muted"></p></div>
+      <div class="actions"><span id="updated" class="muted"></span><button id="refresh" data-text="refresh">Làm mới</button></div>
+    </div>
+    <div class="grid">
+      <article class="card cpu">
+        <h2>CPU</h2>
+        <p id="cpu-value" class="metric">—</p>
+        <p id="cores" class="muted"></p>
+        <div id="cpu-cores" class="rows"></div>
+      </article>
+      <article class="card memory">
+        <h2 data-text="memory">Bộ nhớ</h2>
+        <p id="ram-value" class="metric">—</p>
+        <label for="ram-meter">RAM</label>
+        <meter id="ram-meter" min="0" max="100" value="0"></meter>
+        <p id="ram-detail" class="muted"></p>
+        <div class="rows">
+          <div class="row"><span>Swap</span><strong id="swap">—</strong></div>
+          <div class="row"><span>ZRAM</span><strong id="zram">—</strong></div>
+        </div>
+      </article>
+      <article class="card storage">
+        <h2 data-text="storage">Lưu trữ</h2>
+        <p id="disk-value" class="metric">—</p>
+        <label for="disk-meter" data-text="root">Phân vùng gốc</label>
+        <meter id="disk-meter" min="0" max="100" value="0"></meter>
+        <p id="disk-detail" class="muted"></p>
+        <div id="emmc" class="rows"></div>
+      </article>
+      <article class="card system">
+        <h2 data-text="system">Thiết bị</h2>
+        <div class="rows">
+          <div class="row"><span data-text="uptime">Thời gian hoạt động</span><strong id="uptime">—</strong></div>
+        </div>
+        <h3 data-text="temperature">Nhiệt độ</h3>
+        <div id="thermal" class="rows"></div>
+      </article>
+      <article class="card network">
+        <h2 data-text="network">Mạng</h2>
+        <div id="addresses" class="rows"></div>
+      </article>
+      <article class="card services">
+        <h2 data-text="services">Dịch vụ</h2>
+        <div id="services" class="rows"></div>
+      </article>
+    </div>
+  </section>
+</main>
+</body>
+</html>

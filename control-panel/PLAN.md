@@ -43,7 +43,7 @@ Ngày lập: 2026-12-02. Trạng thái: Control Panel Core đã nghiệm thu tr�
 | TX3-00 | Kiểm kê hệ thống theo SYSTEM-CHECK.md | IN PROGRESS (Tailscale PASS) | Có output thực tế, không secrets |
 | TX3-01 | Backup V2, installer, lịch tháng, baseline/retention | DONE — nghiệm thu trên TX3 | Timer, ASF/Monitor, sync/verify, baseline, retention và trạng thái lỗi thực tế |
 | TX3-02 | Core backend, auth, privileged helper, job/audit | DONE — nghiệm thu trên TX3 | Unauthorized/CSRF/injection bị chặn; không root web |
-| TX3-03 | Dashboard tài nguyên responsive | CHECKPOINT KẾ TIẾP | Số đo đối chiếu Linux; desktop/mobile |
+| TX3-03 | Dashboard tài nguyên responsive | Mã và kiểm thử cloud PASS, chờ nghiệm thu TX3 | Số đo đối chiếu Linux; desktop/mobile |
 | TX3-04 | Quản lý systemd | PENDING | Active/enabled đúng; protected units không bị tắt |
 | TX3-05 | Cấu hình Armbian/mạng/phần cứng/lưu trữ | PENDING | Capability detection; rollback mạng; unsupported ẩn/disable |
 | TX3-06 | Software Center | PENDING | APT simulation, lock, install/remove gói thử an toàn, bảo vệ dependency |
@@ -70,4 +70,4 @@ Có thể song song phần UI và backend sau khi TX3-00 xác định capability
 
 2026-12-02: **TX3-02 DONE**. Owner triển khai và nghiệm thu Control Panel Core từ commit `69ed6fb19e4c694e8b9ff76481598a0847474d1d`. Kiểm thử targeted PASS 4/4. API, helper, tiến trình không root, RAM trên TX3 và đường truy cập SSH tunnel từ S25 đều đã kiểm tra. [Bằng chứng nghiệm thu](SYSTEM-CHECK.md#12-control-panel-core--tx3-02).
 
-**Checkpoint kế tiếp: TX3-03 — Dashboard tài nguyên responsive.**
+2026-12-02: **TX3-03 — Dashboard tài nguyên responsive**. Đã có dashboard VI/EN, API số liệu Linux chỉ đọc sau xác thực và bố cục 1/2/3 cột. Kiểm thử targeted PASS 7/7; Chromium headless kiểm tra đăng nhập, đăng xuất, tiếp tục session, đối chiếu RAM/dung lượng/uptime với Linux và bố cục 390/768/1440 px. Còn cài và đối chiếu số liệu trên TX3, thử từ S25 và desktop qua SSH tunnel. [Hướng dẫn](README.md#dashboard).

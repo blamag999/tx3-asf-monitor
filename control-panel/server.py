@@ -14,10 +14,18 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from resources import Resources
+
 HOST = "127.0.0.1:8780"
 ORIGIN = f"http://{HOST}"
 ACTION = "journal-usage"
 SESSION_SECONDS = 1800
+STATIC_ROOT = Path(__file__).with_name("static")
+ASSETS = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
+    "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
+}
 
 
 def journal_usage(path):
@@ -50,6 +58,16 @@ class Panel(HTTPServer):
         self.jobs = OrderedDict()
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.next_login = 0
+        self.resources = Resources()
+        self.snapshot = None
+        self.sampled_at = 0
+
+    def resource_snapshot(self):
+        now = time.monotonic()
+        if self.snapshot is None or now - self.sampled_at >= 2:
+            self.snapshot = self.resources.snapshot()
+            self.sampled_at = now
+        return self.snapshot
 
     def get_request(self):
         connection, address = super().get_request()
@@ -108,11 +126,34 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError
         return data
 
+    def asset(self, filename, content_type):
+        try:
+            body = (STATIC_ROOT / filename).read_bytes()
+        except OSError:
+            return self.reject(404)
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self'; "
+                         "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         if not self.valid_host():
             return self.reject(403)
+        if self.path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
+        if self.path in ASSETS:
+            return self.asset(*ASSETS[self.path])
         if not self.session()[0]:
             return self.reject(401)
+        if self.path == "/api/resources":
+            return self.reply(200, self.server.resource_snapshot())
         if self.path == "/api/session":
             return self.reply(200, {"csrf": self.session()[1]})
         match = re.fullmatch(r"/api/jobs/([0-9a-f]{32})", self.path)

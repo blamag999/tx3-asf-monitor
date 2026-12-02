@@ -72,6 +72,15 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/logout", **auth)[0], 200)
         self.assertEqual(self.request("GET", "/api/session", **auth)[0], 401)
 
+    def test_resources_require_session(self):
+        self.assertEqual(self.request("GET", "/api/resources")[0], 401)
+        auth = self.login()
+        code, metrics, _ = self.request("GET", "/api/resources", **auth)
+        self.assertEqual(code, 200)
+        self.assertIn("cores", metrics["cpu"])
+        self.assertGreater(metrics["ram"]["total"], 0)
+        self.assertGreater(metrics["disk"]["total"], 0)
+
     def test_action_allowlist_and_busy_job(self):
         auth = self.login()
         for action in ({"action": "journal-usage --help"},

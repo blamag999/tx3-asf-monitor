@@ -1,7 +1,7 @@
 # TX3 Control Panel Core
 
 TX3-02 cung cấp API JSON cho quản trị viên qua SSH tunnel. Backend dùng Python
-stdlib và chạy dưới user riêng `tx3-panel`. Core đã nghiệm thu trên TX3 ngày 02/12/2026. [Kết quả nghiệm thu](SYSTEM-CHECK.md#12-control-panel-core--tx3-02). Giao diện dashboard thuộc TX3-03.
+stdlib và chạy dưới user riêng `tx3-panel`. Core đã nghiệm thu trên TX3 ngày 02/12/2026. [Kết quả nghiệm thu](SYSTEM-CHECK.md#12-control-panel-core--tx3-02). Dashboard TX3-03 hiển thị CPU, RAM/swap/ZRAM, lưu trữ, nhiệt độ, mạng và dịch vụ bằng tiếng Việt hoặc tiếng Anh.
 
 ## Quyền truy cập
 
@@ -20,7 +20,7 @@ stdlib và chạy dưới user riêng `tx3-panel`. Core đã nghiệm thu trên 
 python3 -B -m unittest discover -s control-panel/tests -v
 ```
 
-## Cài thử trên TX3
+## Cài hoặc cập nhật trên TX3
 
 Chạy từ gốc checkout. Các lệnh tạo user, credential và unit dành riêng cho
 panel. Giữ nguyên Tailscale Serve và luôn kết nối qua SSH tunnel trong TX3-02.
@@ -36,11 +36,14 @@ panel. Giữ nguyên Tailscale Serve và luôn kết nối qua SSH tunnel trong 
     set -C
     /usr/bin/python3 -c "import secrets; print(secrets.token_hex(32))" > /etc/tx3-panel/panel-password
   fi'
-  sudo install -m 644 control-panel/server.py control-panel/helper.py /opt/tx3-panel/
+  sudo install -m 644 control-panel/server.py control-panel/helper.py control-panel/resources.py /opt/tx3-panel/
+  sudo install -d -m 755 /opt/tx3-panel/static
+  sudo install -m 644 control-panel/static/* /opt/tx3-panel/static/
   sudo install -m 644 control-panel/systemd/tx3-panel* /etc/systemd/system/
   sudo systemd-analyze verify /etc/systemd/system/tx3-panel*
   sudo systemctl daemon-reload
-  sudo systemctl enable --now tx3-panel.service
+  sudo systemctl enable tx3-panel.service
+  sudo systemctl restart tx3-panel.service
   systemctl is-active tx3-panel.service
   systemctl is-active tx3-panel-helper.socket
   systemctl show tx3-panel.service -p User -p MainPID -p MemoryCurrent
@@ -56,6 +59,18 @@ SSH riêng với `sudo`. Giữ khóa ngoài lịch sử lệnh và chat. Trên t
 mở tunnel với `ssh -N -L 127.0.0.1:8780:127.0.0.1:8780 tx3`. Dùng tên SSH đã
 thiết lập cho TX3 nếu khác `tx3`.
 
+## Dashboard
+
+Sau khi mở SSH tunnel, truy cập `http://127.0.0.1:8780/` từ trình duyệt trên máy
+kết nối và đăng nhập bằng khóa panel. Trang tự lấy số liệu mỗi 5 giây khi tab
+đang hiển thị. CPU cần hai mẫu để tính mức sử dụng. Khi cảm biến hoặc ZRAM
+không có dữ liệu, giao diện hiển thị dấu gạch hoặc trạng thái chưa có dữ liệu.
+
+Trên TX3, đối chiếu tổng RAM và swap với `free -b`, phân vùng gốc với
+`df -B1 /`, IP với `ip address` và trạng thái dịch vụ với `systemctl
+is-active`. Tải CPU và bộ nhớ có thể thay đổi giữa hai lần đo. Kiểm tra bố
+cục và đăng nhập/đăng xuất trên điện thoại và desktop.
+
 ## API và nghiệm thu
 
 Mọi POST gửi `Origin: http://127.0.0.1:8780`. Login và tạo job dùng
@@ -65,6 +80,7 @@ Mọi POST gửi `Origin: http://127.0.0.1:8780`. Login và tạo job dùng
 | Phương thức | Đường dẫn | Thao tác |
 |---|---|---|
 | POST | `/api/login` | Body `{"password":"<khóa panel>"}`. Trả cookie và `csrf`. |
+| GET | `/api/resources` | Trả số liệu Linux, yêu cầu session. |
 | GET | `/api/session` | Trả CSRF token của session hiện tại. |
 | POST | `/api/jobs` | Body `{"action":"journal-usage"}`. Trả HTTP 202 và `id`. |
 | GET | `/api/jobs/<id>` | Trả `running`, `succeeded` với dung lượng, hoặc `failed`. |
