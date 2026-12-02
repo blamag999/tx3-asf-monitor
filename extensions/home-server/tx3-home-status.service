@@ -1,0 +1,10 @@
+[Unit]
+Description=TX3 Home Server local state transitions
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/tx3-home-server/notify.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+RuntimeDirectory=tx3-home-status
+RuntimeDirectoryPreserve=yes
