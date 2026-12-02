@@ -295,7 +295,6 @@ function renderAdmin() {
   const focused = document.activeElement?.id;
   el("settings-tab").textContent = tr("title");
   el("settings-title").textContent = tr("title");
-  el("reload-admin").textContent = tr("refresh");
   document.querySelectorAll("[data-admin]").forEach(heading => {
     heading.textContent = tr(heading.dataset.admin);
   });
@@ -384,7 +383,7 @@ function renderMaintenance() {
 function renderLogs() {
   const target = el("admin-logs");
   if (!target) return;
-  const filterBtn = actionButton(tr("errorsOnly") + (logErrorsOnly ? " ✓" : ""), () => {
+  const filterBtn = actionButton(tr("errorsOnly") + (logErrorsOnly ? " (ON)" : ""), () => {
     logErrorsOnly = !logErrorsOnly;
     loadLogs();
   });
@@ -401,10 +400,36 @@ function renderLogs() {
   const dlLink = node("a", tr("downloadLogs"));
   dlLink.href = "/api/logs/download?errors_only=" + (logErrorsOnly ? "1" : "0");
   dlLink.download = "tx3-commands.jsonl";
-  const entries = (logState?.entries || []).slice(0, 30).map(e =>
-    `[${e.ts || ""}] ${e.action || ""} · ${e.status || ""} (rc=${e.exit_code ?? "-"}) ${e.command || ""}`
-  );
-  target.replaceChildren(actionGroup(filterBtn, copyBtn, dlLink), logText(entries));
+  const rows = logState?.entries || [];
+  if (!rows.length) {
+    target.replaceChildren(actionGroup(filterBtn, copyBtn, dlLink),
+      Object.assign(node("p", tr("available")), {className: "card-note"}));
+    return;
+  }
+  const wrap = node("div");
+  wrap.className = "log-table-wrap";
+  const table = node("table");
+  table.className = "log-table";
+  const thead = node("thead");
+  const headRow = node("tr");
+  for (const col of ["Time", "Action", "Status", "RC", "Command"]) {
+    headRow.append(node("th", col));
+  }
+  thead.append(headRow);
+  const tbody = node("tbody");
+  for (const e of rows.slice(0, 30)) {
+    const trEl = node("tr");
+    const tsShort = (e.ts || "").replace("T", " ").replace("Z", "").slice(5, 19);
+    trEl.append(node("td", tsShort || "—"), node("td", e.action || "—"));
+    const stTd = node("td");
+    const tone = e.status === "succeeded" ? "good" : e.status === "failed" ? "bad" : "warn";
+    stTd.append(badge(e.status || "—", tone));
+    trEl.append(stTd, node("td", e.exit_code != null ? String(e.exit_code) : "—"), node("td", e.command || "—"));
+    tbody.append(trEl);
+  }
+  table.append(thead, tbody);
+  wrap.append(table);
+  target.replaceChildren(actionGroup(filterBtn, copyBtn, dlLink), wrap);
 }
 
 async function loadLogs() {

@@ -14,7 +14,7 @@ const translations = {
     connection: "Không đọc được dữ liệu. Kiểm tra kết nối và thử lại.",
     expired: "Phiên đã hết hạn. Vui lòng đăng nhập lại.",
     passwordChanged: "Đã đổi mật khẩu. Đăng nhập lại bằng mật khẩu mới.",
-    openWebUi: "Mở Web UI ↗", dnsQueries: "Tổng truy vấn", dnsBlocked: "Đã chặn",
+    openWebUi: "Mở Web UI", dnsQueries: "Tổng truy vấn", dnsBlocked: "Đã chặn",
     dnsLatency: "Độ trễ DNS", protectionOn: "Bảo vệ: Bật", protectionOff: "Bảo vệ: Tắt",
     adguardUnconfigured: "Chưa cấu hình API AdGuard Home trên máy chủ.",
     adguardApiUnavailable: "Không kết nối được API AdGuard Home."
@@ -32,7 +32,7 @@ const translations = {
     connection: "Could not read data. Check the connection and try again.",
     expired: "Session expired. Sign in again.",
     passwordChanged: "Password changed. Sign in with your new password.",
-    openWebUi: "Open Web UI ↗", dnsQueries: "Total queries", dnsBlocked: "Blocked",
+    openWebUi: "Open Web UI", dnsQueries: "Total queries", dnsBlocked: "Blocked",
     dnsLatency: "DNS latency", protectionOn: "Protection: On", protectionOff: "Protection: Off",
     adguardUnconfigured: "AdGuard Home API is not configured on the server.",
     adguardApiUnavailable: "AdGuard Home API is unreachable."
@@ -259,7 +259,12 @@ function applyTheme() {
   document.documentElement.dataset.theme = theme;
   const control = el("theme-toggle");
   const label = t(theme === "dark" ? "light" : "dark");
-  control.querySelector(".theme-icon").textContent = theme === "dark" ? "☀" : "☾";
+  const icon = control.querySelector(".theme-icon");
+  if (icon) {
+    icon.innerHTML = theme === "dark"
+      ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>'
+      : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  }
   control.setAttribute("aria-label", label);
   control.title = label;
 }

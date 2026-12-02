@@ -8,6 +8,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1]
@@ -21,7 +22,7 @@ V1_FILES = (
 
 
 def archive(month):
-    return f"tx3-2027-{month:02d}-01_030000.tar.gz"
+    return f"tx3-2027-{month:02d}-01_030000.zip"
 
 
 class BackupTest(unittest.TestCase):
@@ -35,15 +36,15 @@ class BackupTest(unittest.TestCase):
         self.cloud.mkdir()
         self.calls = self.root / "calls"
         self.calls.touch()
-        for unit in ("asf.service", "AdGuardHome.service", "tx3-asf-monitor.timer", "tx3-backup.timer"):
+        for unit in ("asf.service", "AdGuardHome.service", "tx3-asf-monitor.timer", "tx3-backup.timer", "vnstat.service"):
             (self.root / unit).write_text("active")
         for unit in ("tx3-asf-monitor.service", "tx3-backup.service"):
             (self.root / unit).write_text("inactive")
         config = self.root / "mock.conf"
-        config.touch()
+        config.write_text("[backupdrive]\ntype = drive\n")
         tools = self.root / "bin"
         tools.mkdir()
-        for name in ("rclone", "systemctl", "install", "tar"):
+        for name in ("rclone", "systemctl", "install", "tar", "python3"):
             (tools / name).symlink_to(SOURCE / "tests/mock.py")
         self.lock = self.root / "run/lock/tx3-backup.lock"
         self.lock.parent.mkdir(parents=True)
@@ -72,7 +73,7 @@ class BackupTest(unittest.TestCase):
         # in copies under the fixture. Commands and control flow stay intact.
         backup = (SOURCE / "backup.sh").read_text().replace(DIGEST, digest)
         backup = backup.replace('"/$p"', f'"{self.root}/$p"')
-        backup = backup.replace('-C / "', f'-C "{self.root}" "')
+        backup = backup.replace('python3 - "/" ', f'python3 - "{self.root}" ')
         (self.src / "backup.sh").write_text(backup)
         installer = (SOURCE / "install.sh").read_text().replace(DIGEST, digest)
         installer = installer.replace("[[ $EUID == 0 ]]", "[[ -n $FIXTURE ]]")
@@ -95,8 +96,12 @@ class BackupTest(unittest.TestCase):
         (self.root / V1_FILES[0]).chmod(0o750)
 
     def add_archive(self, name, directory):
-        with tarfile.open(directory / name, "w:gz") as output:
-            output.add(self.payload, arcname="payload")
+        if name.endswith(".zip"):
+            with zipfile.ZipFile(directory / name, "w", compression=zipfile.ZIP_DEFLATED) as output:
+                output.write(self.payload, arcname="payload")
+        else:
+            with tarfile.open(directory / name, "w:gz") as output:
+                output.add(self.payload, arcname="payload")
 
     def run_script(self, script, *args, success=True, **overrides):
         self.calls.write_text("")
@@ -141,6 +146,7 @@ class BackupTest(unittest.TestCase):
         ).strip()
         config = Path(self.env["TX3_RCLONE_CONF"])
         config.write_text(
+            f"[backupdrive]\ntype = alias\nremote = {self.cloud}\n\n"
             f"[backupcrypt]\ntype = crypt\nremote = {self.cloud}\npassword = {password}\n"
         )
         (self.cloud / BASE).unlink()
@@ -150,8 +156,8 @@ class BackupTest(unittest.TestCase):
             check=True,
         )
         self.seed()
-        self.run_script("backup.sh", "sync")
-        self.run_script("backup.sh", "verify")
+        self.run_script("backup.sh", "sync", TX3_GDRIVE_REMOTE="backupdrive:")
+        self.run_script("backup.sh", "verify", TX3_GDRIVE_REMOTE="backupdrive:")
         self.assertEqual(self.names(self.local), {BASE, archive(3), archive(4)})
         self.assertEqual(len(self.names(self.cloud)), 4)
         self.assertNotIn(BASE, self.names(self.cloud))
@@ -181,14 +187,17 @@ class BackupTest(unittest.TestCase):
                 self.assert_baseline()
 
     def test_baseline_must_match(self):
+        zip_base = "tx3-2026-12-02_030000.zip"
+        self.add_archive(zip_base, self.local)
+        zip_baseline = (self.local / zip_base).read_bytes()
         self.add_archive(archive(1), self.local)
         self.payload.write_text("different")
-        self.add_archive(BASE, self.cloud)
-        calls = self.run_script("backup.sh", "sync", success=False)
+        self.add_archive(zip_base, self.cloud)
+        calls = self.run_script("backup.sh", "sync", success=False, TX3_BASELINE=zip_base)
         self.assertNotIn("deletefile", calls)
-        self.assertEqual((self.local / BASE).read_bytes(), self.baseline)
-        (self.cloud / BASE).unlink()
-        calls = self.run_script("backup.sh", "sync", success=False)
+        self.assertEqual((self.local / zip_base).read_bytes(), zip_baseline)
+        (self.cloud / zip_base).unlink()
+        calls = self.run_script("backup.sh", "sync", success=False, TX3_BASELINE=zip_base)
         self.assertNotIn("copyto", calls)
         (self.local / BASE).write_text("broken")
         calls = self.run_script("backup.sh", "sync", success=False)
@@ -217,40 +226,52 @@ class BackupTest(unittest.TestCase):
             self.assertNotIn("systemctl stop", calls)
 
     def test_service_recovery(self):
-        for failure in ("tar", "start:asf.service", "quota"):
+        for failure in ("zip", "start:asf.service", "quota"):
             with self.subTest(failure=failure):
                 (self.root / "failed-once").unlink(missing_ok=True)
                 calls = self.run_script("backup.sh", "backup", success=False, FAIL=failure)
-                for unit in ("asf.service", "tx3-asf-monitor.timer", "AdGuardHome.service"):
+                for unit in ("asf.service", "tx3-asf-monitor.timer", "AdGuardHome.service", "vnstat.service"):
                     self.assertIn(f"systemctl stop {unit}", calls)
                     self.assertIn(f"systemctl start {unit}", calls)
                     self.assertEqual((self.root / unit).read_text(), "active")
                 if failure == "quota":
-                    self.assertLess(calls.index("systemctl start"), calls.index("rclone"))
+                    self.assertLess(calls.index("systemctl start"), calls.index("lsjson"))
                     self.assertEqual(len(self.names(self.local)), 2)
                 else:
-                    self.assertNotIn("rclone", calls)
-                for output in self.local.glob("tx3-*.tar.gz"):
-                    if output.name != BASE:
-                        output.unlink()
+                    self.assertNotIn("lsjson", calls)
+                    self.assertNotIn("copyto", calls)
+                for output in self.local.glob("tx3-*.zip"):
+                    output.unlink()
 
     def test_registry_includes_panel_and_drop_ins(self):
         paths = (
-            "etc/tx3-panel/panel-password",
-            "etc/tx3-panel-lan/certificate.pem",
+            "etc/tx3-panel-adguard/config.json",
+            "etc/tx3-panel-release.pub",
+            "var/lib/tx3-panel-update/status.json",
+            "var/lib/vnstat/vnstat.db",
+            "opt/tx3-home-server/server.py",
             "etc/systemd/system/tx3-panel.service.d/custom.conf",
         )
-        for name in paths:
+        excluded = (
+            "etc/tx3-panel/panel-password",
+            "etc/tx3-panel-lan/ca.key",
+        )
+        for name in (*paths, *excluded):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("synthetic configuration")
         self.run_script("backup.sh", "backup")
-        snapshot, = (path for path in self.local.glob("*.tar.gz") if path.name != BASE)
-        with tarfile.open(snapshot, "r:gz") as data:
-            self.assertTrue(set(paths).issubset(data.getnames()))
-            manifest = json.load(data.extractfile(".tx3/manifest.json"))
+        snapshot, = self.local.glob("*.zip")
+        with zipfile.ZipFile(snapshot, "r") as data:
+            names = set(data.namelist())
+            self.assertTrue(set(paths).issubset(names))
+            for secret in excluded:
+                self.assertNotIn(secret, names)
+            manifest = json.loads(data.read(".tx3/manifest.json"))
             self.assertEqual(manifest["archive"], snapshot.name)
-            self.assertIn("etc/tx3-panel", manifest["paths"])
+            self.assertIn("etc/tx3-panel-adguard", manifest["paths"])
+            self.assertIn("var/lib/vnstat", manifest["paths"])
+            self.assertIn("opt/tx3-home-server", manifest["paths"])
         self.stage_snapshot(snapshot, self.root / "staging")
 
     def test_registry_includes_adguard_and_excludes_blocky(self):
@@ -258,9 +279,9 @@ class BackupTest(unittest.TestCase):
         dropin.parent.mkdir(parents=True)
         dropin.write_text("[Unit]\nBefore=AdGuardHome.service\n")
         self.run_script("backup.sh", "backup")
-        snapshot, = (path for path in self.local.glob("*.tar.gz") if path.name != BASE)
-        with tarfile.open(snapshot, "r:gz") as data:
-            names = set(data.getnames())
+        snapshot, = self.local.glob("*.zip")
+        with zipfile.ZipFile(snapshot, "r") as data:
+            names = set(data.namelist())
             self.assertIn("opt/AdGuardHome/AdGuardHome.yaml", names)
             self.assertIn("opt/AdGuardHome/data/filters/filter.txt", names)
             self.assertIn("etc/systemd/system/tx3-adguard-firewall.service.d/order.conf", names)
@@ -303,7 +324,7 @@ class BackupTest(unittest.TestCase):
 
     def test_recovery_download_and_resume_after_corruption(self):
         self.run_script("backup.sh", "backup")
-        snapshot, = (path for path in self.local.glob("*.tar.gz") if path.name != BASE)
+        snapshot, = self.local.glob("*.zip")
         remote = self.cloud / snapshot.name
         original = remote.read_bytes()
         remote.write_bytes(b"corrupt download")
@@ -322,7 +343,7 @@ class BackupTest(unittest.TestCase):
         checkpoint = json.loads((state / "checkpoint.json").read_text())
         self.assertEqual(checkpoint["phase"], "staged")
         self.assertEqual(checkpoint["snapshot"], snapshot.name)
-        self.assertTrue((state / snapshot.name.removesuffix(".tar.gz") / "opt/asf/config").exists())
+        self.assertTrue((state / snapshot.name.removesuffix(".zip") / "opt/asf/config").exists())
 
     def test_queue_coalesces_and_survives_busy_backup_lock(self):
         self.run_script("backup.sh", "request")

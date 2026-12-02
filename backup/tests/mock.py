@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3
 import json
 import os
 import shutil
@@ -14,12 +14,20 @@ with (root / "calls").open("a") as log:
 failure = os.environ.get("FAIL", "")
 cloud = root / "cloud"
 
+
+def strip_remote(value):
+    for prefix in ("backupdrive:", "backupcrypt:"):
+        if value.startswith(prefix):
+            return value[len(prefix):]
+    return value
+
+
 if command == "rclone":
     operations = {"lsjson", "copyto", "cat", "deletefile", "config"}
     command_index = next(index for index, value in enumerate(args) if value in operations)
     operation, *values = args[command_index:]
     if operation == "config":
-        print("{}")
+        print(json.dumps({"backupdrive": {"type": "drive"}}))
     elif operation == "lsjson":
         if failure == "inventory":
             sys.exit(1)
@@ -37,16 +45,16 @@ if command == "rclone":
         flag, source, remote = values
         if failure == "quota":
             sys.exit("403 RATE_LIMIT_EXCEEDED")
-        target = cloud / remote.removeprefix("backupcrypt:")
+        target = cloud / strip_remote(remote)
         if flag == "--ignore-times" or not target.exists():
             shutil.copyfile(source, target)
     elif operation == "cat":
-        name = values[0].removeprefix("backupcrypt:")
+        name = strip_remote(values[0])
         if failure == f"cat:{name}":
             sys.exit(1)
         sys.stdout.buffer.write((cloud / name).read_bytes())
     elif operation == "deletefile":
-        (cloud / values[0].removeprefix("backupcrypt:")).unlink()
+        (cloud / strip_remote(values[0])).unlink()
     else:
         sys.exit(f"Unexpected rclone arguments: {args}")
 elif command == "systemctl":
@@ -88,5 +96,9 @@ elif command == "tar":
     if failure == "tar" and "-czf" in args:
         sys.exit(1)
     os.execv("/usr/bin/tar", ["tar", *args])
+elif command == "python3":
+    if failure in ("tar", "zip") and len(args) >= 3 and args[0] == "-" and args[2].endswith(".zip"):
+        sys.exit(1)
+    os.execv(sys.executable, [sys.executable, *args])
 else:
     sys.exit(f"Unknown mock: {command}")
