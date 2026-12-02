@@ -1,7 +1,7 @@
 # TX3 Control Panel Core
 
 Control Panel cung cấp giao diện quản trị và API JSON cho quản trị viên qua SSH tunnel. Backend dùng Python
-stdlib và chạy dưới user riêng `tx3-panel`. Core đã nghiệm thu trên TX3 ngày 02/12/2026. [Kết quả nghiệm thu](SYSTEM-CHECK.md#12-control-panel-core--tx3-02). Dashboard TX3-03 hiển thị CPU, RAM/swap/ZRAM, lưu trữ, nhiệt độ, mạng và dịch vụ bằng tiếng Việt hoặc tiếng Anh.
+stdlib và chạy dưới user riêng `tx3-panel`. Core đã nghiệm thu trên TX3 ngày 02/12/2026. [Kết quả nghiệm thu](SYSTEM-CHECK.md#12-control-panel-core--tx3-02). Dashboard hiển thị CPU, RAM/swap/ZRAM, lưu trữ, phần cứng, nhiệt độ, Mạng/Tailscale và dịch vụ bằng tiếng Việt hoặc tiếng Anh.
 
 ## Quyền truy cập
 
@@ -59,7 +59,6 @@ cục và đăng nhập/đăng xuất trên điện thoại và desktop.
 |---|---|
 | Hệ thống | Xem và đổi hostname, timezone, NTP, có hộp thoại xác nhận. |
 | Dịch vụ | Xem inventory systemd, trạng thái active/enabled, điều khiển ASF và timer Monitor. |
-| Mạng, Tailscale và lưu trữ | Xem interface, trạng thái Tailscale, thiết bị lưu trữ, CPU governor và tần số. |
 | Phần mềm | Xem mô phỏng APT, cài hoặc gỡ `htop`, `tree`, `ncdu`. Chặn kế hoạch có upgrade hoặc gỡ gói khác. |
 | Sao lưu | Xem lịch, liệt kê archive local/cloud, chạy backup, sync và verify qua Backup V2. |
 | Bảo trì | Xem unit lỗi, đo dung lượng journal, dọn archive journal cũ hơn 30 ngày khi xác nhận. |
@@ -74,6 +73,52 @@ mô phỏng APT, đo RAM lúc chạy và lặp lại cài đặt trước khi ng
 Để gỡ ứng dụng và unit panel, dùng `sudo bash control-panel/install.sh
 uninstall --confirm`. Giữ lại credential để có thể cài lại cùng khóa.
 
+## Cập nhật từ GitHub Releases
+
+Trong **Cài đặt → Cập nhật**, bấm **Kiểm tra**. Để cài từ giao diện,
+TX3 cần một khóa công khai tin cậy tại `/etc/tx3-panel-release.pub`.
+Khóa này do root cài một lần. Khi cài bản mới, panel có thể khởi động lại
+và yêu cầu đăng nhập lại. Bấm **Kiểm tra** để xem phiên bản đã cài và trạng
+thái lượt cập nhật. Log của trình cài nằm ở
+`sudo journalctl -u tx3-panel-online-update.service --no-pager`.
+
+### Thiết lập khóa lần đầu
+
+Trên máy người phát hành, tạo khóa nếu chưa có:
+
+```bash
+umask 077
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out tx3-panel-release.key
+openssl pkey -in tx3-panel-release.key -pubout -out tx3-panel-release.pub
+```
+
+Chép **chỉ khóa công khai** lên TX3. Trên TX3, cài khóa đó:
+
+```bash
+sudo install -o root -g root -m 644 "$HOME/tx3-panel-release.pub" /etc/tx3-panel-release.pub
+```
+
+### Tạo bản phát hành
+
+1. Cập nhật `control-panel/VERSION` thành một tag lớn hơn bản đã cài, ví dụ
+   `panel-v1.1.1`, rồi commit. Tạo tag đúng commit đó.
+2. Từ checkout trên máy tin cậy, tạo gói và ký. Khóa riêng có thể đặt ở
+   đường dẫn khác. Giữ khóa riêng ngoài repo và ngoài TX3.
+
+   ```bash
+   tag=panel-v1.1.1
+   asset="tx3-control-$tag.tar.gz"
+   git archive --format=tar.gz --output="$asset" "$tag" control-panel/
+   openssl dgst -sha256 -sign tx3-panel-release.key -out "$asset.sig" "$asset"
+   ```
+
+3. Trên repo public, publish GitHub Release ổn định cho tag đó, đặt là
+   **Latest release**, rồi đính kèm cả gói `.tar.gz` lẫn chữ ký `.tar.gz.sig`.
+   TX3 cần HTTPS tới GitHub và máy chủ tải asset của GitHub.
+4. Trên TX3 đã cài bản hỗ trợ online, mở **Cài đặt → Cập nhật → Kiểm tra**,
+   rồi chọn **Cài bản mới**. Trình cài xác minh chữ ký và phiên bản trước
+   khi chạy bộ cài có rollback.
+
 ## API và nghiệm thu
 
 Mọi POST gửi `Origin: http://127.0.0.1:8780`. Login và tạo job dùng
@@ -83,6 +128,7 @@ Mọi POST gửi `Origin: http://127.0.0.1:8780`. Login và tạo job dùng
 | Phương thức | Đường dẫn | Thao tác |
 |---|---|---|
 | POST | `/api/login` | Body `{"password":"<khóa panel>"}`. Trả cookie và `csrf`. |
+| GET | `/api/updates` | Kiểm tra bản phát hành công khai và trạng thái cập nhật. |
 | GET | `/api/admin` | Inventory quản trị đã lọc, yêu cầu session. |
 | GET | `/api/resources` | Trả số liệu Linux, yêu cầu session. |
 | GET | `/api/session` | Trả CSRF token của session hiện tại. |

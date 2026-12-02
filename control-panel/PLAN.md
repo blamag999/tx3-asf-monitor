@@ -73,3 +73,5 @@ Có thể song song phần UI và backend sau khi TX3-00 xác định capability
 2026-12-02: **TX3-03 — Dashboard tài nguyên responsive**. Đã có dashboard VI/EN, API số liệu Linux chỉ đọc sau xác thực và bố cục 1/2/3 cột. Kiểm thử targeted PASS 7/7; Chromium headless kiểm tra đăng nhập, đăng xuất, tiếp tục session, đối chiếu RAM/dung lượng/uptime với Linux và bố cục 390/768/1440 px. Còn cài và đối chiếu số liệu trên TX3, thử từ S25 và desktop qua SSH tunnel. [Hướng dẫn](README.md#dashboard).
 
 2026-12-02: Owner xác nhận đăng nhập và xem dashboard trên S25. Bản tích hợp bổ sung Cài đặt và thao tác quản trị giới hạn cho TX3-04 đến TX3-09 trong một gói. Targeted tests PASS 11/11, Chromium PASS cho điều hướng Cài đặt, APT plan giả lập và journal job. Chờ cài, đối chiếu và nghiệm thu chung trên TX3. Xem [phạm vi còn mở](README.md#cài-đặt).
+
+2026-12-02: Điều chỉnh giao diện theo phản hồi owner. Mạng/Tailscale và lưu trữ/phần cứng nằm ở Tổng quan. Cài đặt có kết quả theo thẻ và nhãn trạng thái. Bổ sung kiểm tra và cài GitHub Release đã ký bằng khóa owner. Chờ repo public, bản phát hành có chữ ký và nghiệm thu cập nhật trên TX3.

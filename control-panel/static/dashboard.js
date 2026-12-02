@@ -56,7 +56,7 @@ function rows(id, entries) {
     name.textContent = label;
     const amount = document.createElement("strong");
     amount.textContent = value;
-    if (style) amount.className = style;
+    if (style) amount.className = "badge " + style;
     row.append(name, amount);
     return row;
   });
@@ -96,7 +96,8 @@ function render() {
   rows("addresses", addresses.map(link => [link.interface, link.address + "/" + link.prefix]));
   rows("services", Object.entries(services).map(([unit, state]) =>
     [serviceNames[unit], t(state) || state || t("unavailable"),
-      state === "active" ? "good" : state === "failed" ? "bad" : ""]));
+      state === "active" ? "good" : state === "failed" ? "bad" :
+        ["activating", "deactivating"].includes(state) ? "warn" : "neutral"]));
 }
 
 function showNotice(key) {

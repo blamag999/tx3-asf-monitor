@@ -4,6 +4,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from update import key_ready, version
+
 SYSTEMCTL = "/usr/bin/systemctl"
 RUN = "/usr/bin/systemd-run"
 APT = "/usr/bin/apt-get"
@@ -13,7 +15,7 @@ OPERATIONS = ("start", "stop", "restart", "enable", "disable")
 ARCHIVE = re.compile(r"tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.tar\.gz")
 PACKAGES = ("htop", "tree", "ncdu")
 CONFIRMED = {"service", "hostname", "timezone", "ntp", "package-install",
-             "package-remove", "backup", "backup-sync", "journal-clean"}
+             "package-remove", "backup", "backup-sync", "journal-clean", "update-install"}
 
 
 def query(command, limit=200):
@@ -76,10 +78,17 @@ def validate(payload):
         if payload.get("confirm") is not True:
             raise ValueError("confirmation required")
     args = payload.get("args", {})
-    if action in {"service", "hostname", "timezone", "ntp", "package-plan", "package-install", "package-remove"}:
+    if action in {"service", "hostname", "timezone", "ntp", "package-plan", "package-install", "package-remove", "update-install"}:
         fields.add("args")
     if set(payload) != fields or not isinstance(args, dict):
         raise ValueError("unexpected fields")
+    if action == "update-install":
+        if set(args) != {"tag"}:
+            raise ValueError("invalid update request")
+        version(args["tag"])
+        return [RUN, "--quiet", "--collect", "--on-active=3s", "--unit=tx3-panel-online-update",
+                "--property=RuntimeMaxSec=5min", "/usr/bin/python3", "-B",
+                "/opt/tx3-panel/update.py", args["tag"]], 12
     if action == "service":
         if set(args) != {"unit", "operation"} or args["unit"] not in MANAGED or args["operation"] not in OPERATIONS:
             raise ValueError("unsupported service operation")
@@ -134,6 +143,8 @@ def validate(payload):
 def execute(payload):
     action = payload["action"]
     command, timeout = validate(payload)
+    if action == "update-install" and not key_ready():
+        raise ValueError("missing release verification key")
     if action == "journal-usage":
         result = subprocess.run(command, env={"LC_ALL": "C"}, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, timeout=timeout, check=True)

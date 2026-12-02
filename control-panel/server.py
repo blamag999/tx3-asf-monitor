@@ -16,6 +16,7 @@ from pathlib import Path
 
 from admin import ARCHIVE, inventory, validate
 from resources import Resources
+from update import update_info
 
 HOST = "127.0.0.1:8780"
 ORIGIN = f"http://{HOST}"
@@ -184,6 +185,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reject(401)
         if self.path == "/api/resources":
             return self.reply(200, self.server.resource_snapshot())
+        if self.path == "/api/updates":
+            return self.reply(200, update_info())
         if self.path == "/api/admin":
             return self.reply(200, inventory())
         if self.path == "/api/session":

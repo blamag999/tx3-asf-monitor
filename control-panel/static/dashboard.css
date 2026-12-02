@@ -52,3 +52,32 @@ meter::-moz-meter-bar{background:var(--accent);border-radius:99px}
 .admin-grid .rows{max-height:18rem;overflow:auto}
 #admin-feedback{white-space:pre-line;padding:.7rem;margin-bottom:1rem;border:1px solid var(--border);border-radius:7px}
 @media(max-width:650px){.admin-grid{grid-template-columns:1fr}}
+:root{--bg:#0c121b;--panel:#141d29;--border:#293749;--text:#f1f5fb;--muted:#a0b1c9;--accent:#75e0be;--bad:#ffadae}
+body{background:radial-gradient(ellipse at top,#182943 0,transparent 36rem),var(--bg)}
+.bar{background:#101925}
+.card{background:linear-gradient(145deg,#182538,var(--panel) 54%);border-radius:14px;box-shadow:0 8px 22px #070c1433}
+.card h2{letter-spacing:.015em}
+.grid .card{border-top-color:#3e526a}
+.grid .cpu,.grid .network{border-top-color:#5795dd}
+.grid .memory,.grid .services{border-top-color:#54bca0}
+.grid .storage,.grid .system{border-top-color:#b98ce4}
+.card-note{color:var(--muted);font-size:.85rem;margin:.25rem 0 .8rem}
+.admin-item{padding:.55rem 0;border-top:1px solid var(--border)}
+.admin-item>.actions+.actions{margin-top:.4rem}
+.badge{display:inline-flex;align-items:center;gap:.35rem;border:1px solid currentColor;border-radius:99px;padding:.11rem .5rem;font-size:.76rem;font-weight:650;max-width:100%;overflow-wrap:anywhere}
+.badge::before{content:"";width:.36rem;height:.36rem;flex:none;border-radius:50%;background:currentColor}
+.badge.good{background:#11342c;color:#93e6cb}
+.badge.bad{background:#45252b;color:#ffc0c1}
+.badge.warn{background:#3d3018;color:#f7d58a}
+.badge.neutral{background:#253143;color:#c1cce0}
+.action-result{border-top:1px solid var(--border);padding-top:.7rem;margin-top:.8rem}
+.action-result .actions{font-size:.88rem}
+.action-result pre{margin-bottom:0}
+.telemetry{margin-top:.65rem;font-size:.86rem}
+.telemetry summary{cursor:pointer;color:var(--accent)}
+.telemetry pre,#overview-hardware pre{color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;margin:.45rem 0}
+#overview-tailscale>.actions{justify-content:space-between}
+#inventory-feedback{color:var(--bad);margin-bottom:.75rem}
+#admin-updates>.actions{margin:.45rem 0}
+#admin-updates a{color:var(--accent);text-underline-offset:.18em}
+#admin-updates p{color:var(--muted);font-size:.85rem}

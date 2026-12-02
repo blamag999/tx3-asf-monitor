@@ -60,6 +60,7 @@
         <meter id="disk-meter" min="0" max="100" value="0"></meter>
         <p id="disk-detail" class="muted"></p>
         <div id="emmc" class="rows"></div>
+        <details class="telemetry"><summary data-admin="storageDetails">Thiết bị lưu trữ</summary><div id="overview-storage"></div></details>
       </article>
       <article class="card system">
         <h2 data-text="system">Thiết bị</h2>
@@ -68,10 +69,13 @@
         </div>
         <h3 data-text="temperature">Nhiệt độ</h3>
         <div id="thermal" class="rows"></div>
+        <div id="overview-hardware"></div>
       </article>
       <article class="card network">
         <h2 data-text="network">Mạng</h2>
+        <div id="overview-tailscale"></div>
         <div id="addresses" class="rows"></div>
+        <details class="telemetry"><summary data-admin="interfaces">Interface</summary><div id="overview-links"></div></details>
       </article>
       <article class="card services">
         <h2 data-text="services">Dịch vụ</h2>
@@ -84,15 +88,44 @@
       <h1 id="settings-title">Cài đặt</h1>
       <button id="reload-admin" type="button">Làm mới</button>
     </div>
-    <p id="admin-feedback" role="status" aria-live="polite" hidden></p>
+    <p id="inventory-feedback" role="status" aria-live="polite" hidden></p>
     <div class="admin-grid">
-      <article class="card"><h2 data-admin="system">Hệ thống</h2><div id="admin-system"></div></article>
-      <article class="card"><h2 data-admin="services">Dịch vụ</h2><div id="admin-services"></div></article>
-      <article class="card"><h2 data-admin="network">Mạng và Tailscale</h2><div id="admin-network"></div></article>
-      <article class="card"><h2 data-admin="storage">Lưu trữ và phần cứng</h2><div id="admin-storage"></div></article>
-      <article class="card"><h2 data-admin="software">Phần mềm</h2><div id="admin-software"></div></article>
-      <article class="card"><h2 data-admin="backup">Sao lưu</h2><div id="admin-backup"></div></article>
-      <article class="card"><h2 data-admin="maintenance">Bảo trì</h2><div id="admin-maintenance"></div></article>
+      <article class="card admin-card" id="card-system">
+        <h2 data-admin="system">Hệ thống</h2>
+        <p class="card-note" data-admin="systemNote"></p>
+        <div id="admin-system"></div>
+        <div class="action-result" id="result-system" role="status" aria-live="polite" hidden></div>
+      </article>
+      <article class="card admin-card" id="card-services">
+        <h2 data-admin="services">Dịch vụ</h2>
+        <p class="card-note" data-admin="servicesNote"></p>
+        <div id="admin-services"></div>
+        <div class="action-result" id="result-services" role="status" aria-live="polite" hidden></div>
+      </article>
+      <article class="card admin-card" id="card-software">
+        <h2 data-admin="software">Phần mềm</h2>
+        <p class="card-note" data-admin="softwareNote"></p>
+        <div id="admin-software"></div>
+        <div class="action-result" id="result-software" role="status" aria-live="polite" hidden></div>
+      </article>
+      <article class="card admin-card" id="card-backup">
+        <h2 data-admin="backup">Sao lưu</h2>
+        <p class="card-note" data-admin="backupNote"></p>
+        <div id="admin-backup"></div>
+        <div class="action-result" id="result-backup" role="status" aria-live="polite" hidden></div>
+      </article>
+      <article class="card admin-card" id="card-maintenance">
+        <h2 data-admin="maintenance">Bảo trì</h2>
+        <p class="card-note" data-admin="maintenanceNote"></p>
+        <div id="admin-maintenance"></div>
+        <div class="action-result" id="result-maintenance" role="status" aria-live="polite" hidden></div>
+      </article>
+      <article class="card admin-card" id="card-updates">
+        <h2 data-admin="updates">Cập nhật</h2>
+        <p class="card-note" data-admin="updatesNote"></p>
+        <div id="admin-updates"></div>
+        <div class="action-result" id="result-updates" role="status" aria-live="polite" hidden></div>
+      </article>
     </div>
   </section>
 </main>
