@@ -9,14 +9,16 @@
 <script src="/admin.js" defer></script>
 </head>
 <body>
+<a class="skip-link" href="#main" data-text="skip">Đến nội dung</a>
 <header class="bar">
   <div class="brand"><span class="brand-mark" aria-hidden="true">TX</span><span>TX3 Control Panel</span></div>
   <div class="actions">
+    <button id="theme-toggle" type="button" data-text="light">Giao diện sáng</button>
     <button id="language" type="button" aria-label="English">EN</button>
     <button id="logout" type="button" data-text="logout" hidden>Đăng xuất</button>
   </div>
 </header>
-<main>
+<main id="main">
   <section id="login" class="card signin">
     <h1 data-text="login">Đăng nhập</h1>
     <form id="login-form">
@@ -26,14 +28,20 @@
     </form>
   </section>
   <p id="notice" role="status" aria-live="polite" hidden></p>
-  <nav id="sections" class="actions" hidden>
-    <button id="overview-tab" type="button" data-text="overview">Tổng quan hệ thống</button>
+  <nav id="sections" class="actions" aria-label="Control Panel" hidden>
+    <button id="overview-tab" type="button" data-text="overview">Dashboard</button>
     <button id="settings-tab" type="button">Cài đặt</button>
   </nav>
   <section id="dashboard" hidden>
     <div class="overview">
-      <div><h1 data-text="overview">Tổng quan hệ thống</h1><p id="hostname" class="muted"></p></div>
+      <div><h1 data-text="overview">Dashboard</h1><p id="hostname" class="muted"></p></div>
       <div class="actions"><span id="updated" class="muted"></span><button id="refresh" data-text="refresh">Làm mới</button></div>
+    </div>
+    <div class="service-strip">
+      <article class="card services">
+        <h2 data-text="services">Dịch vụ</h2>
+        <div id="services" class="rows"></div>
+      </article>
     </div>
     <div class="grid">
       <article class="card cpu">
@@ -77,9 +85,26 @@
         <div id="addresses" class="rows"></div>
         <details class="telemetry"><summary data-admin="interfaces">Interface</summary><div id="overview-links"></div></details>
       </article>
-      <article class="card services">
-        <h2 data-text="services">Dịch vụ</h2>
-        <div id="services" class="rows"></div>
+    </div>
+    <div class="dashboard-details">
+      <article class="card">
+        <h2 data-admin="services">Dịch vụ</h2>
+        <div id="overview-units"></div>
+      </article>
+      <article class="card">
+        <h2 data-admin="backup">Sao lưu</h2>
+        <div id="overview-backup"></div>
+        <div class="action-result" id="result-archives" role="status" hidden></div>
+      </article>
+      <article class="card">
+        <h2 data-admin="maintenance">Bảo trì</h2>
+        <div id="overview-maintenance"></div>
+        <div class="action-result" id="result-journal" role="status" hidden></div>
+      </article>
+      <article class="card">
+        <h2 data-admin="updates">Cập nhật</h2>
+        <div id="overview-updates"></div>
+        <div class="action-result" id="result-release" role="status" hidden></div>
       </article>
     </div>
   </section>

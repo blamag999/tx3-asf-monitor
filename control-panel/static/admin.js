@@ -2,7 +2,7 @@
 
 const adminCopy = {
   vi: {
-    updates:"Cập nhật", updatesNote:"Kiểm tra bản phát hành đã ký trên GitHub.",
+    updates:"Cập nhật", updatesNote:"Cài bản phát hành đã ký sau khi kiểm tra ở Dashboard.",
     check:"Kiểm tra", apply:"Cài bản mới", installedVersion:"Đang dùng", latestVersion:"Bản mới nhất",
     releasePage:"GitHub Releases", noRelease:"Chưa tìm thấy bản phát hành đã ký.",
     keyRequired:"Cần cài khóa xác minh trên TX3 để bật cập nhật.",
@@ -12,12 +12,12 @@ const adminCopy = {
     ncdu:"Tìm thư mục chiếm nhiều dung lượng.",
     systemNote:"Đặt tên máy, múi giờ và đồng bộ giờ.", servicesNote:"Bật/tắt ASF và lịch Monitor.",
     softwareNote:"Công cụ tùy chọn. Xem thay đổi trước khi cài.",
-    backupNote:"Kiểm tra hoặc chạy sao lưu ngoài lịch.", maintenanceNote:"Theo dõi lỗi và dung lượng journal.",
+    backupNote:"Kiểm tra hoặc chạy sao lưu ngoài lịch.", maintenanceNote:"Dọn journal lưu trữ theo chính sách 30 ngày.",
     storageDetails:"Thiết bị lưu trữ", interfaces:"Interface", unknown:"Chưa rõ", success:"Thành công", failure:"Thất bại",
     title:"Cài đặt", system:"Hệ thống", services:"Dịch vụ", network:"Mạng và Tailscale",
     storage:"Lưu trữ và phần cứng", software:"Phần mềm", backup:"Sao lưu", maintenance:"Bảo trì",
     hostname:"Tên máy", timezone:"Múi giờ (ví dụ Asia/Ho_Chi_Minh)", save:"Lưu",
-    ntpOn:"Bật NTP", ntpOff:"Tắt NTP", enabled:"Tự khởi động", allUnits:"Toàn bộ dịch vụ phát hiện được",
+    ntp:"Đồng bộ giờ tự động", running:"Đang chạy", on:"Bật", off:"Tắt", more:"Thao tác khác", failedNone:"Không có unit lỗi", enabled:"Tự khởi động", allUnits:"Toàn bộ dịch vụ phát hiện được",
     start:"Bắt đầu", stop:"Dừng", restart:"Khởi động lại", enable:"Bật tự khởi động", disable:"Tắt tự khởi động",
     install:"Cài", remove:"Gỡ", plan:"Xem thay đổi", absent:"Chưa cài", noChanges:"Không có thay đổi.",
     refused:"Kế hoạch vượt giới hạn cho phép.", runBackup:"Tạo bản sao lưu", sync:"Đồng bộ", verify:"Xác minh",
@@ -27,7 +27,7 @@ const adminCopy = {
     readOnly:"Thông tin chỉ đọc", available:"Chưa có dữ liệu", refresh:"Làm mới"
   },
   en: {
-    updates:"Updates", updatesNote:"Check for signed GitHub releases.",
+    updates:"Updates", updatesNote:"Install a signed release after checking on the Dashboard.",
     check:"Check", apply:"Install update", installedVersion:"Installed", latestVersion:"Latest",
     releasePage:"GitHub Releases", noRelease:"No signed release found.",
     keyRequired:"Install the verification key on TX3 to enable updates.",
@@ -37,12 +37,12 @@ const adminCopy = {
     ncdu:"Find directories that use the most space.",
     systemNote:"Set the hostname, time zone and time synchronization.", servicesNote:"Manage ASF and the Monitor timer.",
     softwareNote:"Optional tools. Review changes before installing.",
-    backupNote:"Verify or run backups outside the schedule.", maintenanceNote:"Check failed units and journal usage.",
+    backupNote:"Verify or run backups outside the schedule.", maintenanceNote:"Clean archived journal files using the 30-day policy.",
     storageDetails:"Storage devices", interfaces:"Interfaces", unknown:"Unknown", success:"Success", failure:"Failed",
     title:"Settings", system:"System", services:"Services", network:"Network and Tailscale",
     storage:"Storage and hardware", software:"Software", backup:"Backup", maintenance:"Maintenance",
     hostname:"Hostname", timezone:"Time zone (e.g. Asia/Ho_Chi_Minh)", save:"Save",
-    ntpOn:"Enable NTP", ntpOff:"Disable NTP", enabled:"Autostart", allUnits:"All detected units",
+    ntp:"Automatic time sync", running:"Running", on:"On", off:"Off", more:"More actions", failedNone:"No failed units", enabled:"Autostart", allUnits:"All detected units",
     start:"Start", stop:"Stop", restart:"Restart", enable:"Enable", disable:"Disable",
     install:"Install", remove:"Remove", plan:"Review changes", absent:"Not installed", noChanges:"No changes.",
     refused:"The plan exceeds the allowed changes.", runBackup:"Create backup", sync:"Sync", verify:"Verify",
@@ -56,9 +56,10 @@ const adminCopy = {
 let admin = null;
 let adminOpen = false;
 let adminBusy = false;
-let inventoryPending = false;
+let inventoryPending = null;
 let updateState = null;
 const outcomes = new Map();
+const pending = new Set();
 const tr = key => adminCopy[language][key];
 
 function node(tag, value) {
@@ -102,6 +103,8 @@ function controlForm(key, value, handler) {
 }
 
 function actionArea(action) {
+  if (action === "backup-inventory") return "archives";
+  if (action === "journal-usage") return "journal";
   if (action === "service") return "services";
   if (action.startsWith("backup")) return "backup";
   if (action.startsWith("package")) return "software";
@@ -114,6 +117,37 @@ function badge(text, tone) {
   const item = node("span", text);
   item.className = "badge " + tone;
   return item;
+}
+
+function toggle(key, label, checked, handler) {
+  const busy = pending.has(key);
+  const control = node("button");
+  control.type = "button";
+  control.className = "toggle";
+  control.id = "toggle-" + key;
+  control.setAttribute("role", "switch");
+  control.setAttribute("aria-label", label);
+  control.setAttribute("aria-checked", String(checked === true));
+  const disabled = busy || checked === null;
+  if (disabled) control.setAttribute("aria-disabled", "true");
+  const track = node("span");
+  track.className = "switch-track";
+  track.setAttribute("aria-hidden", "true");
+  control.append(node("span", label), track,
+    badge(tr(busy ? "working" : checked === null ? "unknown" : checked ? "on" : "off"),
+      busy ? "warn" : checked ? "good" : "neutral"));
+  control.addEventListener("click", async () => {
+    if (disabled || pending.has(key)) return;
+    pending.add(key);
+    renderAdmin();
+    try {
+      await handler(!checked);
+    } finally {
+      pending.delete(key);
+      renderAdmin();
+    }
+  });
+  return control;
 }
 
 function stateBadge(state) {
@@ -179,7 +213,7 @@ async function runAction(action, args, label, confirmAction = false, afterPlan =
       } else {
         report(area, label, "good", result.usage ? tr("journal") + " " + result.usage : tr("done"));
       }
-      await loadAdmin();
+      await loadAdmin(true);
       return afterPlan && result.allowed ? result.changes : null;
     }
   } catch {
@@ -195,6 +229,7 @@ function renderUpdates() {
   releaseLink.target = "_blank";
   releaseLink.rel = "noopener noreferrer";
   const actions = actionGroup(actionButton(tr("check"), checkUpdates), releaseLink);
+  const install = [];
   const contents = [];
   if (updateState) {
     contents.push(actionGroup(node("span", tr("installedVersion")), badge(updateState.installed, "neutral")));
@@ -209,30 +244,33 @@ function renderUpdates() {
     }
     if (!updateState.enabled) contents.push(node("p", tr("keyRequired")));
     if (updateState.available && updateState.enabled) {
-      actions.append(actionButton(tr("apply"), () => runAction("update-install",
+      install.push(actionButton(tr("apply"), () => runAction("update-install",
         {tag:updateState.latest}, tr("apply") + " " + updateState.latest, true)));
     }
   }
-  el("admin-updates").replaceChildren(...contents, actions);
+  el("overview-updates").replaceChildren(...contents, actions);
+  el("admin-updates").replaceChildren(...(install.length ? install :
+    [actionButton(tr("check"), () => { switchSection(false); el("overview-updates").scrollIntoView(); checkUpdates(); })]));
 }
 
 async function checkUpdates() {
   if (!csrf) return;
-  report("updates", tr("check"), "warn", tr("working"));
+  report("release", tr("check"), "warn", tr("working"));
   try {
     const response = await fetch("/api/updates");
     if (response.status === 401) return setSession(null);
     if (!response.ok) throw new Error();
     updateState = await response.json();
     renderUpdates();
-    report("updates", tr("check"), updateState.latest ? "good" : "warn",
+    report("release", tr("check"), updateState.latest ? "good" : "warn",
       updateState.latest ? updateState.latest : tr("noRelease"));
   } catch {
-    report("updates", tr("check"), "bad", tr("error"));
+    report("release", tr("check"), "bad", tr("error"));
   }
 }
 
 function renderAdmin() {
+  const focused = document.activeElement?.id;
   el("settings-tab").textContent = tr("title");
   el("settings-title").textContent = tr("title");
   el("reload-admin").textContent = tr("refresh");
@@ -250,27 +288,42 @@ function renderAdmin() {
   el("admin-system").replaceChildren(
     controlForm("hostname", current?.hostname, value => runAction("hostname", {value}, tr("hostname"), true)),
     controlForm("timezone", admin.time.Timezone, value => runAction("timezone", {value}, tr("timezone"), true)),
-    logText(Object.entries(admin.time).map(([key, value]) => key + " " + value)),
-    actionGroup(...[true, false].map(value => {
-      const label = tr(value ? "ntpOn" : "ntpOff");
-      return actionButton(label, () => runAction("ntp", {value}, label, true));
-    }))
+    toggle("ntp", tr("ntp"), ["yes", "no"].includes(admin.time.NTP) ? admin.time.NTP === "yes" : null,
+      value => runAction("ntp", {value}, tr("ntp") + " · " + tr(value ? "on" : "off"), true))
   );
   const services = admin.units.filter(entry => entry.managed).map(({unit, enabled, active}) => {
     const group = node("div");
     group.className = "admin-item";
-    group.append(actionGroup(node("strong", unit), stateBadge(active),
-      badge(enabled, enabled === "enabled" ? "good" : "neutral")));
-    const operations = unit.endsWith(".timer") ? ["start","stop","enable","disable"] :
-      ["start","stop","restart","enable","disable"];
-    group.append(actionGroup(...operations.map(operation =>
-      actionButton(tr(operation), () => runAction("service", {unit, operation}, tr(operation) + " " + unit, true)))));
+    const heading = actionGroup(node("strong", unit));
+    if (["failed", "activating", "deactivating"].includes(active)) heading.append(stateBadge(active));
+    group.append(heading);
+    const key = unit.split(".")[0];
+    const stable = ["active", "inactive", "failed"].includes(active);
+    const configKnown = ["enabled", "disabled"].includes(enabled);
+    const act = operation => runAction("service", {unit, operation}, tr(operation) + " " + unit, true);
+    group.append(toggle(key + "-running", tr("running"), stable ? active === "active" : null,
+      value => act(value ? "start" : "stop")));
+    group.append(toggle(key + "-startup", tr("enabled"), configKnown ? enabled === "enabled" : null,
+      value => act(value ? "enable" : "disable")));
+    if (unit === "asf.service") {
+      const more = node("details");
+      more.append(node("summary", tr("more")), actionButton(tr("restart"), () => act("restart")));
+      group.append(more);
+    }
     return group;
   });
   const units = node("details");
   units.append(node("summary", tr("allUnits")),
     logText(admin.units.map(entry => entry.unit + " · " + (entry.active || "—") + " · " + entry.enabled)));
-  el("admin-services").replaceChildren(...services, node("h3", tr("monitor")), logText(admin.monitor), units);
+  el("admin-services").replaceChildren(...services);
+  el("overview-units").replaceChildren(
+    Array.isArray(admin.failed) ? (admin.failed.length ? logText(admin.failed) : badge(tr("failedNone"), "good")) :
+      badge(tr("unknown"), "neutral"),
+    node("h3", tr("monitor")), logText(admin.monitor), units);
+  el("overview-backup").replaceChildren(logText(admin.backup),
+    actionButton(tr("archiveList"), () => runAction("backup-inventory", null, tr("archiveList"))));
+  el("overview-maintenance").replaceChildren(
+    actionButton(tr("journal"), () => runAction("journal-usage", null, tr("journal"))));
   el("admin-software").replaceChildren(...Object.entries(admin.packages).map(([pkg, version]) => {
     const group = node("div");
     const operation = version ? "remove" : "install";
@@ -289,33 +342,43 @@ function renderAdmin() {
       ));
     return group;
   }));
-  el("admin-backup").replaceChildren(logText(admin.backup), actionGroup(
+  el("admin-backup").replaceChildren(actionGroup(
     actionButton(tr("runBackup"), () => runAction("backup", null, tr("runBackup"), true)),
     actionButton(tr("sync"), () => runAction("backup-sync", null, tr("sync"), true)),
-    actionButton(tr("verify"), () => runAction("backup-verify", null, tr("verify"))),
-    actionButton(tr("archiveList"), () => runAction("backup-inventory", null, tr("archiveList")))
+    actionButton(tr("verify"), () => runAction("backup-verify", null, tr("verify")))
   ));
-  el("admin-maintenance").replaceChildren(node("h3", tr("failed")), logText(admin.failed), actionGroup(
-    actionButton(tr("journal"), () => runAction("journal-usage", null, tr("journal"))),
-    actionButton(tr("clean"), () => runAction("journal-clean", null, tr("clean"), true))
-  ));
+  el("admin-maintenance").replaceChildren(
+    actionButton(tr("clean"), () => runAction("journal-clean", null, tr("clean"), true)));
+  if (focused?.startsWith("toggle-")) el(focused)?.focus({preventScroll:true});
 }
 
-async function loadAdmin() {
-  if (!csrf || inventoryPending) return;
-  inventoryPending = true;
+async function loadAdmin(afterMutation = false) {
+  if (inventoryPending) {
+    await inventoryPending;
+    if (!afterMutation || inventoryPending) return inventoryPending;
+  }
+  const session = csrf;
+  if (!session) return;
+  inventoryPending = (async () => {
+    try {
+      const response = await fetch("/api/admin");
+      if (csrf !== session) return;
+      if (response.status === 401) return setSession(null);
+      if (!response.ok) throw new Error();
+      admin = await response.json();
+      el("inventory-feedback").hidden = true;
+      renderAdmin();
+    } catch {
+      if (csrf === session) {
+        el("inventory-feedback").textContent = tr("error");
+        el("inventory-feedback").hidden = false;
+      }
+    }
+  })();
   try {
-    const response = await fetch("/api/admin");
-    if (response.status === 401) return setSession(null);
-    if (!response.ok) throw new Error();
-    admin = await response.json();
-    el("inventory-feedback").hidden = true;
-    if (csrf) renderAdmin();
-  } catch {
-    el("inventory-feedback").textContent = tr("error");
-    el("inventory-feedback").hidden = false;
+    await inventoryPending;
   } finally {
-    inventoryPending = false;
+    inventoryPending = null;
   }
 }
 
@@ -330,8 +393,8 @@ function switchSection(settings) {
 
 el("settings-tab").addEventListener("click", () => switchSection(true));
 el("overview-tab").addEventListener("click", () => switchSection(false));
-el("reload-admin").addEventListener("click", loadAdmin);
-el("refresh").addEventListener("click", loadAdmin);
+el("reload-admin").addEventListener("click", () => loadAdmin());
+el("refresh").addEventListener("click", () => loadAdmin());
 document.addEventListener("panel-language", renderAdmin);
 document.addEventListener("panel-session", () => {
   el("sections").hidden = !csrf;
@@ -340,6 +403,7 @@ document.addEventListener("panel-session", () => {
     updateState = null;
     for (const area of outcomes.keys()) renderResult(area, null);
     outcomes.clear();
+    pending.clear();
   }
   switchSection(false);
 });

@@ -44,7 +44,7 @@ thiết lập cho TX3 nếu khác `tx3`.
 ## Dashboard
 
 Sau khi mở SSH tunnel, truy cập `http://127.0.0.1:8780/` từ trình duyệt trên máy
-kết nối và đăng nhập bằng khóa panel. Trang tự lấy số liệu mỗi 5 giây khi tab
+kết nối và đăng nhập bằng khóa panel. Dashboard gom số liệu và thao tác chỉ đọc. Settings chứa các thay đổi hệ thống. Chọn sáng/tối trên thanh đầu trang. Tùy chọn lưu trong trình duyệt. Trang tự lấy số liệu mỗi 5 giây khi tab
 đang hiển thị. CPU cần hai mẫu để tính mức sử dụng. Khi cảm biến hoặc ZRAM
 không có dữ liệu, giao diện hiển thị dấu gạch hoặc trạng thái chưa có dữ liệu.
 
@@ -58,7 +58,7 @@ cục và đăng nhập/đăng xuất trên điện thoại và desktop.
 | Mục | Thao tác |
 |---|---|
 | Hệ thống | Xem và đổi hostname, timezone, NTP, có hộp thoại xác nhận. |
-| Dịch vụ | Xem inventory systemd, trạng thái active/enabled, điều khiển ASF và timer Monitor. |
+| Dịch vụ | Xem inventory systemd, trạng thái active/enabled, điều khiển ASF và timer Monitor bằng công tắc chạy/dừng và tự khởi động độc lập. |
 | Phần mềm | Xem mô phỏng APT, cài hoặc gỡ `htop`, `tree`, `ncdu`. Chặn kế hoạch có upgrade hoặc gỡ gói khác. |
 | Sao lưu | Xem lịch, liệt kê archive local/cloud, chạy backup, sync và verify qua Backup V2. |
 | Bảo trì | Xem unit lỗi, đo dung lượng journal, dọn archive journal cũ hơn 30 ngày khi xác nhận. |

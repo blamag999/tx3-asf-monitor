@@ -18,13 +18,15 @@ CONFIRMED = {"service", "hostname", "timezone", "ntp", "package-install",
              "package-remove", "backup", "backup-sync", "journal-clean", "update-install"}
 
 
-def query(command, limit=200):
+def query(command, limit=200, fallback=None):
+    if fallback is None:
+        fallback = []
     try:
         result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, timeout=4, env={"LC_ALL": "C"})
-        return result.stdout.decode(errors="replace").splitlines()[:limit] if result.returncode == 0 else []
+        return result.stdout.decode(errors="replace").splitlines()[:limit] if result.returncode == 0 else fallback
     except (OSError, subprocess.SubprocessError):
-        return []
+        return fallback
 
 
 def inventory():
@@ -64,7 +66,7 @@ def inventory():
         "storage": block, "hardware": hardware, "packages": packages,
         "backup": query([SYSTEMCTL, "list-timers", "tx3-backup.timer", "--no-pager", "--no-legend"], 3),
         "monitor": query([SYSTEMCTL, "list-timers", "tx3-asf-monitor.timer", "--no-pager", "--no-legend"], 3),
-        "failed": query([SYSTEMCTL, "list-units", "--state=failed", "--no-pager", "--no-legend", "--plain"], 25),
+        "failed": query([SYSTEMCTL, "list-units", "--state=failed", "--no-pager", "--no-legend", "--plain"], 25, fallback=False),
     }
 
 

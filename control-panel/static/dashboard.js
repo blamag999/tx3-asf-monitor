@@ -3,7 +3,7 @@
 const translations = {
   vi: {
     login: "Đăng nhập", logout: "Đăng xuất", password: "Khóa Control Panel",
-    overview: "Tổng quan hệ thống", refresh: "Làm mới", memory: "Bộ nhớ",
+    overview: "Dashboard", light: "Giao diện sáng", dark: "Giao diện tối", skip: "Đến nội dung", refresh: "Làm mới", memory: "Bộ nhớ",
     storage: "Lưu trữ", root: "Phân vùng gốc", system: "Thiết bị", uptime: "Thời gian hoạt động",
     temperature: "Nhiệt độ", network: "Mạng", services: "Dịch vụ", unavailable: "Chưa có dữ liệu",
     cores: "lõi", core: "Lõi", used: "đã dùng", available: "còn trống", updated: "Cập nhật",
@@ -15,7 +15,7 @@ const translations = {
   },
   en: {
     login: "Sign in", logout: "Sign out", password: "Control Panel password",
-    overview: "System overview", refresh: "Refresh", memory: "Memory",
+    overview: "Dashboard", light: "Light appearance", dark: "Dark appearance", skip: "Skip to content", refresh: "Refresh", memory: "Memory",
     storage: "Storage", root: "Root filesystem", system: "Device", uptime: "Uptime",
     temperature: "Temperature", network: "Network", services: "Services", unavailable: "Unavailable",
     cores: "cores", core: "Core", used: "used", available: "available", updated: "Updated",
@@ -35,6 +35,11 @@ let current = null;
 let updated = null;
 let notice = null;
 let loading = false;
+let theme = localStorage.getItem("tx3-theme");
+if (theme !== "light" && theme !== "dark") {
+  theme = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+}
+
 const t = name => translations[language][name];
 
 function bytes(value) {
@@ -106,6 +111,13 @@ function showNotice(key) {
   el("notice").hidden = !key;
 }
 
+function applyTheme() {
+  document.documentElement.dataset.theme = theme;
+  const control = el("theme-toggle");
+  control.dataset.text = theme === "dark" ? "light" : "dark";
+  control.textContent = t(control.dataset.text);
+}
+
 function applyLanguage() {
   document.documentElement.lang = language;
   const alternative = language === "vi" ? "English" : "Tiếng Việt";
@@ -151,6 +163,11 @@ async function refresh() {
   }
 }
 
+el("theme-toggle").addEventListener("click", () => {
+  theme = theme === "dark" ? "light" : "dark";
+  localStorage.setItem("tx3-theme", theme);
+  applyTheme();
+});
 el("language").addEventListener("click", () => {
   language = language === "vi" ? "en" : "vi";
   sessionStorage.setItem("tx3-language", language);
@@ -193,6 +210,7 @@ el("logout").addEventListener("click", async () => {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 
+applyTheme();
 applyLanguage();
 fetch("/api/session").then(async response => {
   if (response.ok) {
