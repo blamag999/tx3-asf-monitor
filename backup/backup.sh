@@ -6,9 +6,12 @@ CONF=${TX3_RCLONE_CONF:-/home/hung/.config/rclone/rclone.conf}
 REMOTE=backupcrypt:
 BASE=tx3-2026-12-02_030000.tar.gz
 MODE=${1:-backup}
-case "$MODE" in backup|sync|verify) ;; *) exit 2;; esac
+case "$MODE" in backup|sync|verify) ;; *) echo "Usage: $0 [backup|sync|verify]" >&2; exit 2;; esac
+[[ $# -le 1 ]] || exit 2
+PRUNE=${TX3_PRUNE:-1}
+[[ "$PRUNE" == 0 || "$PRUNE" == 1 ]] || exit 2
 exec 9>"${TX3_LOCK:-/run/lock/tx3-backup.lock}"
-flock -n 9 || exit 1
+flock -w "${TX3_LOCK_WAIT:-0}" 9 || { echo "TX3 backup lock is busy" >&2; exit 1; }
 test -r "$CONF"
 test -f "$DIR/$BASE"
 test ! -L "$DIR/$BASE"
@@ -18,14 +21,15 @@ A=0
 M=0
 TMP=
 restore() {
-    if (( A )); then systemctl start asf.service && A=0 || return 1; fi
-    if (( M )); then systemctl start tx3-asf-monitor.timer && M=0 || return 1; fi
+    local rc=0
+    if (( A )); then systemctl start asf.service && A=0 || rc=1; fi
+    if (( M )); then systemctl start tx3-asf-monitor.timer && M=0 || rc=1; fi
+    return "$rc"
 }
 cleanup() {
     rc=$?
     trap - EXIT
-    if (( A )); then systemctl start asf.service || rc=1; fi
-    if (( M )); then systemctl start tx3-asf-monitor.timer || rc=1; fi
+    restore || rc=1
     if [[ -n "$TMP" ]]; then rm -f -- "$TMP"; fi
     exit "$rc"
 }
@@ -39,65 +43,100 @@ if [[ "$MODE" == backup ]]; then
     for p in "${required[@]}"; do test -e "/$p"; files+=("$p"); done
     for p in "${optional[@]}"; do if [[ -e "/$p" ]]; then files+=("$p"); fi; done
     FILE="$DIR/tx3-$(date +%Y-%m-%d_%H%M%S).tar.gz"
-    test ! -e "$FILE"
+    [[ ! -e "$FILE" && ! -L "$FILE" ]]
     TMP=$(mktemp "$DIR/.archive.XXXXXX")
-    if systemctl is-active --quiet tx3-asf-monitor.timer; then M=1; systemctl stop tx3-asf-monitor.timer; fi
+    monitor_state=$(systemctl show -p ActiveState --value tx3-asf-monitor.timer)
+    asf_state=$(systemctl show -p ActiveState --value asf.service)
+    for state in "$monitor_state" "$asf_state"; do
+        case "$state" in active|inactive|failed) ;; *) echo "Unexpected service state: $state" >&2; exit 1;; esac
+    done
+    if [[ "$monitor_state" == active ]]; then M=1; systemctl stop tx3-asf-monitor.timer; fi
     systemctl stop tx3-asf-monitor.service
-    if systemctl is-active --quiet asf.service; then A=1; systemctl stop asf.service; fi
+    if [[ "$asf_state" == active ]]; then A=1; systemctl stop asf.service; fi
     tar -czf "$TMP" -C / "${files[@]}"
     tar -tzf "$TMP" >/dev/null
     mv -T -- "$TMP" "$FILE"
     TMP=
     restore
 fi
-# Only exact archive names; never overwrite an existing remote archive.
+# Reject duplicate archive names, directory collisions and a missing baseline
+# before trusting any remote path. JSON preserves names containing newlines.
+inventory() {
+    "${R[@]}" lsjson "$REMOTE" | python3 -c '
+import json
+import re
+import sys
+
+baseline = sys.argv[1]
+pattern = r"tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.tar\.gz"
+names = set()
+for item in json.load(sys.stdin):
+    name = item["Name"]
+    if re.fullmatch(pattern, name):
+        if name in names or item["IsDir"] or item["Path"] != name:
+            sys.exit(f"Ambiguous cloud archive: {name}")
+        names.add(name)
+if baseline not in names:
+    sys.exit(f"Missing cloud baseline: {baseline}")
+print(*sorted(names, reverse=True), sep="\n")
+' "$BASE"
+}
+
+export LC_ALL=C
 shopt -s nullglob
 local_names=()
 for p in "$DIR"/tx3-*.tar.gz; do
     n=${p##*/}
     [[ "$n" =~ ^tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.tar\.gz$ ]] || continue
     [[ -f "$p" && ! -L "$p" ]] || exit 1
-    local_names+=("$n")
+    gzip -t -- "$p"
     tar -tzf "$p" >/dev/null
-    if [[ "$MODE" != verify ]]; then
-        "${R[@]}" copyto --immutable "$p" "$REMOTE$n"
-    fi
-    # Byte-level verification even when crypt remote cannot expose hashes.
-    "${R[@]}" cat "$REMOTE$n" | cmp - "$p"
+    local_names+=("$n")
 done
-echo "All local archives verified"
-# Verify is read-only. Retention is deliberately opt-in until UAT.
-if [[ "$MODE" == verify || "${TX3_PRUNE:-0}" != 1 ]]; then exit 0; fi
-inventory=$("${R[@]}" lsf --files-only "$REMOTE")
-grep -Fxq "$BASE" <<< "$inventory"
-# Reject duplicate names (Drive permits them).
-[[ -z "$(printf '%s\n' "$inventory" | sort | uniq -d)" ]] || exit 1
-mapfile -t remote_names < <(printf '%s\n' "$inventory" | grep -E '^tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.tar\.gz$' | LC_ALL=C sort -ru)
-mapfile -t sorted < <(printf '%s\n' "${local_names[@]}" | LC_ALL=C sort -ru)
-# Validate the three retained cloud archives before any deletion.
-count=0
-for n in "${remote_names[@]}"; do
-    [[ "$n" == "$BASE" ]] && continue
-    count=$((count+1))
-    (( count <= 3 )) || break
-    "${R[@]}" cat "$REMOTE$n" | tar -tzf - >/dev/null
-done
-# Remove older local copies only while their verified cloud copy exists.
-count=0
-for n in "${sorted[@]}"; do
-    [[ "$n" == "$BASE" ]] && continue
-    count=$((count+1))
-    (( count > 2 )) || continue
+
+remote_inventory=$(inventory)
+if [[ "$MODE" != verify ]]; then
+    for n in "${local_names[@]}"; do
+        "${R[@]}" copyto --immutable "$DIR/$n" "$REMOTE$n"
+    done
+    remote_inventory=$(inventory)
+fi
+
+declare -A verified=()
+for n in "${local_names[@]}"; do
+    grep -Fxq -- "$n" <<< "$remote_inventory"
     "${R[@]}" cat "$REMOTE$n" | cmp - "$DIR/$n"
-    rm -- "$DIR/$n"
+    verified["$n"]=1
 done
-# Prune only cloud-only archives outside the retained set. Never remove
-# a remote archive still present locally (e.g. clock skew).
+# Validate every cloud-only archive before pruning either tier. Crypt verifies
+# the download, then gzip and tar validate the complete archive.
+mapfile -t remote_names <<< "$remote_inventory"
+for n in "${remote_names[@]}"; do
+    if [[ -n "${verified[$n]:-}" ]]; then continue; fi
+    TMP=$(mktemp "$DIR/.verify.XXXXXX")
+    "${R[@]}" cat "$REMOTE$n" > "$TMP"
+    gzip -t -- "$TMP"
+    tar -tzf "$TMP" >/dev/null
+    rm -- "$TMP"
+    TMP=
+done
+echo "All local and cloud archives verified"
+if [[ "$MODE" == verify || "$PRUNE" == 0 ]]; then exit 0; fi
+
+count=0
+for ((i=${#local_names[@]}-1; i>=0; i--)); do
+    n=${local_names[i]}
+    [[ "$n" == "$BASE" ]] && continue
+    count=$((count+1))
+    if (( count > 2 )); then rm -- "$DIR/$n"; fi
+done
+
 count=0
 for n in "${remote_names[@]}"; do
     [[ "$n" == "$BASE" ]] && continue
     count=$((count+1))
-    (( count > 3 )) || continue
-    [[ ! -e "$DIR/$n" ]] || continue
-    "${R[@]}" deletefile "$REMOTE$n"
+    if (( count > 3 )) && [[ ! -e "$DIR/$n" && ! -L "$DIR/$n" ]]; then
+        "${R[@]}" deletefile "$REMOTE$n"
+    fi
 done
+echo "Retention complete"

@@ -5,6 +5,8 @@ After=network-online.target
 
 [Service]
 Type=oneshot
+# A persistent timer can queue this service during installer activation.
+Environment=TX3_LOCK_WAIT=60
 ExecStart=/opt/tx3-backup/backup.sh
 Nice=19
 IOSchedulingClass=idle
