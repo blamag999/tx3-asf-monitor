@@ -104,15 +104,6 @@
           <tbody id="services"></tbody>
         </table>
       </article>
-      <article class="card">
-        <h2 data-admin="backupRecovery">Sao lưu &amp; phục hồi</h2>
-        <div id="overview-backup"></div>
-        <details class="telemetry" id="archive-details">
-          <summary data-admin="archiveList">Danh sách bản sao</summary>
-          <div class="action-result" id="result-archives" role="status" hidden></div>
-        </details>
-        <a data-admin="recoveryGuide" href="https://github.com/blamag999/tx3-asf-monitor/blob/main/docs/07-RECOVERY.md">Hướng dẫn phục hồi</a>
-      </article>
       <article class="card adguard-card">
         <div class="adguard-head">
           <div class="actions">
@@ -187,8 +178,14 @@
       <article class="card admin-card" id="card-backup">
         <h2 data-admin="backup">Sao lưu</h2>
         <p class="card-note" data-admin="backupNote"></p>
+        <div id="overview-backup"></div>
         <div id="admin-backup"></div>
         <div class="action-result" id="result-backup" role="status" aria-live="polite" hidden></div>
+        <details class="telemetry" id="archive-details">
+          <summary data-admin="archiveList">Danh sách bản sao</summary>
+          <div class="action-result" id="result-archives" role="status" hidden></div>
+        </details>
+        <p class="card-note"><a data-admin="recoveryGuide" href="https://github.com/blamag999/tx3-asf-monitor/blob/main/docs/07-RECOVERY.md" target="_blank" rel="noopener noreferrer">Hướng dẫn phục hồi</a></p>
       </article>
       <article class="card admin-card" id="card-maintenance">
         <h2 data-admin="maintenance">Bảo trì</h2>
