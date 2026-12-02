@@ -62,4 +62,4 @@ Cài Tailscale trên Android, đăng nhập cùng tài khoản/tailnet; bật k�
 - Nếu Tailscale mất kết nối nhưng LAN còn, dùng `ssh tx3` để cứu hộ.
 - Tailscale không thay thế mật khẩu của SSH và không thay thế backup.
 
-Tiếp theo: [06 — Backup](06-BACKUP.md).
+Tiếp theo: [06 — Backup](../backup/README.md).

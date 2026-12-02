@@ -4,12 +4,12 @@
 
 ## Đọc theo thứ tự
 
-1. [01 — Chuẩn bị và cài Armbian](01-ARMbian.md) — phần cứng, Windows, microSD, boot, eMMC.
-2. [02 — Thiết lập Linux, mạng và SSH](02-LINUX-SSH.md) — lệnh cơ bản, bảo mật, kiểm tra RAM/nhiệt độ.
-3. [03 — Cài ArchiSteamFarm gốc](03-ASF.md) — ARM64, systemd, Steam, truy cập giao diện an toàn.
-4. [04 — Giám sát Google Sheets](04-MONITOR.md) — 2 Apps Script, triển khai và cấu hình dịch vụ.
-5. [05 — Truy cập từ xa bằng Tailscale](05-TAILSCALE.md) — Windows và Android, không mở cổng router.
-6. [06 — Backup Google Drive mã hóa](06-BACKUP.md) — Rclone Crypt, systemd, nhật ký, retry.
+1. [01 — Chuẩn bị và cài Armbian](../armbian/README.md) — phần cứng, Windows, microSD, boot, eMMC.
+2. [02 — Thiết lập Linux, mạng và SSH](../armbian/SSH.md) — lệnh cơ bản, bảo mật, kiểm tra RAM/nhiệt độ.
+3. [03 — Cài ArchiSteamFarm gốc](../asf/README.md) — ARM64, systemd, Steam, truy cập giao diện an toàn.
+4. [04 — Giám sát Google Sheets](../monitor/README.md) — 2 Apps Script, triển khai và cấu hình dịch vụ.
+5. [05 — Truy cập từ xa bằng Tailscale](../tailscale/README.md) — Windows và Android, không mở cổng router.
+6. [06 — Backup Google Drive mã hóa](../backup/README.md) — Rclone Crypt, systemd, nhật ký, retry.
 7. [07 — Bảo trì, sự cố và phục hồi](07-RECOVERY.md) — kiểm tra mỗi ngày, restore có kiểm soát.
 8. [08 — Cấu hình đã nghiệm thu và checklist](08-ACCEPTANCE.md) — đối chiếu trên TX3 thật.
 

@@ -97,4 +97,4 @@ Nếu muốn xem nhiệt độ (không phải board nào cũng có cùng cảm b
 for f in /sys/class/thermal/thermal_zone*/temp; do printf '%s: ' "$f"; awk '{printf "%.1f°C\n",$1/1000}' "$f"; done
 ```
 
-`systemctl is-active NAME` trả `active` nếu đang chạy. Timer `active` không có nghĩa oneshot service đang chạy liên tục. Tiếp theo: [03 — ASF](03-ASF.md).
+`systemctl is-active NAME` trả `active` nếu đang chạy. Timer `active` không có nghĩa oneshot service đang chạy liên tục. Tiếp theo: [03 — ASF](../asf/README.md).

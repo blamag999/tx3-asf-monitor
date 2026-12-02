@@ -36,4 +36,4 @@ Cần thấy `aarch64` nếu dùng bản ARM64; đọc `lsblk` để phân biệ
 4. Chờ công cụ hoàn tất, shutdown; **tháo microSD** và khởi động từ eMMC.
 5. Kiểm chứng bằng `findmnt /`, `lsblk -f`, `df -h /`, reboot một lần và kiểm tra lại. Nếu không boot được, dùng SD đã biết chạy tốt để cứu hộ.
 
-**Cấu hình thiết bị đã nghiệm thu:** Armbian `26.11.4 bookworm`, `aarch64`, root `/dev/mmcblk2p2` ~14 GB. Đây là **kết quả quan sát**, không phải yêu cầu mọi máy phải có tên block device giống vậy. Chuyển tiếp [02 — Linux và SSH](02-LINUX-SSH.md).
+**Cấu hình thiết bị đã nghiệm thu:** Armbian `26.11.4 bookworm`, `aarch64`, root `/dev/mmcblk2p2` ~14 GB. Đây là **kết quả quan sát**, không phải yêu cầu mọi máy phải có tên block device giống vậy. Chuyển tiếp [02 — Linux và SSH](SSH.md).

@@ -122,4 +122,4 @@ journalctl -u asf -n 40 --no-pager
 sudo systemctl restart asf
 ```
 
-Quan sát bot đã kết nối và trạng thái farming trong ASF UI; một service `active` **chưa chứng minh tài khoản đang farm**. Chương tiếp: [04 — Google Sheets](04-MONITOR.md).
+Quan sát bot đã kết nối và trạng thái farming trong ASF UI; một service `active` **chưa chứng minh tài khoản đang farm**. Chương tiếp: [04 — Google Sheets](../monitor/README.md).

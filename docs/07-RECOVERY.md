@@ -57,9 +57,9 @@ Chỉ phục hồi các file có thể đối chiếu, quyền/chủ sở hữu 
 
 ## 4. Khôi phục toàn bộ sau khi hỏng eMMC
 
-1. Chuẩn bị microSD boot được theo [01 — Armbian](01-ARMbian.md), boot và xác minh đúng thiết bị.
-2. Chuyển OS sang eMMC (nếu đã xác minh phần cứng/boot), tạo user có sudo, SSH, timezone [02](02-LINUX-SSH.md).
-3. Cài ASF ARM64 từ nguồn **chính thức** theo [03](03-ASF.md); chưa bật bot/ASF cho tới khi khôi phục đúng config đã kiểm.
+1. Chuẩn bị microSD boot được theo [01 — Armbian](../armbian/README.md), boot và xác minh đúng thiết bị.
+2. Chuyển OS sang eMMC (nếu đã xác minh phần cứng/boot), tạo user có sudo, SSH, timezone [02](../armbian/SSH.md).
+3. Cài ASF ARM64 từ nguồn **chính thức** theo [03](../asf/README.md); chưa bật bot/ASF cho tới khi khôi phục đúng config đã kiểm.
 4. Cài Rclone trên TX3, chép `rclone.conf` từ backup an toàn vào `~/.config/rclone/rclone.conf` (chmod 600), kiểm `rclone lsl backupcrypt:`.
 5. Tải bản archive mã hóa qua remote; giải nén vào folder cách ly và **đọc nội dung trước khi chép vào vị trí hệ thống** như mục 3.
 6. Dừng dịch vụ liên quan, phục hồi `/opt/asf/config`, `/etc/tx3-asf-monitor/config.json`, mã nguồn monitor/unit nếu đúng phiên bản, SSH hardening và DNS từng phần, bảo toàn file nhạy cảm và permissions.

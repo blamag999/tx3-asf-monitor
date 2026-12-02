@@ -29,7 +29,7 @@ Monitor trong repo này dùng **Python standard library**, systemd oneshot, Apps
 
 ## 4. Cài monitor lên Armbian
 
-**Cách A — từ Windows (repo private):** trên PC đã đăng nhập GitHub, cài Git, dùng hướng dẫn PowerShell ngay trong [README gốc](../README.md), mục **Cài từ Windows PowerShell**. Nếu clone nhánh `main` mới nhất thay vì tag, dùng cùng bộ mã của commit đã kiểm nghiệm.
+**Cách A — từ Windows (repo private):** trên PC đã đăng nhập GitHub, cài Git, dùng hướng dẫn PowerShell ngay trong [hướng dẫn kỹ thuật Monitor](TECHNICAL.md), mục **Cài từ Windows PowerShell**. Nếu clone nhánh `main` mới nhất thay vì tag, dùng cùng bộ mã của commit đã kiểm nghiệm.
 
 **Cách B — copy gói source sau khi clone trên PC**, ví dụ:
 
@@ -87,4 +87,4 @@ CPU/RAM/disk/temperature là metric đo trên TX3, ASF lấy từ IPC loopback. 
 - Tác vụ oneshot hiện `inactive (dead)` sau lần chạy **thành công** là bình thường; xem `journalctl` và `timer`.
 - Mã Apps Script thay đổi nhưng dashboard không đổi: deploy **New version**.
 
-Tham khảo chi tiết cấu trúc gói, kiểm thử và giao thức trong [README gốc](../README.md).
+Tham khảo chi tiết cấu trúc gói, kiểm thử và giao thức trong [hướng dẫn kỹ thuật Monitor](TECHNICAL.md).

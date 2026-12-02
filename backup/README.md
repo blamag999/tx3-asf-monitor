@@ -68,7 +68,7 @@ Script thực tế có các pha: khóa `flock /run/lock/tx3-backup.lock` → d�
 
 **Quan trọng:** dù backup trên Drive mã hóa, file `.tar.gz` **cục bộ không mã hóa riêng**. Chỉ root được đọc, không copy hoặc upload `.tar.gz` lên GitHub/Google Drive thường. Giữ root permissions `0700` folder/`0600` archive. Bản thân `rclone.conf` **không nằm trong archive theo danh sách hiện hành**; lưu riêng về PC.
 
-Để cài trên máy *mới*, cần lấy bản đã kiểm tra từ TX3 hoặc viết script theo chính sách trên; đừng tự chạy một mẫu chưa test trên máy chứa tài khoản Steam. Hướng dẫn xuất bản script hiện tại một cách **không lộ bí mật** có ở [07 — Phục hồi](07-RECOVERY.md).
+Để cài trên máy *mới*, cần lấy bản đã kiểm tra từ TX3 hoặc viết script theo chính sách trên; đừng tự chạy một mẫu chưa test trên máy chứa tài khoản Steam. Hướng dẫn xuất bản script hiện tại một cách **không lộ bí mật** có ở [07 — Phục hồi](../docs/07-RECOVERY.md).
 
 ## 5. Ví dụ unit/timer để tham khảo
 
@@ -151,4 +151,4 @@ scp tx3:/home/hung/.config/rclone/rclone.conf "$dir\rclone.conf"
 
 `rclone.conf` chứa credentials quan trọng: mã hóa thư mục `TX3-Recovery` (BitLocker/VeraCrypt/vault), sao lưu bản thứ hai ở nơi an toàn, giữ mật khẩu crypt/salt riêng nếu muốn. Không để file công khai hoặc commit vào repo.
 
-Tiếp theo: [07 — Xử lý lỗi/khôi phục](07-RECOVERY.md).
+Tiếp theo: [07 — Xử lý lỗi/khôi phục](../docs/07-RECOVERY.md).
