@@ -1,5 +1,5 @@
 # Armbian Control Panel — kế hoạch và trạng thái
-Ngày lập: 2026-12-02. Trạng thái: Control Panel Core đã có mã, chờ nghiệm thu trên TX3. Thiết bị mục tiêu đầu tiên: Tanix TX3 Mini S905W, Armbian Bookworm ARM64.
+Ngày lập: 2026-12-02. Trạng thái: Control Panel Core đã nghiệm thu trên TX3. Thiết bị mục tiêu đầu tiên: Tanix TX3 Mini S905W, Armbian Bookworm ARM64.
 
 ## 1. Quyết định và phạm vi
 - Đã chốt: backup ngày 1 mỗi tháng lúc 03:00 (giờ địa phương); giữ khả năng backup thủ công khi thay đổi cấu hình. Lịch V2 đã được cài và nghiệm thu trên TX3.
@@ -42,8 +42,8 @@ Ngày lập: 2026-12-02. Trạng thái: Control Panel Core đã có mã, chờ n
 |---|---|---|---|
 | TX3-00 | Kiểm kê hệ thống theo SYSTEM-CHECK.md | IN PROGRESS (Tailscale PASS) | Có output thực tế, không secrets |
 | TX3-01 | Backup V2, installer, lịch tháng, baseline/retention | DONE — nghiệm thu trên TX3 | Timer, ASF/Monitor, sync/verify, baseline, retention và trạng thái lỗi thực tế |
-| TX3-02 | Core backend, auth, privileged helper, job/audit | Core PASS trên cloud, chờ nghiệm thu TX3 | Unauthorized/CSRF/injection bị chặn; không root web |
-| TX3-03 | Dashboard tài nguyên responsive | PENDING | Số đo đối chiếu Linux; desktop/mobile |
+| TX3-02 | Core backend, auth, privileged helper, job/audit | DONE — nghiệm thu trên TX3 | Unauthorized/CSRF/injection bị chặn; không root web |
+| TX3-03 | Dashboard tài nguyên responsive | CHECKPOINT KẾ TIẾP | Số đo đối chiếu Linux; desktop/mobile |
 | TX3-04 | Quản lý systemd | PENDING | Active/enabled đúng; protected units không bị tắt |
 | TX3-05 | Cấu hình Armbian/mạng/phần cứng/lưu trữ | PENDING | Capability detection; rollback mạng; unsupported ẩn/disable |
 | TX3-06 | Software Center | PENDING | APT simulation, lock, install/remove gói thử an toàn, bảo vệ dependency |
@@ -68,4 +68,6 @@ Có thể song song phần UI và backend sau khi TX3-00 xác định capability
 
 2026-12-02: **TX3-01 DONE**. Owner triển khai Backup V2 từ commit `db952733335c40f24d59f2cf90df3143048628dc`. Targeted tests PASS 10/10 trên cloud và TX3. Timer tháng, sync/verify, baseline, retention và trạng thái service thực tế đều PASS. TX3 dùng Rclone Crypt với OAuth client riêng và scope `drive.file` sau lỗi quota của client mặc định. [Bằng chứng nghiệm thu](SYSTEM-CHECK.md#11-backup-v2--tx3-01).
 
-2026-12-02: **TX3-02 — Control Panel Core**. API loopback qua SSH tunnel, xác thực riêng, CSRF, helper Unix socket với một thao tác đọc dung lượng journal, job và audit đã có. Kiểm thử targeted PASS 4/4. SSH từ cloud đến TX3 bị từ chối kết nối. Chờ chạy và nghiệm thu unit systemd, UID tiến trình web, SSH tunnel và RAM trên Armbian. [Cài thử và nghiệm thu](README.md).
+2026-12-02: **TX3-02 DONE**. Owner triển khai và nghiệm thu Control Panel Core từ commit `69ed6fb19e4c694e8b9ff76481598a0847474d1d`. Kiểm thử targeted PASS 4/4. API, helper, tiến trình không root, RAM trên TX3 và đường truy cập SSH tunnel từ S25 đều đã kiểm tra. [Bằng chứng nghiệm thu](SYSTEM-CHECK.md#12-control-panel-core--tx3-02).
+
+**Checkpoint kế tiếp: TX3-03 — Dashboard tài nguyên responsive.**

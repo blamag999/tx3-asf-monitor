@@ -1,7 +1,7 @@
 # TX3 Control Panel Core
 
 TX3-02 cung cấp API JSON cho quản trị viên qua SSH tunnel. Backend dùng Python
-stdlib và chạy dưới user riêng `tx3-panel`. Giao diện dashboard thuộc TX3-03.
+stdlib và chạy dưới user riêng `tx3-panel`. Core đã nghiệm thu trên TX3 ngày 02/12/2026. [Kết quả nghiệm thu](SYSTEM-CHECK.md#12-control-panel-core--tx3-02). Giao diện dashboard thuộc TX3-03.
 
 ## Quyền truy cập
 
@@ -46,6 +46,10 @@ panel. Giữ nguyên Tailscale Serve và luôn kết nối qua SSH tunnel trong 
   systemctl show tx3-panel.service -p User -p MainPID -p MemoryCurrent
 )
 ```
+
+Sau khi bật service, đợi API lắng nghe. Kiểm tra bằng
+`curl --noproxy '*' -i http://127.0.0.1:8780/api/session`. HTTP 401 xác nhận API
+đã nhận yêu cầu chưa đăng nhập.
 
 Khi cần kiểm tra khóa đăng nhập, đọc `/etc/tx3-panel/panel-password` qua phiên
 SSH riêng với `sudo`. Giữ khóa ngoài lịch sử lệnh và chat. Trên thiết bị client

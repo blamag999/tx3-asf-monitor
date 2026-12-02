@@ -95,3 +95,10 @@ Owner downloaded/decrypted baseline tx3-2026-12-02_030000.tar.gz from backupcryp
 - Sync với retention bật và verify sau đồng bộ đều PASS trên cấu hình chính. Baseline `tx3-2026-12-02_030000.tar.gz` khớp SHA-256 và nội dung giữa hai kho. Local giữ baseline cùng các bản `004550`, `005047`. Cloud giữ thêm bản `003208`. Dùng lại bằng chứng restore baseline 7/7 ở mục 10.
 - Journal xác nhận trạng thái failed còn lưu từ lỗi quota ngày 02/12 lúc 03:00 (+07). Owner reset trạng thái sau khi sync/verify PASS. Kết quả cuối: service `Type=oneshot`, `ActiveState=inactive`, `Result=success`. Danh sách unit backup chỉ có service static và timer enabled.
 - **TX3-01 DONE** theo kết quả owner gửi từ TX3. Lượt chạy tự động đầu tiên theo lịch tháng vẫn ở tương lai. Checkpoint kế tiếp là **TX3-02 — Control Panel Core**.
+
+## 12. Control Panel Core — TX3-02
+- Owner cài commit `69ed6fb19e4c694e8b9ff76481598a0847474d1d` trên TX3 ngày 02/12/2026. Kiểm thử targeted PASS 4/4. Unit panel và socket helper active. Backend chỉ lắng nghe `127.0.0.1:8780`, tiến trình chạy dưới user `tx3-panel` (EUID 999).
+- Kiểm tra API trên TX3 PASS: chặn truy cập chưa xác thực và POST thiếu CSRF, đăng nhập, tạo job, helper trả dung lượng journal 9.8M, đăng xuất. API trả HTTP 401 sau khi đăng xuất.
+- RAM tại thời điểm đo: systemd MemoryCurrent 11.284.480 byte (10,8 MiB), RSS tiến trình 20.388 KiB (19,9 MiB). Cả hai dưới mục tiêu 30 MiB. ASF, timer Monitor và timer Backup đều active sau triển khai.
+- Termux trên S25 truy cập API qua SSH tunnel và nhận HTTP 401 như mong đợi khi chưa đăng nhập. Đăng nhập và job đã kiểm tra riêng trên TX3.
+- **TX3-02 DONE**. Checkpoint kế tiếp là **TX3-03 — Dashboard tài nguyên responsive**.
