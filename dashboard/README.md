@@ -1,31 +1,32 @@
-# Dashboard tập trung TX3 + CR8806
+# Personal Hub — Google Apps Script
 
-Google Apps Script Web App độc lập, **chỉ đọc**, nằm trong repo TX3. Không triển khai mã trong `modules/cr8806/legacy` vào cùng project Hub.
+Một Web App, ba trang: Tổng quan, TX3 Mini, CR8806. Giữ nguyên collector và Google Sheets gốc. Trang chi tiết tái sử dụng HTML/biểu đồ gốc; adapter CR8806 chỉ đọc, không gọi migration hoặc prune.
 
-## Mã nguồn
-- `apps/Config.gs`: entrypoint, xác thực chủ sở hữu, danh sách module.
-- `apps/TX3.gs`: adapter HISTORY TX3, chỉ đọc.
-- `apps/CR8806.gs`: adapter RawSamples CR8806, chỉ đọc.
-- `apps/Hub.html`: UI tổng quan, menu đơn giản.
-- `modules/tx3/`: tài liệu nguồn TX3. Mã dashboard TX3 hiện có: `../monitor/apps/dashboard/`.
-- `modules/cr8806/legacy/`: snapshot mã CR8806 gốc để đối chiếu, bao gồm Code.gs, Dashboard.html, SheetsDashboard.gs và test. Không sao chép vào Apps Script Hub vì chứa `doGet`, `doPost` và thao tác ghi.
+## Cài đặt
 
-## Cài đặt Google Apps Script
-1. Tạo **một project Apps Script mới** (không phải 2 project collector đang chạy). Tạo các file Code/Config, TX3, CR8806 dạng Script và Hub dạng HTML, dán nội dung tương ứng từ `apps/` (file `Config.gs` phải đặt tên `Config`; `Hub.html` phải đặt tên `Hub`).
-2. Script Properties: `OWNER_EMAIL` là email chủ Google; `TX3_SHEET_ID`, `CR8806_SHEET_ID` là ID hai bảng hiện tại. Script chạy dưới cùng tài khoản có quyền đọc cả hai Sheet. Tuỳ chọn `TX3_ENABLED=false`, `CR8806_ENABLED=false` để tắt module.
-3. Deploy Web App: **Execute as: User accessing the web app; Who has access: Only myself**. Truy cập đúng tài khoản chủ, cấp quyền Sheets, đối chiếu kết quả.
-4. Nếu môi trường Google của bạn không cho phép email từ `Session.getActiveUser().getEmail()`, ứng dụng sẽ từ chối truy cập (fail closed). Cần xác minh theo deployment thực tế, **không** gỡ kiểm tra owner để chữa lỗi.
-5. Giữ nguyên deployment TX3 và CR8806 cũ; không thay URL collector hay Apps Script Ingest. Sau khi nghiệm thu mới chọn Hub làm địa chỉ vào chính.
+1. Mở https://script.google.com/ bằng tài khoản có quyền đọc cả hai Google Sheets. Chọn New project, đặt tên Personal Hub.
+2. Xóa nội dung Code.gs mặc định (hoặc xóa file). Tạo đúng 5 file Script: Config, TX3, CR8806, TX3Detail, CR8806Detail; 3 file HTML: Hub, TX3Detail, CR8806Detail. Sao chép nội dung tương ứng từ [apps/](apps/). Apps Script cho phép file .gs và .html cùng tên; nếu editor từ chối, đặt tên script TX3Data/CR8806Data, giữ nguyên tên HTML.
+3. Project Settings: Time zone Asia/Ho_Chi_Minh. Script properties:
+   - OWNER_EMAIL: email Google chủ sở hữu.
+   - TX3_SHEET_ID: phần giữa /d/ và /edit trong URL Google Sheets TX3.
+   - CR8806_SHEET_ID: ID Google Sheets router.
+   - CR8806_TRAFFIC_TIME_ZONE: sao chép TRAFFIC_TIME_ZONE từ project router nếu có.
+   - CR8806_BASELINE_SHEET_ID: sao chép BASELINE_SHEET_ID từ project router nếu có. Nếu không có, sao chép BASELINE_DAYS sang CR8806_BASELINE_DAYS nếu có. Các thuộc tính này giữ cờ approximate/needs_review của lịch sử router; không cần token.
+4. Deploy > New deployment > Web app. Execute as: User accessing the web app; Who has access: Only myself. Deploy, cấp quyền Google Sheets và mở URL /exec bằng tài khoản chủ. Không mở quyền Anyone. Nếu email Session không có, Hub từ chối truy cập; kiểm tra deployment, không bỏ xác thực.
+5. Kiểm tra Tổng quan, TX3 Mini, CR8806. TX3 và tổng quan tự cập nhật mỗi 60 giây khi tab hiện; CR8806 dùng nút Làm mới trang. Đối chiếu số liệu với hai dashboard cũ, bao gồm ngày/tháng/năm, ASF, CPU/RAM/nhiệt độ, lưu lượng, ping, kết nối.
+6. Khi sửa code: Deploy > Manage deployments > Edit > New version > Deploy để giữ URL /exec.
 
-## Thêm nguồn dữ liệu tương lai
-1. Thêm `NEW_SHEET_ID` vào Script Properties; thêm hàm `hubReadNew_(sheetId)` trong `New.gs`. Tuyệt đối không đọc token từ frontend.
-2. Thêm một mục `HUB_MODULES` trong Config.gs và một cặp trong ánh xạ reader. Với thiết kế hiện tại, chỉ hỗ trợ các module liệt kê tĩnh trong Config.gs, không nạp plugin từ ngoài. Nếu module không dùng Sheets, adapter sử dụng UrlFetchApp với credential trong Script Properties và chỉ trả JSON đã lọc.
-3. Trả object `{updatedAt: <milliseconds | null>, metrics: {cpu,ram,temp,...}, details: { ... }}`. Các trường không có phải là null, không bịa 0. Trạng thái stale dựa trên thời điểm lấy mẫu, không dựa vào thời điểm render.
-4. UI chỉ hiển thị metrics đã biết; nếu cần metrics mới, bổ sung tên và đơn vị trong `Hub.html`. Không tạo hệ thống plugin/registry phức tạp.
+Không sao chép file trong modules/cr8806/legacy hoặc monitor/apps/ingest vào Hub. Không thay đổi URL collector. Không cần INGEST_TOKEN, VIEW_TOKEN hay HMAC key.
 
-## Cần nghiệm thu với Google thật
-- Kiểm tra cột sheet và metric đơn vị, status stale; đối chiếu từng thiết bị và dashboard cũ.
-- Kiểm tra quyền Apps Script, email owner, lỗi sheet ID, trường hợp thiếu dữ liệu, không rò rỉ token.
-- Kiểm tra data source lỗi độc lập; người dùng vẫn xem được module còn lại.
-- Hiện Hub cung cấp tổng quan và thông số chính, **chưa thay thế toàn bộ các biểu đồ và bộ lọc lịch sử** của dashboard cũ.
-- Không đưa legacy CR8806 vào project Hub. Không có thay đổi hệ thống thực tế hoặc deploy Google.
+## Thêm module
+- Tạo file adapter .gs chỉ đọc và trả {updatedAt: milliseconds hoặc null, metrics: {...}, details: {...}}.
+- Tạo HTML chi tiết nếu cần, thêm `<?!= hubNav ?>` sau body.
+- Đăng ký một mục trong HUB_MODULES (Config.gs) với id, name, property, reader (function reference), template, staleSeconds, detail (optional function trả dữ liệu cho initialData). Menu tự tạo. Thêm Script Property ID/credential cần thiết. Không thêm doGet/doPost.
+- Có thể tắt module bằng TX3_ENABLED=false hoặc CR8806_ENABLED=false. Module mới theo quy tắc ID viết hoa + _ENABLED.
+- Các metric tổng quan mới cần khai báo nhãn/đơn vị trong Hub.html.
+
+## Giới hạn và nghiệm thu
+- Đã kiểm tra cú pháp JavaScript 5 file gs và script trong 3 HTML, mock tổng quan: RAM TX3 từ bytes sang %, RAM router, tắt module, từ chối tài khoản khác.
+- Chưa chạy trên Google Apps Script thực tế. Cần xác minh schema V4 CR8806, metadata baseline, timezone, quyền truy cập, biểu đồ và navigation. Không tuyên bố đã nghiệm thu runtime.
+- Không thêm trigger/cache hay database mới; trang tổng quan đọc mẫu gần nhất, trang chi tiết đọc theo logic dashboard gốc. CR8806 không có lock chung với collector ở project khác, có thể đọc lệch thời điểm khi collector đang cập nhật; làm mới để đối chiếu.
+- Giữ hai dashboard cũ cho tới khi xác minh kết quả.

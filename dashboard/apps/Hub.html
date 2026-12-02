@@ -35,4 +35,5 @@ return '<section class="card"><h2>'+esc(d.name)+'</h2><small>'+esc(status)+' · 
 function load(){const id=++seq;$('notice').textContent='Đang đọc dữ liệu…';const success=data=>{if(id!==seq)return;const list=Array.isArray(data)?data:[data];$('main').innerHTML=list.map(card).join('')||'<p class="empty">Chưa có module</p>';$('notice').textContent='Cập nhật giao diện: '+new Date().toLocaleTimeString('vi-VN')};
 google.script.run.withSuccessHandler(success).withFailureHandler(e=>{if(id!==seq)return;$('notice').textContent='Không tải được: '+(e&&e.message||e)} )[page==='all'?'hubOverview':'hubModule'](...(page==='all'?[]:[page]));}
 load();
+setInterval(()=>{if(!document.hidden)load()},60000);
 </script></body></html>

@@ -30,7 +30,7 @@ function doGet(e) {
         .replace(/[<>&\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
     } catch (_) {
       const fallback = HtmlService.createTemplateFromFile('Hub');
-      fallback.hubNav = hubNav_('');
+      fallback.hubNav = hubNav_('') + '<p role="alert">Không đọc được trang chi tiết. Kiểm tra cấu hình và schema nguồn dữ liệu.</p>';
       return fallback.evaluate().setTitle('Personal Hub').addMetaTag('viewport','width=device-width, initial-scale=1');
     }
   }
