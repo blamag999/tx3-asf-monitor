@@ -1,0 +1,15 @@
+[Unit]
+Description=TX3 AdGuard Home DNS firewall
+DefaultDependencies=no
+Before=AdGuardHome.service
+Wants=network-pre.target
+After=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/tx3-adguard-firewall start
+ExecStop=/usr/local/sbin/tx3-adguard-firewall stop
+
+[Install]
+WantedBy=multi-user.target

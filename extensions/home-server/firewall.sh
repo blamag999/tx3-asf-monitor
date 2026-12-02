@@ -1,12 +1,12 @@
 #!/bin/bash
-# Dedicated DNS protection. No global flush, no Tailscale modifications.
+# Dedicated DNS protection for AdGuard Home. No global flush, no Tailscale modifications.
 set -Eeuo pipefail
 [[ $EUID == 0 && $# == 1 ]]
-chain=TX3_BLOCKY
+chain=TX3_ADGUARD
 tx=192.168.31.11
 router=192.168.31.1
 ipt() { iptables -w 5 "$@"; }
-exec 9>/run/lock/tx3-blocky-firewall.lock
+exec 9>/run/lock/tx3-adguard-firewall.lock
 flock -x 9
 case "$1" in
  start)
@@ -27,7 +27,7 @@ COMMIT
 EOF
     ;;
  stop)
-    # Only invoke after Blocky has stopped.
+    # Only invoke after AdGuard Home has stopped.
     for proto in tcp udp; do
         while ipt -C INPUT -d "$tx/32" -p "$proto" --dport 53 -j "$chain" 2>/dev/null; do
             ipt -D INPUT -d "$tx/32" -p "$proto" --dport 53 -j "$chain"

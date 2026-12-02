@@ -1,14 +1,19 @@
-# TX3 Home Server extension — trial
-HOLD MERGE / NO RELEASE. See INSTALL-ACCEPTANCE.md for single device test session.
-Run from this directory:
-- sudo bash install-test.sh /absolute/path/to/verified/blocky TRUSTED_SHA256
-- bash test-device.sh
-- python3 status.py
-- python3 lan_tools.py --interface eth0 neighbors
-- sh subnet-plan.sh ACTUAL_PRIVATE_LAN_CIDR (prints commands only)
-- sudo bash uninstall-test.sh
+# TX3 Home Server extension — AdGuard Home v1.0.1
+HOLD MERGE / NO RELEASE. See `docs/ADGUARD-HOME-UAT.md` for hardware UAT baseline.
 
-Blocky trial listens only on loopback ports 5353/4000; no boot enable or host DNS change. Official compatible v0.34.0 binary and independently trusted digest required. Verify schema and version on TX3. Existing monitoring and backup untouched. Neighbor cache is incomplete; WOL requires authorized SSH administrator and target hardware support.
+Runtime layout on TX3:
+- AdGuard Home v1.0.1 binary & config: `/opt/AdGuardHome/AdGuardHome`, `/opt/AdGuardHome/AdGuardHome.yaml`
+- DNS listener: `192.168.31.11:53` (TCP/UDP)
+- Web UI & API: `http://192.168.31.11:3003`
+- Firewall: `tx3-adguard-firewall.service` (`/usr/local/sbin/tx3-adguard-firewall`), `TX3_ADGUARD` iptables chain allowing router `192.168.31.1` on `eth0` and dropping other DNS clients
+- Systemd drop-in: `/etc/systemd/system/AdGuardHome.service.d/firewall.conf`
 
-Pack from clean extension checkout using bash extensions/home-server/pack.sh /absolute/output.tar.gz. No production release.
-Pending: persistent Blocky install and restricted LAN binding, router firmware adapter/supervisor, scheduled discovery, notification transport, dashboard ingest/rendering, recovery registry and restore. No live network cutover or merge until owner acceptance.
+Commands (run from this directory on TX3 only after operator authorization):
+- `sudo bash install-lan.sh 192.168.31.11 192.168.31.1 --activate-lan`
+- `bash test-device.sh`
+- `python3 status.py`
+- `python3 lan_tools.py --interface eth0 neighbors`
+- `sh subnet-plan.sh ACTUAL_PRIVATE_LAN_CIDR` (prints commands only)
+- `sudo bash stop-lan.sh`
+
+Existing ASF, Tailscale, monitor and backup timers remain untouched. No credentials are stored in Git.

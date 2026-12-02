@@ -80,7 +80,7 @@ trap 'exit 143' TERM
 
 chmod 755 "$stage"
 install -d -m 755 "$stage/static"
-install -m 644 access.py configure.py admin.py resources.py server.py helper.py update.py VERSION "$stage/"
+install -m 644 access.py adguard.py configure.py admin.py resources.py server.py helper.py update.py VERSION "$stage/"
 install -m 644 static/* "$stage/static/"
 if [[ -d "$app" ]]; then
     cp -a -- "$app" "$old/app"

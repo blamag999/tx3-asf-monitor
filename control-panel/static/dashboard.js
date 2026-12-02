@@ -13,7 +13,11 @@ const translations = {
     invalid: "Khóa đăng nhập không đúng.", retry: "Đợi một giây rồi thử lại.",
     connection: "Không đọc được dữ liệu. Kiểm tra kết nối và thử lại.",
     expired: "Phiên đã hết hạn. Vui lòng đăng nhập lại.",
-    passwordChanged: "Đã đổi mật khẩu. Đăng nhập lại bằng mật khẩu mới."
+    passwordChanged: "Đã đổi mật khẩu. Đăng nhập lại bằng mật khẩu mới.",
+    openWebUi: "Mở Web UI ↗", dnsQueries: "Tổng truy vấn", dnsBlocked: "Đã chặn",
+    dnsLatency: "Độ trễ DNS", protectionOn: "Bảo vệ: Bật", protectionOff: "Bảo vệ: Tắt",
+    adguardUnconfigured: "Chưa cấu hình API AdGuard Home trên máy chủ.",
+    adguardApiUnavailable: "Không kết nối được API AdGuard Home."
   },
   en: {
     login: "Sign in", logout: "Sign out", password: "Control Panel password",
@@ -27,7 +31,11 @@ const translations = {
     invalid: "The sign-in password is incorrect.", retry: "Wait a second and retry.",
     connection: "Could not read data. Check the connection and try again.",
     expired: "Session expired. Sign in again.",
-    passwordChanged: "Password changed. Sign in with your new password."
+    passwordChanged: "Password changed. Sign in with your new password.",
+    openWebUi: "Open Web UI ↗", dnsQueries: "Total queries", dnsBlocked: "Blocked",
+    dnsLatency: "DNS latency", protectionOn: "Protection: On", protectionOff: "Protection: Off",
+    adguardUnconfigured: "AdGuard Home API is not configured on the server.",
+    adguardApiUnavailable: "AdGuard Home API is unreachable."
   }
 };
 
@@ -149,9 +157,71 @@ function renderActivity(services, activity) {
   el("overview-backup").replaceChildren(activityRow("", t(backup.state) || t("unknown"), tone, timestamp(backup.at)));
 }
 
+function renderAdguard(adguard) {
+  const statusEl = el("adguard-status");
+  const protectionEl = el("adguard-protection");
+  const versionEl = el("adguard-version");
+  const noteEl = el("adguard-note");
+  const webUiEl = el("adguard-webui");
+  if (!adguard) {
+    statusEl.className = "badge neutral";
+    statusEl.textContent = t("unknown");
+    protectionEl.hidden = true;
+    versionEl.hidden = true;
+    noteEl.hidden = true;
+    el("adguard-queries").textContent = "—";
+    el("adguard-blocked").textContent = "—";
+    el("adguard-latency").textContent = "—";
+    el("adguard-dns").textContent = "192.168.31.11:53";
+    return;
+  }
+  const state = adguard.running === true ? "active" : adguard.running === false ? "inactive" : (adguard.service || "unknown");
+  const tone = state === "active" ? "good" : state === "failed" ? "bad" :
+    ["activating", "deactivating"].includes(state) ? "warn" : "neutral";
+  statusEl.className = "badge " + tone;
+  statusEl.textContent = t(state) || state || t("unknown");
+  if (typeof adguard.protection_enabled === "boolean") {
+    protectionEl.hidden = false;
+    protectionEl.className = "badge " + (adguard.protection_enabled ? "good" : "warn");
+    protectionEl.textContent = t(adguard.protection_enabled ? "protectionOn" : "protectionOff");
+  } else {
+    protectionEl.hidden = true;
+  }
+  if (adguard.version) {
+    versionEl.hidden = false;
+    versionEl.textContent = adguard.version;
+  } else {
+    versionEl.hidden = true;
+  }
+  if (adguard.web_url) webUiEl.href = adguard.web_url;
+  el("adguard-dns").textContent = adguard.dns || "192.168.31.11:53";
+  if (!adguard.configured) {
+    noteEl.hidden = false;
+    noteEl.textContent = t("adguardUnconfigured");
+  } else if (!adguard.api_ok) {
+    noteEl.hidden = false;
+    noteEl.textContent = t("adguardApiUnavailable");
+  } else {
+    noteEl.hidden = true;
+  }
+  const fmt = new Intl.NumberFormat(language);
+  el("adguard-queries").textContent = Number.isFinite(adguard.queries) ? fmt.format(adguard.queries) : "—";
+  if (Number.isFinite(adguard.blocked)) {
+    const pct = Number.isFinite(adguard.blocked_percent)
+      ? " (" + new Intl.NumberFormat(language, {maximumFractionDigits: 1}).format(adguard.blocked_percent) + "%)"
+      : "";
+    el("adguard-blocked").textContent = fmt.format(adguard.blocked) + pct;
+  } else {
+    el("adguard-blocked").textContent = "—";
+  }
+  el("adguard-latency").textContent = Number.isFinite(adguard.latency_ms)
+    ? new Intl.NumberFormat(language, {maximumFractionDigits: 2}).format(adguard.latency_ms) + " ms"
+    : "—";
+}
+
 function render() {
   if (!current) return;
-  const {cpu, ram, swap, zram, thermal, disk, addresses, services, uptime, hostname, activity} = current;
+  const {cpu, ram, swap, zram, thermal, disk, addresses, services, uptime, hostname, activity, adguard} = current;
   el("hostname").textContent = hostname;
   el("cpu-value").textContent = percent(cpu.percent);
   el("cores").textContent = cpu.count ? cpu.count + " " + t("cores") : "—";
@@ -175,6 +245,7 @@ function render() {
   const tail = addresses.filter(link => link.interface.startsWith("tailscale"));
   el("tailscale-ip").textContent = (tail.find(link => !link.address.includes(":")) || tail[0])?.address || "—";
   renderActivity(services, activity);
+  renderAdguard(adguard);
 }
 
 function showNotice(key) {

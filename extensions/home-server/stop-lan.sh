@@ -1,9 +1,9 @@
 #!/bin/bash
 set -Eeuo pipefail
 [[ $EUID == 0 ]]
-exec 9>/run/lock/tx3-home-test.lock
+exec 9>/run/lock/tx3-adguard-lan.lock
 flock -n 9
 # Stop listener before removing its protection. Switch router to fallback first.
-systemctl stop tx3-blocky.service
-bash /opt/tx3-home-server/firewall.sh stop
-echo 'LAN DNS stopped; configuration retained for inspection.'
+systemctl stop AdGuardHome.service
+systemctl stop tx3-adguard-firewall.service 2>/dev/null || /usr/local/sbin/tx3-adguard-firewall stop
+echo 'AdGuard Home LAN DNS stopped; configuration retained for inspection.'
