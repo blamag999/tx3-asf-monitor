@@ -7,7 +7,7 @@
 ```bash
 uname -m                      # phải là aarch64 cho gói linux-arm64
 sudo apt update
-sudo apt install -y ca-certificates curl tar libicu72
+sudo apt install -y ca-certificates curl tar unzip file libicu72
 sudo mkdir -p /opt/asf
 sudo chown "$USER":"$USER" /opt/asf
 ```
@@ -19,7 +19,6 @@ cd /tmp
 curl -fL --retry 3 -o ASF-linux-arm64.zip '<URL_ASSET_LINUX_ARM64_CUA_RELEASE_CHINH_THUC>'
 file ASF-linux-arm64.zip
 unzip -t ASF-linux-arm64.zip
-sudo apt install -y unzip
 unzip -q ASF-linux-arm64.zip -d /opt/asf
 chmod +x /opt/asf/ArchiSteamFarm
 /opt/asf/ArchiSteamFarm --version
