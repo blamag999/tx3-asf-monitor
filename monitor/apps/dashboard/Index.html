@@ -1,204 +1,835 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><style>
-/* Compact operations dashboard; native controls and system fonts keep it self-contained. */
-:root{color-scheme:dark;font:16px/1.5 "Segoe UI",system-ui,sans-serif;--bg:#0f172a;--surface:#1b2538;--line:#45556d;--text:#f8fafc;--muted:#b3c1d5;--green:#89efa9;--amber:#ffcc83;--radius:16px;background:var(--bg);color:var(--text)}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top right,#203d44 0,transparent 38rem),var(--bg)}
-.shell{max-width:1180px;margin:auto;padding:28px clamp(16px,4vw,48px) 48px}
-header,.heading,.toolbar,nav,.ranges{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header,.heading{justify-content:space-between}header{padding:12px 0 22px}
-h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4vw,42px);letter-spacing:-.05em;line-height:1.15}h2{font-size:21px;letter-spacing:-.025em}
-h3{font-size:16px}small,.muted,label{color:var(--muted);font-size:14px}
-nav{border-block:1px solid var(--line);gap:8px 18px}nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);text-decoration:none}
-nav:empty{display:none}nav a:hover,summary:hover{color:var(--green)}
-section{margin-top:26px;scroll-margin-top:16px}.heading{margin-bottom:12px}
-.grid,.charts,.bot{display:grid;gap:12px}.grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:linear-gradient(115deg,#253f46,#202e44 58%,#1a2639);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
-.grid article{padding:20px;min-width:0}.grid article+article{border-left:1px solid var(--line)}
-.value,.stat,.numeric,td{font-variant-numeric:tabular-nums}.value{display:block;font-size:clamp(30px,4vw,49px);line-height:1.25;letter-spacing:-.055em;margin:5px 0}.value small{font-size:.43em;letter-spacing:0}
-progress{display:block;width:100%;height:5px;accent-color:var(--green);margin-top:12px}
-.panel,.bot,.charts article{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
-.bot{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:16px 32px;border-inline-start:4px solid #71869a}
-.bot:has(.active){border-inline-start-color:var(--green)}.bot+.bot{margin-top:10px}
-.game{font-size:clamp(22px,3vw,30px);font-weight:650;letter-spacing:-.035em;overflow-wrap:anywhere}
-.stat{display:block;font-size:22px}.badge{display:inline-flex;align-items:center;margin-left:10px;padding:2px 9px;border-radius:8px;background:#324156;font-size:13px}
-.active{background:#153e30;color:var(--green)}.warn{color:var(--amber)}
-details summary,button,select{cursor:pointer;min-height:44px}
-summary{width:fit-content;padding:10px 0;color:var(--muted)}.bot details{grid-column:1/-1;border-top:1px solid var(--line)}
-.details{display:flex;gap:8px 22px;flex-wrap:wrap}
-table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:right;padding:10px 5px}
-tr+tr td,thead th{border-top:1px solid var(--line)}th{color:var(--muted);font-size:13px}
-th:first-child,td:first-child{text-align:left;overflow-wrap:anywhere}
-select,button{font:inherit;color:var(--text);border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:6px 12px}
-button:hover,select:hover{border-color:var(--green)}button[aria-pressed=true]{background:var(--green);color:#092518;border-color:var(--green)}
-:focus-visible{outline:3px solid #fff;outline-offset:2px}.ranges{gap:8px}
-.charts{grid-template-columns:repeat(2,minmax(0,1fr))}canvas{display:block;width:100%;height:130px}
-@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid article{padding:14px}.grid article:nth-child(3){border-left:0}.grid article:nth-child(n+3){border-top:1px solid var(--line)}
-.charts{grid-template-columns:1fr}.bot{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.bot-main{grid-column:1/-1}.shell{padding-top:12px}.toolbar{gap:8px}nav{font-size:14px}td,th{padding:8px 3px}}
-</style></head><body><div class="shell">
-<header><div><h1>TX3 · Giám sát hệ thống</h1><small id="status" role="status">Đang tải…</small></div>
-<div class="toolbar"><label>Thiết bị <select id="device"></select></label><button id="reload" type="button">Làm mới</button></div></header>
-<nav aria-label="Mục theo dõi"></nav>
-<main id="content"></main>
-<script>
-const el=id=>document.getElementById(id), missing='Thiếu dữ liệu';
-const numeric=Number.isFinite;
-const number=n=>n.toLocaleString('vi-VN',{maximumFractionDigits:2});
-const fmt=(n,u='')=>numeric(n)?(number(n)+' '+u).trim():missing;
-const clock=t=>new Date(t*1000).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
-function bytes(n){
-  if(!numeric(n))return missing;
-  const i=n>=2**30?3:n>=2**20?2:n>=1024?1:0;
-  return fmt(n/1024**i,['B','KiB','MiB','GiB'][i]);
-}
-function duration(seconds){
-  if(!numeric(seconds))return missing;
-  const parts=[Math.floor(seconds/86400),Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60];
-  return parts.map((n,i)=>n?n+' '+['ngày','giờ','phút'][i]:'').filter(Boolean).join(' ')||fmt(Math.floor(seconds),'giây');
-}
-function estimate(raw){
-  if(!raw)return missing;
-  const m=/^(?:(\d+)\.)?(\d+):(\d+):(\d+)(?:\.\d+)?$/.exec(raw);
-  return m?duration(Number(m[1]||0)*86400+Number(m[2])*3600+Number(m[3])*60+Number(m[4])):raw;
-}
-function node(parent,tag,text,cls){
-  const x=document.createElement(tag);
-  if(text!=null)x.textContent=text;
-  if(cls)x.className=cls;
-  parent.append(x);return x;
-}
-const sections={'Hệ thống TX3':'tx3','ArchiSteamFarm':'asf','Lưu lượng eth0':'network','Lịch sử hệ thống':'history'};
-function section(title){
-  const box=node(el('content'),'section'),head=node(box,'div',null,'heading');
-  box.id=sections[title];
-  const link=node(document.querySelector('nav'),'a',title);link.href='#'+box.id;
-  node(head,'h2',title);return {box,head};
-}
-function disclosure(parent,key,title){
-  const det=node(parent,'details');det.dataset.key=key;
-  node(det,'summary',title);return det;
-}
-function system(m){
-  const {box,head}=section('Hệ thống TX3');
-  node(head,'small','Đã chạy · '+duration(m.uptime));
-  const grid=node(box,'div',null,'grid');
-  function metric(label,n,unit,caption,meter){
-    const card=node(grid,'article');node(card,'small',label);
-    const value=node(card,'strong',numeric(n)?number(n):'—','value');
-    if(numeric(n))node(value,'small',' '+unit);
-    else node(card,'small',missing);
-    if(caption)node(card,'small',caption);
-    if(meter && numeric(n)){
-      const p=node(card,'progress');p.max=100;p.value=n;p.setAttribute('aria-label',label);
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root {
+      color-scheme: light;
+      font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --line: #e2e8f0;
+      --line-soft: #eef2f6;
+      --text: #0f172a;
+      --muted: #64748b;
+      --teal: #0d9488;
+      --teal-bg: #f0fdfa;
+      --teal-line: #99f6e4;
+      --blue: #2563eb;
+      --blue-bg: #eff6ff;
+      --violet: #7c3aed;
+      --violet-bg: #f5f3ff;
+      --amber: #d97706;
+      --amber-bg: #fffbeb;
+      --amber-line: #fde68a;
+      --orange: #ea580c;
+      --radius: 12px;
+      background: var(--bg);
+      color: var(--text);
     }
-  }
-  metric('CPU',m.cpu,'%','Tải 1 phút · '+fmt(m.load));
-  metric('Nhiệt độ',m.temp,'°C');
-  for(const [label,k] of [['RAM','ram'],['Đĩa gốc','disk']]){
-    const total=m[k+'Total'];
-    metric(label,numeric(m[k])&&total>0?100*m[k]/total:null,'%',null,true);
-  }
-  const detail=disclosure(box,'system','Chi tiết hệ thống'),list=node(detail,'div',null,'panel details');
-  for(const [label,value] of [['Tần số',fmt(m.mhz,'MHz')],['RAM',bytes(m.ram)+' / '+bytes(m.ramTotal)],
-    ['Đĩa gốc',bytes(m.disk)+' / '+bytes(m.diskTotal)],['ZRAM',bytes(m.zram)+' / '+bytes(m.zramTotal)],['Bộ nhớ ASF',bytes(m.asfMem)]])
-    node(list,'p',label+' · '+value);
-}
-function table(parent,headers,rows){
-  const t=node(parent,'table'),head=node(node(t,'thead'),'tr'),body=node(t,'tbody');
-  headers.forEach(k=>node(head,'th',k).scope='col');
-  rows.forEach(values=>{const r=node(body,'tr');values.forEach(v=>node(r,'td',v));});
-}
-function farming(a){
-  const {box,head}=section('ArchiSteamFarm');
-  const start=Date.parse(a.ProcessStartTime);
-  node(head,'small','Phiên bản '+(a.Version??missing)+' · Khởi động '+(numeric(start)?clock(start/1000):missing));
-  if(!a.bots?.length)node(box,'p',a.bots?'Không có bot':missing,'panel');
-  for(const [i,b] of (a.bots||[]).entries()){
-    const card=node(box,'article',null,'bot'),main=node(card,'div',null,'bot-main');
-    const name=node(main,'h3',b.BotName??missing);
-    const state=b.IsConnectedAndLoggedOn===false?'Mất kết nối':b.Paused?'Tạm dừng':b.NowFarming?'Đang farm':
-      b.IsConnectedAndLoggedOn && b.NowFarming===false?'Đang chờ':missing;
-    node(name,'span',state,'badge '+(state==='Đang farm'?'active':state==='Đang chờ'?'':'warn'));
-    if(!b.CurrentGamesFarming?.length)node(main,'p',b.CurrentGamesFarming?'Chưa chơi game':'Game đang chơi · '+missing);
-    for(const g of b.CurrentGamesFarming||[]){
-      node(main,'p',g.GameName??missing,'game');
-      node(main,'small','AppID '+g.AppID+' · '+fmt(g.CardsRemaining,'thẻ')+' · '+fmt(g.HoursPlayed,'giờ'));
+
+    *, *::before, *::after {
+      box-sizing: border-box;
     }
-    for(const [label,v] of [['Tổng thẻ còn',fmt(b.remaining)],['Ước tính',estimate(b.TimeRemaining)]]){
-      const stat=node(card,'div');node(stat,'small',label);node(stat,'strong',v,'stat');
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(64rem 24rem at 90% -8%, rgba(37, 99, 235, 0.06), transparent),
+        radial-gradient(52rem 22rem at 10% -6%, rgba(13, 148, 136, 0.06), transparent),
+        var(--bg);
+      -webkit-font-smoothing: antialiased;
     }
-    const q=b.GamesToFarm,det=disclosure(card,'bot/'+(b.BotName??i),'Hàng đợi'+(q?' · '+q.length+' game':''));
-    if(q?.length)table(det,['Game / AppID','Thẻ còn','Giờ chơi'],q.map(g=>[(g.GameName??missing)+' · '+g.AppID,fmt(g.CardsRemaining),fmt(g.HoursPlayed)]));
-    else node(det,'p',q?'Hàng đợi trống':missing);
-  }
-}
-function network(net){
-  const {box}=section('Lưu lượng eth0'),panel=node(box,'div',null,'panel');
-  node(panel,'p','Mỗi khoảng đo là chênh lệch giữa hai lần đọc bộ đếm mạng.','muted');
-  if(!net.some(p=>numeric(p.rx)||numeric(p.tx))){node(panel,'p','Chưa có số đo lưu lượng eth0','muted');return;}
-  table(panel,['Kỳ','Nhận','Gửi'],net.map((p,i)=>[['Hôm nay','Tháng này','Năm nay'][i],
-    bytes(p.rx)+' · '+p.nrx+' khoảng đo',bytes(p.tx)+' · '+p.ntx+' khoảng đo']));
-}
-function plot(parent,d,index,label,unit,color){
-  const card=node(parent,'article');node(card,'h3',label);
-  const values=d.points.map(p=>p[index]).filter(numeric);
-  if(values.length<2){
-    node(card,'p',values.length?fmt(values[0],unit)+' · Đã có 1 mẫu, chờ mẫu tiếp theo':missing,'muted');return;
-  }
-  const lo=Math.min(...values),hi=Math.max(...values);
-  node(card,'small',fmt(lo,unit)+' – '+fmt(hi,unit));
-  const c=node(card,'canvas');c.width=720;c.height=140;c.setAttribute('aria-label',label);
-  const g=c.getContext('2d');g.strokeStyle='#31404e';
-  for(const y of [5,70,135]){g.beginPath();g.moveTo(0,y);g.lineTo(720,y);g.stroke();}
-  g.strokeStyle=g.fillStyle=color;g.lineWidth=2;g.beginPath();
-  let prev=null;
-  for(const p of d.points){
-    if(!numeric(p[index])){prev=null;continue;}
-    const x=2+716*(p[0]-d.since)/(d.now-d.since),y=hi===lo?70:135-130*(p[index]-lo)/(hi-lo);
-    if(prev!==null && p[0]-prev<=450)g.lineTo(x,y);else g.moveTo(x,y);
-    g.fillRect(x-1,y-1,2,2);prev=p[0];
-  }
-  g.stroke();node(card,'small',clock(d.since)+' → '+clock(d.now));
-}
-let days=1,seq=0,lastDevice='';
-function render(d){
-  const same=d.device===lastDevice,scroll=window.scrollY;
-  const open=new Set([...document.querySelectorAll('details[open]')].map(x=>x.dataset.key));
-  const focus=document.activeElement,focusKey=focus.parentElement?.dataset.key,focusDays=focus.dataset.days;
-  el('content').replaceChildren();
-  document.querySelector('nav').replaceChildren();
-  el('device').replaceChildren(...d.devices.map(v=>new Option(v,v)));
-  lastDevice=d.device;
-  if(!d.device){el('status').textContent='Chưa có mẫu đo';return;}
-  el('device').value=d.device;
-  const stale=d.latest && d.now-d.latest.t>600;
-  el('status').className=stale?'warn':'';
-  el('status').textContent=d.latest?(stale?'Dữ liệu cũ · ':'Cập nhật lúc ')+clock(d.latest.t):missing;
-  if(d.latest){system(d.latest.m);farming(d.latest.asf);}
-  network(d.net);
-  const {box,head}=section('Lịch sử hệ thống'),picker=node(head,'div',null,'ranges');
-  for(const [n,title] of [[1,'24 giờ'],[7,'7 ngày'],[30,'30 ngày']]){
-    const btn=node(picker,'button',title);btn.dataset.days=n;btn.setAttribute('aria-pressed',String(days===n));
-    btn.onclick=()=>{days=n;refresh();};
-  }
-  node(box,'p',fmt(d.points.length,'mẫu hệ thống')+' trong khoảng đã chọn','muted');
-  const charts=node(box,'div',null,'charts');
-  plot(charts,d,1,'CPU','%','#74e7cc');plot(charts,d,2,'Nhiệt độ','°C','#f5c475');
-  if(same){
-    document.querySelectorAll('details').forEach(det=>{
-      det.open=open.has(det.dataset.key);
-      if(focusKey===det.dataset.key)det.querySelector('summary').focus({preventScroll:true});
-    });
-    if(focusDays)picker.querySelector('[data-days="'+focusDays+'"]')?.focus({preventScroll:true});
-    window.scrollTo(0,scroll);
-  }
-}
-function refresh(){
-  const id=++seq;
-  google.script.run.withSuccessHandler(d=>{if(id===seq)render(d);})
-    .withFailureHandler(()=>{if(id===seq)el('status').textContent='Không tải được dữ liệu · sẽ thử lại';})
-    .snapshot(el('device').value,days);
-}
-el('reload').onclick=()=>{el('status').textContent='Đang cập nhật…';refresh();};
-el('device').onchange=refresh;refresh();
-setInterval(()=>{if(!document.hidden)refresh();},60000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
-</script></body></html>
+
+    .shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 22px clamp(14px, 3vw, 28px) 44px;
+    }
+
+    header, .heading, .toolbar, .ranges {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    header, .heading {
+      justify-content: space-between;
+    }
+
+    header {
+      padding-bottom: 14px;
+      gap: 12px 16px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    h1, h2, h3, p {
+      margin: 0;
+    }
+
+    h1 {
+      font-size: clamp(20px, 2.2vw, 24px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      color: var(--text);
+    }
+
+    h2 {
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      color: var(--text);
+    }
+
+    h3 {
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--text);
+    }
+
+    small, .muted, label {
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 4px 20px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--line);
+    }
+
+    nav:empty {
+      display: none;
+    }
+
+    nav a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 38px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      text-decoration: none;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    nav a:hover {
+      color: var(--blue);
+      border-bottom-color: var(--blue);
+    }
+
+    section {
+      margin-top: 20px;
+      scroll-margin-top: 14px;
+    }
+
+    .heading {
+      margin-bottom: 10px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .grid article {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-top: 3px solid var(--teal);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .grid article[data-metric="CPU"] {
+      border-top-color: var(--teal);
+    }
+
+    .grid article[data-metric="Nhiệt độ"] {
+      border-top-color: var(--orange);
+    }
+
+    .grid article[data-metric="RAM"] {
+      border-top-color: var(--blue);
+      --bar-color: var(--blue);
+    }
+
+    .grid article[data-metric="Đĩa gốc"] {
+      border-top-color: var(--violet);
+      --bar-color: var(--violet);
+    }
+
+    .metric-label {
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .value, .stat, .numeric, td {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .value {
+      display: block;
+      font-size: clamp(22px, 2.4vw, 28px);
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.03em;
+      margin: 4px 0 2px;
+      color: var(--text);
+    }
+
+    .value small {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-left: 2px;
+    }
+
+    progress {
+      display: block;
+      width: 100%;
+      height: 5px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--line-soft);
+      accent-color: var(--bar-color, var(--blue));
+      margin-top: 10px;
+      overflow: hidden;
+    }
+
+    progress::-webkit-progress-bar {
+      background: var(--line-soft);
+      border-radius: 999px;
+    }
+
+    progress::-webkit-progress-value {
+      background: var(--bar-color, var(--blue));
+      border-radius: 999px;
+    }
+
+    progress::-moz-progress-bar {
+      background: var(--bar-color, var(--blue));
+      border-radius: 999px;
+    }
+
+    .panel, .bot, .charts article {
+      min-width: 0;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .bot {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(96px, auto));
+      align-items: center;
+      gap: 12px 24px;
+      border-left: 4px solid #94a3b8;
+    }
+
+    .bot:has(.active) {
+      border-left-color: var(--teal);
+    }
+
+    .bot:has(.warn) {
+      border-left-color: var(--amber);
+    }
+
+    .bot + .bot {
+      margin-top: 8px;
+    }
+
+    .bot-main {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .bot-main h3 {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 14.5px;
+    }
+
+    .game {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      overflow-wrap: anywhere;
+      margin-top: 2px;
+    }
+
+    .bot-stat {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat {
+      display: block;
+      font-size: 16px;
+      font-weight: 650;
+      color: var(--text);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      color: #475569;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+
+    .badge.active {
+      background: var(--teal-bg);
+      border-color: var(--teal-line);
+      color: var(--teal);
+    }
+
+    .badge.warn {
+      background: var(--amber-bg);
+      border-color: var(--amber-line);
+      color: #b45309;
+    }
+
+    .warn {
+      color: #b45309;
+      font-weight: 600;
+    }
+
+    details summary, button, select {
+      cursor: pointer;
+    }
+
+    details {
+      margin-top: 8px;
+    }
+
+    .bot details {
+      grid-column: 1 / -1;
+      margin-top: 4px;
+      padding-top: 6px;
+      border-top: 1px solid var(--line-soft);
+    }
+
+    summary {
+      display: inline-flex;
+      align-items: center;
+      min-height: 30px;
+      padding: 4px 0;
+      font-size: 12.5px;
+      font-weight: 550;
+      color: var(--muted);
+      user-select: none;
+      transition: color 0.15s ease;
+    }
+
+    summary:hover {
+      color: var(--blue);
+    }
+
+    details[open] > summary {
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+
+    .details {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 8px 16px;
+      background: var(--surface-2);
+      border-color: var(--line);
+      box-shadow: none;
+    }
+
+    .details p {
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: right;
+      padding: 8px;
+    }
+
+    thead th {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--line);
+    }
+
+    tbody tr + tr td {
+      border-top: 1px solid var(--line-soft);
+    }
+
+    tbody tr:hover td {
+      background: #f8fafc;
+    }
+
+    th:first-child, td:first-child {
+      text-align: left;
+      overflow-wrap: anywhere;
+      padding-left: 8px;
+      border-radius: 6px 0 0 6px;
+    }
+
+    th:last-child, td:last-child {
+      padding-right: 8px;
+      border-radius: 0 6px 6px 0;
+    }
+
+    .toolbar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+    }
+
+    select, button {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 550;
+      color: var(--text);
+      border: 1px solid var(--line);
+      background: var(--surface);
+      border-radius: 8px;
+      min-height: 34px;
+      padding: 0 12px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+      transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+
+    select:hover, button:hover {
+      border-color: #cbd5e1;
+      background: var(--surface-2);
+    }
+
+    button[aria-pressed="true"] {
+      background: var(--blue);
+      color: #ffffff;
+      border-color: var(--blue);
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 2px;
+    }
+
+    .ranges {
+      gap: 6px;
+    }
+
+    .charts {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .charts article {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .chart-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 156px;
+      margin-top: 4px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid var(--line-soft);
+    }
+
+    @media (max-width: 760px) {
+      .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .grid article {
+        padding: 12px 14px;
+      }
+
+      .charts {
+        grid-template-columns: 1fr;
+      }
+
+      .bot {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 14px;
+      }
+
+      .bot-main {
+        grid-column: 1 / -1;
+      }
+
+      .shell {
+        padding-top: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand">
+        <h1>TX3 · Giám sát hệ thống</h1>
+        <small id="status" role="status">Đang tải…</small>
+      </div>
+      <div class="toolbar">
+        <label>Thiết bị <select id="device"></select></label>
+        <button id="reload" type="button">Làm mới</button>
+      </div>
+    </header>
+    <nav aria-label="Mục theo dõi"></nav>
+    <main id="content"></main>
+  </div>
+
+  <script>
+    const el = id => document.getElementById(id), missing = 'Thiếu dữ liệu';
+    const numeric = Number.isFinite;
+    const number = n => n.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+    const fmt = (n, u = '') => numeric(n) ? (number(n) + ' ' + u).trim() : missing;
+    const clock = t => new Date(t * 1000).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+
+    function bytes(n) {
+      if (!numeric(n)) return missing;
+      const i = n >= 2 ** 30 ? 3 : n >= 2 ** 20 ? 2 : n >= 1024 ? 1 : 0;
+      return fmt(n / 1024 ** i, ['B', 'KiB', 'MiB', 'GiB'][i]);
+    }
+
+    function duration(seconds) {
+      if (!numeric(seconds)) return missing;
+      const parts = [Math.floor(seconds / 86400), Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60];
+      return parts.map((n, i) => n ? n + ' ' + ['ngày', 'giờ', 'phút'][i] : '').filter(Boolean).join(' ')
+        || fmt(Math.floor(seconds), 'giây');
+    }
+
+    function estimate(raw) {
+      if (!raw) return missing;
+      const m = /^(?:(\d+)\.)?(\d+):(\d+):(\d+)(?:\.\d+)?$/.exec(raw);
+      return m ? duration(Number(m[1] || 0) * 86400 + Number(m[2]) * 3600 + Number(m[3]) * 60 + Number(m[4])) : raw;
+    }
+
+    function node(parent, tag, text, cls) {
+      const x = document.createElement(tag);
+      if (text != null) x.textContent = text;
+      if (cls) x.className = cls;
+      parent.append(x);
+      return x;
+    }
+
+    const sections = {
+      'Hệ thống TX3': 'tx3',
+      'ArchiSteamFarm': 'asf',
+      'Lưu lượng eth0': 'network',
+      'Lịch sử hệ thống': 'history'
+    };
+
+    function section(title) {
+      const box = node(el('content'), 'section'), head = node(box, 'div', null, 'heading');
+      box.id = sections[title];
+      const link = node(document.querySelector('nav'), 'a', title);
+      link.href = '#' + box.id;
+      node(head, 'h2', title);
+      return { box, head };
+    }
+
+    function disclosure(parent, key, title) {
+      const det = node(parent, 'details');
+      det.dataset.key = key;
+      node(det, 'summary', title);
+      return det;
+    }
+
+    function system(m) {
+      const { box, head } = section('Hệ thống TX3');
+      node(head, 'small', 'Đã chạy · ' + duration(m.uptime));
+      const grid = node(box, 'div', null, 'grid');
+
+      function metric(label, n, unit, caption, meter) {
+        const card = node(grid, 'article');
+        card.dataset.metric = label;
+        const top = node(card, 'div');
+        node(top, 'small', label, 'metric-label');
+        const value = node(top, 'strong', numeric(n) ? number(n) : '—', 'value');
+        if (numeric(n)) node(value, 'small', unit);
+        else node(top, 'small', missing);
+        if (caption) node(top, 'small', caption);
+        if (meter && numeric(n)) {
+          const p = node(card, 'progress');
+          p.max = 100;
+          p.value = Math.max(0, Math.min(100, n));
+          p.setAttribute('aria-label', label);
+        }
+      }
+
+      metric('CPU', m.cpu, '%', 'Tải 1 phút · ' + fmt(m.load));
+      metric('Nhiệt độ', m.temp, '°C');
+      for (const [label, k] of [['RAM', 'ram'], ['Đĩa gốc', 'disk']]) {
+        const total = m[k + 'Total'];
+        metric(label, numeric(m[k]) && total > 0 ? 100 * m[k] / total : null, '%', null, true);
+      }
+
+      const detail = disclosure(box, 'system', 'Chi tiết hệ thống');
+      const list = node(detail, 'div', null, 'panel details');
+      for (const [label, value] of [
+        ['Tần số', fmt(m.mhz, 'MHz')],
+        ['RAM', bytes(m.ram) + ' / ' + bytes(m.ramTotal)],
+        ['Đĩa gốc', bytes(m.disk) + ' / ' + bytes(m.diskTotal)],
+        ['ZRAM', bytes(m.zram) + ' / ' + bytes(m.zramTotal)],
+        ['Bộ nhớ ASF', bytes(m.asfMem)]
+      ]) {
+        node(list, 'p', label + ' · ' + value);
+      }
+    }
+
+    function table(parent, headers, rows) {
+      const t = node(parent, 'table'), head = node(node(t, 'thead'), 'tr'), body = node(t, 'tbody');
+      headers.forEach(k => { node(head, 'th', k).scope = 'col'; });
+      rows.forEach(values => {
+        const r = node(body, 'tr');
+        values.forEach(v => node(r, 'td', v));
+      });
+    }
+
+    function farming(a) {
+      const { box, head } = section('ArchiSteamFarm');
+      const start = Date.parse(a.ProcessStartTime);
+      node(head, 'small', 'Phiên bản ' + (a.Version ?? missing) + ' · Khởi động ' + (numeric(start) ? clock(start / 1000) : missing));
+      if (!a.bots?.length) {
+        node(box, 'p', a.bots ? 'Không có bot' : missing, 'panel muted');
+        return;
+      }
+
+      for (const [i, b] of a.bots.entries()) {
+        const card = node(box, 'article', null, 'bot');
+        const main = node(card, 'div', null, 'bot-main');
+        const name = node(main, 'h3', b.BotName ?? missing);
+        const state = b.IsConnectedAndLoggedOn === false ? 'Mất kết nối'
+          : b.Paused ? 'Tạm dừng'
+          : b.NowFarming ? 'Đang farm'
+          : b.IsConnectedAndLoggedOn && b.NowFarming === false ? 'Đang chờ'
+          : missing;
+        node(name, 'span', state, 'badge ' + (state === 'Đang farm' ? 'active' : state === 'Đang chờ' ? '' : 'warn'));
+
+        if (!b.CurrentGamesFarming?.length) {
+          node(main, 'p', b.CurrentGamesFarming ? 'Chưa chơi game' : 'Game đang chơi · ' + missing, 'muted');
+        }
+        for (const g of b.CurrentGamesFarming || []) {
+          node(main, 'p', g.GameName ?? missing, 'game');
+          node(main, 'small', 'AppID ' + g.AppID + ' · ' + fmt(g.CardsRemaining, 'thẻ') + ' · ' + fmt(g.HoursPlayed, 'giờ'));
+        }
+
+        for (const [label, v] of [['Tổng thẻ còn', fmt(b.remaining)], ['Ước tính', estimate(b.TimeRemaining)]]) {
+          const stat = node(card, 'div', null, 'bot-stat');
+          node(stat, 'small', label);
+          node(stat, 'strong', v, 'stat');
+        }
+
+        const q = b.GamesToFarm;
+        const det = disclosure(card, 'bot/' + (b.BotName ?? i), 'Hàng đợi' + (q ? ' · ' + q.length + ' game' : ''));
+        if (q?.length) {
+          table(det, ['Game / AppID', 'Thẻ còn', 'Giờ chơi'],
+            q.map(g => [(g.GameName ?? missing) + ' · ' + g.AppID, fmt(g.CardsRemaining), fmt(g.HoursPlayed)]));
+        } else {
+          node(det, 'p', q ? 'Hàng đợi trống' : missing, 'muted');
+        }
+      }
+    }
+
+    function network(net) {
+      const { box } = section('Lưu lượng eth0');
+      const panel = node(box, 'div', null, 'panel');
+      node(panel, 'p', 'Mỗi khoảng đo là chênh lệch giữa hai lần đọc bộ đếm mạng.', 'muted');
+      if (!net.some(p => numeric(p.rx) || numeric(p.tx))) {
+        node(panel, 'p', 'Chưa có số đo lưu lượng eth0', 'muted');
+        return;
+      }
+      table(panel, ['Kỳ', 'Nhận', 'Gửi'], net.map((p, i) => [
+        ['Hôm nay', 'Tháng này', 'Năm nay'][i],
+        bytes(p.rx) + ' · ' + p.nrx + ' khoảng đo',
+        bytes(p.tx) + ' · ' + p.ntx + ' khoảng đo'
+      ]));
+    }
+
+    function plot(parent, d, index, label, unit, color, fill) {
+      const card = node(parent, 'article');
+      const top = node(card, 'div', null, 'chart-head');
+      node(top, 'h3', label);
+      const values = d.points.map(p => p[index]).filter(numeric);
+      if (values.length < 2) {
+        node(top, 'small', values.length ? fmt(values[0], unit) + ' · Đã có 1 mẫu' : missing);
+        node(card, 'p', values.length ? 'Chờ mẫu tiếp theo để vẽ biểu đồ' : missing, 'muted');
+        return;
+      }
+
+      const lo = Math.min(...values), hi = Math.max(...values);
+      node(top, 'small', fmt(lo, unit) + ' – ' + fmt(hi, unit));
+
+      const c = node(card, 'canvas');
+      c.width = 720;
+      c.height = 156;
+      c.setAttribute('aria-label', label);
+
+      const g = c.getContext('2d');
+      g.strokeStyle = '#e2e8f0';
+      g.lineWidth = 1;
+      for (const y of [12, 78, 144]) {
+        g.beginPath();
+        g.moveTo(0, y);
+        g.lineTo(720, y);
+        g.stroke();
+      }
+
+      g.strokeStyle = g.fillStyle = color;
+      g.lineWidth = 2.2;
+      g.beginPath();
+      let prev = null, startX = null, lastX = null;
+      for (const p of d.points) {
+        if (!numeric(p[index])) {
+          prev = null;
+          continue;
+        }
+        const x = 4 + 712 * (p[0] - d.since) / (d.now - d.since);
+        const y = hi === lo ? 78 : 144 - 132 * (p[index] - lo) / (hi - lo);
+        if (prev !== null && p[0] - prev <= 450) {
+          g.lineTo(x, y);
+        } else {
+          g.moveTo(x, y);
+          startX = x;
+        }
+        lastX = x;
+        g.fillRect(x - 1.5, y - 1.5, 3, 3);
+        prev = p[0];
+      }
+      g.stroke();
+
+      if (fill && startX !== null && lastX !== null) {
+        g.save();
+        g.lineTo(lastX, 156);
+        g.lineTo(startX, 156);
+        g.closePath();
+        g.fillStyle = fill;
+        g.fill();
+        g.restore();
+      }
+
+      node(card, 'small', clock(d.since) + ' → ' + clock(d.now));
+    }
+
+    let days = 1, seq = 0, lastDevice = '';
+
+    function render(d) {
+      const same = d.device === lastDevice, scroll = window.scrollY;
+      const open = new Set([...document.querySelectorAll('details[open]')].map(x => x.dataset.key));
+      const focus = document.activeElement, focusKey = focus.parentElement?.dataset.key, focusDays = focus.dataset.days;
+
+      el('content').replaceChildren();
+      document.querySelector('nav').replaceChildren();
+      el('device').replaceChildren(...d.devices.map(v => new Option(v, v)));
+      lastDevice = d.device;
+
+      if (!d.device) {
+        el('status').textContent = 'Chưa có mẫu đo';
+        return;
+      }
+
+      el('device').value = d.device;
+      const stale = d.latest && d.now - d.latest.t > 600;
+      el('status').className = stale ? 'warn' : '';
+      el('status').textContent = d.latest ? (stale ? 'Dữ liệu cũ · ' : 'Cập nhật lúc ') + clock(d.latest.t) : missing;
+
+      if (d.latest) {
+        system(d.latest.m);
+        farming(d.latest.asf);
+      }
+
+      network(d.net);
+
+      const { box, head } = section('Lịch sử hệ thống');
+      const picker = node(head, 'div', null, 'ranges');
+      for (const [n, title] of [[1, '24 giờ'], [7, '7 ngày'], [30, '30 ngày']]) {
+        const btn = node(picker, 'button', title);
+        btn.dataset.days = n;
+        btn.setAttribute('aria-pressed', String(days === n));
+        btn.onclick = () => { days = n; refresh(); };
+      }
+
+      node(box, 'p', fmt(d.points.length, 'mẫu hệ thống') + ' trong khoảng đã chọn', 'muted');
+      const charts = node(box, 'div', null, 'charts');
+      plot(charts, d, 1, 'CPU', '%', '#0d9488', 'rgba(13, 148, 136, 0.10)');
+      plot(charts, d, 2, 'Nhiệt độ', '°C', '#ea580c', 'rgba(234, 88, 12, 0.10)');
+
+      if (same) {
+        document.querySelectorAll('details').forEach(det => {
+          det.open = open.has(det.dataset.key);
+          if (focusKey === det.dataset.key) det.querySelector('summary').focus({ preventScroll: true });
+        });
+        if (focusDays) picker.querySelector('[data-days="' + focusDays + '"]')?.focus({ preventScroll: true });
+        window.scrollTo(0, scroll);
+      }
+    }
+
+    function refresh() {
+      const id = ++seq;
+      google.script.run.withSuccessHandler(d => { if (id === seq) render(d); })
+        .withFailureHandler(() => { if (id === seq) el('status').textContent = 'Không tải được dữ liệu · sẽ thử lại'; })
+        .snapshot(el('device').value, days);
+    }
+
+    el('reload').onclick = () => { el('status').textContent = 'Đang cập nhật…'; refresh(); };
+    el('device').onchange = refresh;
+    refresh();
+    setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  </script>
+</body>
+</html>
