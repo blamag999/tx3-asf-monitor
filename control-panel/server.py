@@ -22,6 +22,7 @@ from admin import ARCHIVE, dashboard_activity, inventory, validate
 import cmdlog
 import maintenance as maint
 from resources import Resources
+from asf_summary import panel_summary
 from update import update_info
 
 HOST = "127.0.0.1:8780"
@@ -136,6 +137,8 @@ class Panel(HTTPServer):
         self.activity_at = 0
         self.adguard = None
         self.adguard_at = 0
+        self.asf = None
+        self.asf_at = -30
 
     def resource_snapshot(self):
         now = time.monotonic()
@@ -148,7 +151,10 @@ class Panel(HTTPServer):
         if self.adguard is None or now - self.adguard_at >= 5:
             self.adguard = adguard_summary()
             self.adguard_at = now
-        return self.snapshot | {"activity": self.activity, "adguard": self.adguard}
+        if now - self.asf_at >= 30:
+            self.asf = panel_summary() if self.snapshot["services"].get("asf.service") == "active" else None
+            self.asf_at = now
+        return self.snapshot | {"activity": self.activity, "adguard": self.adguard, "asf": self.asf}
 
     def get_request(self):
         connection, address = super().get_request()

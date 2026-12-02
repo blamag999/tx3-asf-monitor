@@ -37,6 +37,7 @@
     <button type="button" data-page="services" data-admin="services">Dịch vụ</button>
     <button type="button" data-page="backup" data-admin="backup">Sao lưu</button>
     <button type="button" data-page="maintenance" data-admin="maintenance">Bảo trì</button>
+    <button type="button" data-page="logs" data-admin="commandLogs">Nhật ký lệnh</button>
     <button type="button" data-page="updates" data-admin="updates">Cập nhật</button>
     <button type="button" data-page="password" data-admin="changePassword">Đổi mật khẩu</button>
   </nav>
@@ -66,13 +67,13 @@
     </div>
     <div class="grid resource-grid">
       <article class="card cpu">
-        <h2>CPU</h2><p id="cpu-value" class="metric">—</p>
+        <h2>CPU</h2><p id="cpu-value" class="metric">—</p><meter id="cpu-meter" min="0" max="100" value="0" aria-label="CPU"></meter>
         <div id="detail-cpu" class="resource-detail" hidden>
           <p id="cores" class="muted"></p><div id="cpu-cores" class="rows"></div>
         </div>
       </article>
       <article class="card memory">
-        <h2>RAM</h2><p id="ram-value" class="metric">—</p>
+        <h2>RAM</h2><p id="ram-value" class="metric">—</p><meter id="ram-summary-meter" min="0" max="100" value="0" aria-label="RAM"></meter><p id="ram-summary" class="muted"></p>
         <div id="detail-ram" class="resource-detail" hidden>
           <meter id="ram-meter" aria-label="RAM" min="0" max="100" value="0"></meter>
           <p id="ram-detail" class="muted"></p>
@@ -83,7 +84,7 @@
         </div>
       </article>
       <article class="card storage">
-        <h2 data-text="storage">Lưu trữ</h2><p id="disk-value" class="metric">—</p>
+        <h2 data-text="storage">Lưu trữ</h2><p id="disk-value" class="metric">—</p><meter id="disk-meter" min="0" max="100" value="0" aria-label="Storage"></meter><p id="disk-summary" class="muted"></p>
         <div id="detail-storage" class="resource-detail" hidden>
           <div class="rows">
             <div class="row"><span data-text="total">Tổng</span><strong id="disk-total">—</strong></div>
@@ -99,6 +100,16 @@
       </article>
     </div>
     <div class="dashboard-details">
+      <article class="card asf-card">
+        <div class="adguard-head"><h2>ArchiSteamFarm</h2><span id="asf-status" class="badge neutral">—</span></div>
+        <div class="asf-stats">
+          <div><span data-text="asfCards">Card còn lại</span><strong id="asf-cards">—</strong></div>
+          <div><span data-text="asfQueue">Game chờ</span><strong id="asf-queue">—</strong></div>
+          <div><span data-text="asfRemaining">Ước tính còn lại</span><strong id="asf-remaining">—</strong></div>
+        </div>
+        <div class="row"><span data-text="asfRuntime">Thời gian chạy ASF</span><strong id="asf-runtime">—</strong></div>
+        <h3 data-text="asfCurrent">Game đang farm</h3><div id="asf-games" class="rows"></div>
+      </article>
       <article class="card services">
         <h2 data-text="services">Dịch vụ</h2>
         <table class="service-table">
@@ -198,6 +209,9 @@
         <p class="card-note" data-admin="maintenanceNote"></p>
         <div id="admin-maintenance"></div>
         <div class="action-result" id="result-maintenance" role="status" aria-live="polite" hidden></div>
+        </article>
+      <article class="card admin-card" id="card-logs">
+        <h2 data-admin="commandLogs">Nhật ký lệnh</h2>
         <details id="command-log-details" class="telemetry">
           <summary data-admin="commandLogs">Nhật ký lệnh</summary>
           <div id="admin-logs"></div>

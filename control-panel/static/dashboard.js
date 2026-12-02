@@ -3,7 +3,8 @@
 const translations = {
   vi: {
     login: "Đăng nhập", logout: "Đăng xuất", password: "Khóa Control Panel",
-    overview: "Dashboard", light: "Giao diện sáng", dark: "Giao diện tối", skip: "Đến nội dung", refresh: "Làm mới", memory: "Bộ nhớ",
+    asfCards:"Card còn lại", asfQueue:"Game chờ", asfRemaining:"Ước tính còn lại", asfRuntime:"Thời gian chạy ASF", asfCurrent:"Game đang farm", asfFarming:"Đang farm", asfPaused:"Tạm dừng", asfIdle:"Đang chờ", asfEmpty:"Không có game đang farm",
+    overview: "Tổng quan", light: "Giao diện sáng", dark: "Giao diện tối", skip: "Đến nội dung", refresh: "Làm mới", memory: "Bộ nhớ",
     storage: "Lưu trữ", root: "Phân vùng gốc", system: "Thiết bị", uptime: "Thời gian hoạt động",
     details: "Chi tiết", status: "Trạng thái", total: "Tổng", uptimeShort: "Uptime", saved: "Đã lưu", running: "Đang chạy", unknown: "Chưa rõ",
     nextRun: "Lần chạy tới", temperature: "Nhiệt độ", network: "Mạng", services: "Dịch vụ", unavailable: "Chưa có dữ liệu",
@@ -21,7 +22,8 @@ const translations = {
   },
   en: {
     login: "Sign in", logout: "Sign out", password: "Control Panel password",
-    overview: "Dashboard", light: "Light appearance", dark: "Dark appearance", skip: "Skip to content", refresh: "Refresh", memory: "Memory",
+    asfCards:"Cards left", asfQueue:"Queued games", asfRemaining:"Estimated remaining", asfRuntime:"ASF uptime", asfCurrent:"Farming now", asfFarming:"Farming", asfPaused:"Paused", asfIdle:"Idle", asfEmpty:"No games farming",
+    overview: "Overview", light: "Light appearance", dark: "Dark appearance", skip: "Skip to content", refresh: "Refresh", memory: "Memory",
     storage: "Storage", root: "Root filesystem", system: "Device", uptime: "Uptime",
     details: "Details", status: "Status", total: "Total", uptimeShort: "Uptime", saved: "Saved", running: "Running", unknown: "Unknown",
     nextRun: "Next run", temperature: "Temperature", network: "Network", services: "Services", unavailable: "Unavailable",
@@ -219,6 +221,49 @@ function renderAdguard(adguard) {
     : "—";
 }
 
+function duration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "—";
+  const minutes = Math.floor(seconds / 60);
+  return (minutes >= 1440 ? Math.floor(minutes / 1440) + "d " : "") +
+    Math.floor(minutes % 1440 / 60) + "h " + minutes % 60 + "m";
+}
+function farmingSeconds(value) {
+  const m = typeof value === "string" && /^(?:(\d+)\.)?(\d+):(\d{2}):(\d{2})(?:\.\d+)?$/.exec(value);
+  return m && Number(m[3]) < 60 && Number(m[4]) < 60 ?
+    Number(m[1] || 0) * 86400 + Number(m[2]) * 3600 + Number(m[3]) * 60 + Number(m[4]) : null;
+}
+function renderAsf(data, service) {
+  const bots = Array.isArray(data?.bots) ? data.bots : null;
+  const valid = bots !== null && service === "active";
+  const known = valid && bots.every(b => Number.isInteger(b.remaining));
+  const queuesKnown = valid && bots.every(b => Array.isArray(b.GamesToFarm) && Array.isArray(b.CurrentGamesFarming));
+  const count = queuesKnown ? bots.reduce((sum, b) => {
+    const active = new Set(b.CurrentGamesFarming.map(g => g.AppID));
+    return sum + new Set(b.GamesToFarm.filter(g => !active.has(g.AppID)).map(g => g.AppID)).size;
+  }, 0) : null;
+  const times = valid ? bots.map(b => farmingSeconds(b.TimeRemaining)) : [];
+  const eta = times.length && times.every(Number.isFinite) ? Math.max(...times) : null;
+  const start = Date.parse(data?.ProcessStartTime || "");
+  const status = service !== "active" ? (t(service) || t("unknown")) : !valid ? t("unavailable") :
+    bots.some(b => b.NowFarming) ? t("asfFarming") : bots.some(b => b.Paused) ? t("asfPaused") : t("asfIdle");
+  el("asf-status").textContent = status;
+  el("asf-status").className = "badge " + (valid && bots.some(b => b.NowFarming) ? "good" : service === "failed" ? "bad" : "neutral");
+  el("asf-cards").textContent = known ? bots.reduce((sum,b) => sum + b.remaining,0).toLocaleString(language) : "—";
+  el("asf-queue").textContent = count === null ? "—" : count.toLocaleString(language);
+  el("asf-remaining").textContent = duration(eta);
+  el("asf-runtime").textContent = service === "active" ? duration((Date.now() - start) / 1000) : "—";
+  const games = valid ? bots.flatMap(b => (b.CurrentGamesFarming || []).map(g => [
+    g.GameName || String(g.AppID), Number.isInteger(g.CardsRemaining) ? g.CardsRemaining + " card" : "—"
+  ])) : [];
+  if (games.length) rows("asf-games", games);
+  else {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = queuesKnown ? t("asfEmpty") : t("unavailable");
+    el("asf-games").replaceChildren(empty);
+  }
+}
+
 function render() {
   if (!current) return;
   const {cpu, ram, swap, zram, thermal, disk, addresses, services, uptime, hostname, activity, adguard} = current;
@@ -246,6 +291,14 @@ function render() {
   el("tailscale-ip").textContent = (tail.find(link => !link.address.includes(":")) || tail[0])?.address || "—";
   renderActivity(services, activity);
   renderAdguard(adguard);
+  renderAsf(current.asf, services["asf.service"]);
+  el("cpu-meter").value = Number.isFinite(cpu.percent) ? cpu.percent : 0;
+  el("ram-summary-meter").value = ram?.total ? 100 * ram.used / ram.total : 0;
+  el("ram-summary").textContent = ram?.total ? bytes(ram.used) + " / " + bytes(ram.total) : "—";
+  el("ram-value").textContent = ram?.total ? percent(Math.round(100 * ram.used / ram.total)) : "—";
+  el("disk-meter").value = disk?.total ? 100 * disk.used / disk.total : 0;
+  el("disk-summary").textContent = disk?.total ? bytes(disk.used) + " / " + bytes(disk.total) : "—";
+  el("disk-value").textContent = disk?.total ? percent(Math.round(100 * disk.used / disk.total)) : "—";
 }
 
 function showNotice(key) {

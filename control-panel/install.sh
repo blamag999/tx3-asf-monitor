@@ -45,6 +45,29 @@ install -d -m 700 /etc/tx3-panel
 if [[ ! -e /etc/tx3-panel/panel-password ]]; then
     (set -C; /usr/bin/python3 -c 'import secrets; print(secrets.token_hex(32))' > /etc/tx3-panel/panel-password)
 fi
+# Copy only the ASF IPC password from the existing Monitor configuration.
+# The separate root-only credential is not part of panel backup configuration.
+install -d -m 700 /etc/tx3-panel-asf
+/usr/bin/python3 - <<'PYTHON'
+import json
+import os
+from pathlib import Path
+import tempfile
+
+source = Path("/etc/tx3-asf-monitor/config.json")
+target = Path("/etc/tx3-panel-asf/ipc-password")
+try:
+    value = json.loads(source.read_text()).get("ipc_password")
+except (OSError, ValueError, AttributeError):
+    value = None
+if not isinstance(value, str):
+    value = None
+if value is not None or not target.exists():
+    fd, name = tempfile.mkstemp(dir=target.parent)
+    with os.fdopen(fd, "w") as output:
+        output.write(value or "")
+    os.replace(name, target)
+PYTHON
 stage=$(mktemp -d /opt/.tx3-panel-stage.XXXXXX)
 old=$(mktemp -d /var/backups/tx3-panel-install.XXXXXX)
 rollback_needed=0
@@ -84,7 +107,7 @@ trap 'exit 143' TERM
 
 chmod 755 "$stage"
 install -d -m 755 "$stage/static"
-install -m 644 access.py adguard.py cmdlog.py configure.py admin.py maintenance.py resources.py server.py helper.py update.py VERSION "$stage/"
+install -m 644 access.py asf_summary.py adguard.py cmdlog.py configure.py admin.py maintenance.py resources.py server.py helper.py update.py VERSION "$stage/"
 install -m 644 static/* "$stage/static/"
 if [[ -d "$app" ]]; then
     cp -a -- "$app" "$old/app"

@@ -12,6 +12,7 @@ AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 ExecStart=/usr/bin/python3 -B /opt/tx3-panel/server.py
 LoadCredential=panel-password:/etc/tx3-panel/panel-password
+LoadCredential=asf-ipc:/etc/tx3-panel-asf/ipc-password
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
