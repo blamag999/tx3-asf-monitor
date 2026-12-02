@@ -28,7 +28,7 @@ function snapshot(device,days){
     if(d!==device)return;
     const m=JSON.parse(raw), date=day(t);
     if(!archived.has(date))for(const k of ['rx','tx'])if(m[k]!==null)add(date,k,m[k],1);
-    if(t>=since)points.push([t,m.cpu,m.temp]);
+    if(t>=since)points.push([t,m.cpu,m.temp,typeof m.ram==='number'&&m.ramTotal>0?100*m.ram/m.ramTotal:null]);
     if(!latest||latest.t<t){latest={t,m};index=i+2;}
   });
   if(latest)latest.asf=JSON.parse(h.getRange(index,5).getValue());
