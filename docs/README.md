@@ -28,8 +28,8 @@
 
 ## Cấu trúc và nguồn
 
-- Code monitor: `collector.py`, `asf.py`, `metrics.py`.
-- Google Apps Script ingest: `apps/ingest/`; Dashboard: `apps/dashboard/`.
-- Unit monitor: `systemd/`; trình cài: `install.sh`.
-- README gốc ở thư mục gốc repo giải thích protocol, metric và thiết lập monitor chi tiết. Các chương ở đây mở rộng tới **toàn bộ máy TX3**; không tự nhận backup script đã có trong repo.
+- Code monitor: `monitor/collector.py`, `monitor/asf.py`, `monitor/metrics.py`.
+- Google Apps Script ingest: `monitor/apps/ingest/`; Dashboard: `monitor/apps/dashboard/`.
+- Unit monitor: `monitor/systemd/`; trình cài: `monitor/install.sh`.
+- [Tài liệu kỹ thuật Monitor](../monitor/TECHNICAL.md) giải thích protocol, metric và thiết lập monitor chi tiết. Các chương ở đây mở rộng tới **toàn bộ máy TX3**; không tự nhận backup script đã có trong repo.
 - Dữ liệu thực tế là căn cứ cho chương 08; các lệnh minh họa phải được đối chiếu khi áp dụng trên máy khác.

@@ -30,7 +30,7 @@ Ngày lập: 2026-12-02. Trạng thái: PLANNED, chưa triển khai. Thiết b�
 - POST cho mutation, CSRF, kiểm tra origin/session, xác nhận thao tác nguy hiểm, audit log không chứa secrets. Tác vụ dài có job status, khóa chống đồng thời (APT/backup), giới hạn output.
 - Không tắt SSH/Tailscale/network đang phục vụ quản trị từ xa; không flash eMMC, bootloader, DTB, format root. Kernel/OS upgrade chỉ đọc hoặc defer cho đến khi có quy trình recovery riêng. Không tự mở port router.
 - Dùng systemctl, journalctl, apt/dpkg, hostnamectl, timedatectl, network backend thực tế, /proc và /sys; chỉ dùng armbian-config command ID/API nếu phiên bản thực tế hỗ trợ. Không giả định menu tương tác có API ổn định.
-- Cấu trúc dự kiến: control-panel/{server.py,services.py,settings.py,backup.py,static/,systemd/,install.sh,tests/}; backup/{backup.sh,install.sh,systemd/}. Tách module theo chức năng, không di chuyển collector đang chạy nếu chưa có migration.
+- Cấu trúc dự kiến: control-panel/{server.py,services.py,settings.py,backup.py,static/,systemd/,install.sh,tests/}; backup/{backup.sh,install.sh,systemd/}. Tách module theo chức năng, mã nguồn Monitor nằm trong monitor/; giữ nguyên đường dẫn runtime /opt/tx3-asf-monitor và các unit hiện hành.
 
 ## 4. Roadmap / checklist
 | ID | Công việc | Trạng thái | Gate |

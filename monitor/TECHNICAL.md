@@ -1,8 +1,10 @@
-# TX3-ASF-Monitor v1.0.0
+# TX3-ASF-Monitor — hướng dẫn kỹ thuật
 
 > **Mới bắt đầu với TX3 Mini?** Xem [HƯỚNG DẪN TOÀN BỘ TỪ CÀI ARMBIAN ĐẾN BACKUP VÀ PHỤC HỒI](../docs/README.md) (8 chương tiếng Việt). Tài liệu cho người mới; Tài liệu bên dưới là hướng dẫn kỹ thuật riêng cho monitor.
 
 Giám sát Tanix TX3 Mini chạy Armbian/Debian 12 và ASF 6.3.11.7. Mỗi 5 phút, systemd chạy Python một lần để đọc Linux, bộ nhớ của `asf.service` và hai API chỉ đọc tại `127.0.0.1:1242`. Có thể dùng chung một bảng tính cho nhiều thiết bị và nhiều bot.
+
+Các đường dẫn mã nguồn bên dưới tính từ thư mục `monitor/` trên nhánh `main`. Tag lịch sử `v1.0.0` vẫn giữ cấu trúc cũ ở gốc repo.
 
 ## Chuẩn bị Google Sheets và Apps Script
 
@@ -28,13 +30,13 @@ Host tx3
     User armbian
 ```
 
-Chạy PowerShell trong thư mục làm việc của bạn. Git sẽ dùng thông tin xác thực GitHub trên Windows. Tệp nén chứa đúng mã nguồn trong tag.
+Chạy PowerShell trong thư mục làm việc của bạn. Git sẽ dùng thông tin xác thực GitHub trên Windows. Tệp nén chỉ chứa module Monitor từ commit HEAD đã checkout.
 
 ```powershell
-git clone --branch v1.0.0 --depth 1 https://github.com/blamag999/tx3-asf-monitor.git
-git -C tx3-asf-monitor archive --format=tar.gz --output=../tx3-asf-monitor-v1.0.0.tar.gz HEAD
-scp ./tx3-asf-monitor-v1.0.0.tar.gz tx3:~/
-ssh -t tx3 'mkdir -p ~/tx3-asf-monitor-v1.0.0 && tar -xzf ~/tx3-asf-monitor-v1.0.0.tar.gz -C ~/tx3-asf-monitor-v1.0.0 && cd ~/tx3-asf-monitor-v1.0.0 && sudo ./install.sh'
+git clone --branch main --depth 1 https://github.com/blamag999/tx3-asf-monitor.git
+git -C tx3-asf-monitor archive --format=tar.gz --output=../tx3-monitor.tar.gz HEAD:monitor
+scp ./tx3-monitor.tar.gz tx3:~/
+ssh -t tx3 'mkdir -p ~/tx3-monitor && tar -xzf ~/tx3-monitor.tar.gz -C ~/tx3-monitor && cd ~/tx3-monitor && sudo ./install.sh'
 ssh -t tx3 'sudoedit /etc/tx3-asf-monitor/config.json'
 ```
 
@@ -48,7 +50,7 @@ ssh -t tx3 'sudo journalctl -u tx3-asf-monitor.service -n 15 --no-pager'
 Đối chiếu thiết bị và thời điểm trong HISTORY, sau đó mở URL dashboard. Kiểm tra lại sau 5 phút để thấy số byte mạng đầu tiên. Trang cập nhật mỗi 60 giây. Để gỡ monitor và giữ cấu hình cùng hàng đợi:
 
 ```powershell
-ssh -t tx3 'cd ~/tx3-asf-monitor-v1.0.0 && sudo ./uninstall.sh'
+ssh -t tx3 'cd ~/tx3-monitor && sudo ./uninstall.sh'
 ```
 
 ## Đọc dữ liệu và cảnh báo
@@ -63,7 +65,7 @@ ssh -t tx3 'cd ~/tx3-asf-monitor-v1.0.0 && sudo ./uninstall.sh'
 
 ## Kiểm thử cục bộ
 
-Chạy từ gốc kho. Node chỉ dùng để chạy bộ kiểm thử Apps Script mô phỏng; trên TX3 chỉ cần Python 3.11 và systemd.
+Chạy từ thư mục `monitor/` (`cd monitor` từ gốc kho). Node chỉ dùng để chạy bộ kiểm thử Apps Script mô phỏng; trên TX3 chỉ cần Python 3.11 và systemd.
 
 ```sh
 python3 -m unittest discover -s tests -v

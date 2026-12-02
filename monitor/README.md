@@ -2,6 +2,8 @@
 
 Monitor trong repo này dùng **Python standard library**, systemd oneshot, Apps Script và Google Sheets. Không cài Docker hoặc server web mới lên TX3. Có hai Apps Script tách biệt: **Ingest** công khai URL nhưng xác thực HMAC và **Dashboard** riêng cho chủ sở hữu.
 
+Các đường dẫn mã nguồn bên dưới tính từ thư mục `monitor/`.
+
 ## 1. Tạo Google Sheets — trình duyệt PC
 
 1. Mở Google Sheets, tạo spreadsheet **riêng tư** (ví dụ `TX3 ASF Monitor`), đặt múi giờ GMT+07:00.
@@ -35,7 +37,7 @@ Monitor trong repo này dùng **Python standard library**, systemd oneshot, Apps
 
 ```powershell
 git clone https://github.com/blamag999/tx3-asf-monitor.git
-git -C tx3-asf-monitor archive --format=tar.gz --output=../tx3-monitor.tar.gz HEAD
+git -C tx3-asf-monitor archive --format=tar.gz --output=../tx3-monitor.tar.gz HEAD:monitor
 scp ./tx3-monitor.tar.gz tx3:~/
 ssh -t tx3 'mkdir -p ~/tx3-monitor && tar -xzf ~/tx3-monitor.tar.gz -C ~/tx3-monitor && cd ~/tx3-monitor && sudo ./install.sh'
 ```
