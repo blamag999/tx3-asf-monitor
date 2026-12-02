@@ -81,4 +81,4 @@ Chỉ phục hồi các file có thể đối chiếu, quyền/chủ sở hữu 
 - Mỗi 3–6 tháng: thử tải **một** archive và giải nén cách ly, xác nhận file có thể đọc; không cần ghi đè lên máy đang chạy.
 - Không cần reboot định kỳ nếu dịch vụ và nhiệt độ bình thường.
 
-Tiếp: [08 — Nghiệm thu](08-ACCEPTANCE.md).
+Tiếp: [08 — Nghiệm thu](08-ACCEPTANCE.md). Phương án một lệnh đã chốt được ghi tại [09 — Thiết kế phục hồi tự động](09-TX3-RECOVERY-DESIGN.md). Hướng dẫn trên vẫn là quy trình hiện hành.

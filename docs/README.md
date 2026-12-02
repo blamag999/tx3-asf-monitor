@@ -1,6 +1,6 @@
 # Hướng dẫn hoàn chỉnh TX3 Mini — từ máy mới đến vận hành 24/7
 
-> Tài liệu tiếng Việt dành cho người chưa sử dụng Linux. Cập nhật theo cấu hình thực tế ngày **02/12/2026**. Mã nguồn trong repo là **monitor**, không phải bản phân phối Armbian/ASF hay backup script.
+> Tài liệu tiếng Việt dành cho người chưa sử dụng Linux. Cập nhật theo cấu hình thực tế ngày **02/12/2026**. Repo chứa Monitor, Backup V2 và Control Panel. Armbian và ASF được lấy từ nguồn phát hành tương ứng.
 
 ## Đọc theo thứ tự
 
@@ -12,6 +12,7 @@
 6. [06 — Backup Google Drive mã hóa](../backup/README.md) — Rclone Crypt, systemd, nhật ký, retry.
 7. [07 — Bảo trì, sự cố và phục hồi](07-RECOVERY.md) — kiểm tra mỗi ngày, restore có kiểm soát.
 8. [08 — Cấu hình đã nghiệm thu và checklist](08-ACCEPTANCE.md) — đối chiếu trên TX3 thật.
+9. [09 — Thiết kế sao lưu và phục hồi tự động](09-TX3-RECOVERY-DESIGN.md) — thiết kế đã duyệt, chưa triển khai. [Prompt bàn giao phiên mới](TX3-RECOVERY-HANDOFF.md).
 
 **Dùng trên thiết bị mới:** làm theo chương 01 → 08. **Máy đang chạy tốt:** không chạy lại các bước cài đặt, chỉ dùng chương 07 và 08.
 
@@ -31,5 +32,5 @@
 - Code monitor: `monitor/collector.py`, `monitor/asf.py`, `monitor/metrics.py`.
 - Google Apps Script ingest: `monitor/apps/ingest/`; Dashboard: `monitor/apps/dashboard/`.
 - Unit monitor: `monitor/systemd/`; trình cài: `monitor/install.sh`.
-- [Tài liệu kỹ thuật Monitor](../monitor/TECHNICAL.md) giải thích protocol, metric và thiết lập monitor chi tiết. Các chương ở đây mở rộng tới **toàn bộ máy TX3**; không tự nhận backup script đã có trong repo.
+- [Tài liệu kỹ thuật Monitor](../monitor/TECHNICAL.md) giải thích protocol, metric và thiết lập monitor chi tiết. Các chương ở đây mở rộng tới toàn bộ máy TX3.
 - Dữ liệu thực tế là căn cứ cho chương 08; các lệnh minh họa phải được đối chiếu khi áp dụng trên máy khác.
