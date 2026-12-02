@@ -5,7 +5,8 @@ const translations = {
     login: "Đăng nhập", logout: "Đăng xuất", password: "Khóa Control Panel",
     overview: "Dashboard", light: "Giao diện sáng", dark: "Giao diện tối", skip: "Đến nội dung", refresh: "Làm mới", memory: "Bộ nhớ",
     storage: "Lưu trữ", root: "Phân vùng gốc", system: "Thiết bị", uptime: "Thời gian hoạt động",
-    temperature: "Nhiệt độ", network: "Mạng", services: "Dịch vụ", unavailable: "Chưa có dữ liệu",
+    details: "Chi tiết", uptimeShort: "Uptime", saved: "Đã lưu", running: "Đang chạy", unknown: "Chưa rõ",
+    nextRun: "Lần chạy tới", temperature: "Nhiệt độ", network: "Mạng", services: "Dịch vụ", unavailable: "Chưa có dữ liệu",
     cores: "lõi", core: "Lõi", used: "đã dùng", available: "còn trống", updated: "Cập nhật",
     day: "ngày", active: "Đang chạy", inactive: "Đã dừng", failed: "Lỗi",
     activating: "Đang khởi động", deactivating: "Đang dừng",
@@ -18,7 +19,8 @@ const translations = {
     login: "Sign in", logout: "Sign out", password: "Control Panel password",
     overview: "Dashboard", light: "Light appearance", dark: "Dark appearance", skip: "Skip to content", refresh: "Refresh", memory: "Memory",
     storage: "Storage", root: "Root filesystem", system: "Device", uptime: "Uptime",
-    temperature: "Temperature", network: "Network", services: "Services", unavailable: "Unavailable",
+    details: "Details", uptimeShort: "Uptime", saved: "Saved", running: "Running", unknown: "Unknown",
+    nextRun: "Next run", temperature: "Temperature", network: "Network", services: "Services", unavailable: "Unavailable",
     cores: "cores", core: "Core", used: "used", available: "available", updated: "Updated",
     day: "d", active: "Running", inactive: "Stopped", failed: "Failed",
     activating: "Starting", deactivating: "Stopping",
@@ -34,7 +36,6 @@ const el = id => document.getElementById(id);
 let language = sessionStorage.getItem("tx3-language") === "en" ? "en" : "vi";
 let csrf = null;
 let current = null;
-let updated = null;
 let notice = null;
 let loading = false;
 let theme = localStorage.getItem("tx3-theme");
@@ -82,11 +83,64 @@ function meter(id, values) {
   el(id + "-detail").textContent = values ? t("used") + " / " + bytes(values.total) : t("unavailable");
 }
 
+function timestamp(seconds, weekday = false) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  const date = new Date(seconds * 1000);
+  if (!Number.isFinite(date.valueOf())) return null;
+  let timeZone = current?.activity?.timezone || "UTC";
+  try { new Intl.DateTimeFormat(language, {timeZone}); } catch { timeZone = "UTC"; }
+  const time = new Intl.DateTimeFormat(language, {timeZone, hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
+  const day = new Intl.DateTimeFormat(language, {timeZone, month:"2-digit", day:"2-digit",
+    ...(weekday ? {weekday:"short"} : {})});
+  const element = document.createElement("time");
+  element.dateTime = date.toISOString();
+  const parts = Object.fromEntries(day.formatToParts(date).map(({type, value}) => [type, value]));
+  const shortDate = language === "vi" ? parts.day + "/" + parts.month : parts.month + "/" + parts.day;
+  const shortWeekday = parts.weekday && language === "vi" ?
+    parts.weekday.replace(/^Thứ\s+/iu, "T").replace(/^Chủ nhật$/iu, "CN") : parts.weekday;
+  element.textContent = (shortWeekday ? shortWeekday + ", " : "") + shortDate + " · " + time.format(date);
+  element.title = new Intl.DateTimeFormat(language, {timeZone, dateStyle:"full", timeStyle:"short"}).format(date)
+    + " (" + timeZone + ")";
+  return element;
+}
+
+function activityRow(name, label, tone, date) {
+  const item = document.createElement("div");
+  item.className = "row activity-row";
+  const title = document.createElement("span");
+  title.textContent = name;
+  const trail = document.createElement("span");
+  trail.className = "activity-meta";
+  const status = document.createElement("strong");
+  status.className = "badge " + tone;
+  status.textContent = label;
+  if (name) item.append(title);
+  trail.append(status);
+  if (date) trail.append(date);
+  item.append(trail);
+  return item;
+}
+
+function renderActivity(services, activity) {
+  el("services").replaceChildren(...Object.entries(services).map(([unit, state]) => {
+    const date = state === "active" ? timestamp(activity?.schedules?.[unit], true) : null;
+    if (date) {
+      date.title = t("nextRun") + " · " + date.title;
+      date.setAttribute("aria-label", date.title);
+    }
+    const tone = state === "active" ? "good" : state === "failed" ? "bad" :
+      ["activating", "deactivating"].includes(state) ? "warn" : "neutral";
+    return activityRow(serviceNames[unit] || unit, t(state) || state || t("unknown"), tone, date);
+  }));
+  const backup = activity?.backup || {state:"unknown"};
+  const tone = {saved:"good", failed:"bad", running:"warn"}[backup.state] || "neutral";
+  el("overview-backup").replaceChildren(activityRow("", t(backup.state) || t("unknown"), tone, timestamp(backup.at)));
+}
+
 function render() {
   if (!current) return;
-  const {cpu, ram, swap, zram, thermal, disk, emmc, addresses, services, uptime, hostname} = current;
+  const {cpu, ram, swap, zram, thermal, disk, emmc, addresses, services, uptime, hostname, activity} = current;
   el("hostname").textContent = hostname;
-  el("updated").textContent = t("updated") + " " + updated.toLocaleTimeString(language);
   el("cpu-value").textContent = percent(cpu.percent);
   el("cores").textContent = cpu.count ? cpu.count + " " + t("cores") : "—";
   rows("cpu-cores", Object.entries(cpu.cores).map(([name, value]) => [t("core") + " " + name.slice(3), percent(value)]));
@@ -96,15 +150,18 @@ function render() {
   el("zram").textContent = zram.length ? bytes(zram.reduce((sum, device) => sum + device.memory, 0)) : "—";
   rows("emmc", [...emmc.map(device => ["eMMC " + device.name, bytes(device.bytes)]),
                 [t("available"), bytes(disk.free)]]);
-  const minutes = uptime === null ? null : Math.floor(uptime / 60);
+  const minutes = Number.isFinite(uptime) ? Math.floor(uptime / 60) : null;
+  const days = minutes === null ? 0 : Math.floor(minutes / 1440);
   el("uptime").textContent = minutes === null ? "—" :
-    Math.floor(minutes / 1440) + " " + t("day") + " " + Math.floor(minutes % 1440 / 60) + "h " + minutes % 60 + "m";
+    (days ? days + "d " : "") + Math.floor(minutes % 1440 / 60) + "h " + minutes % 60 + "m";
+  const primary = addresses.find(link => !link.interface.startsWith("tailscale") && !link.address.includes(":"))
+    || addresses[0];
+  el("network-primary").textContent = primary?.address || "—";
+  const temperature = thermal.find(zone => /cpu|soc/i.test(zone.label)) || thermal[0];
+  el("temperature-value").textContent = temperature ? temperature.celsius.toLocaleString(language) + " °C" : "—";
   rows("thermal", thermal.map(zone => [zone.label, zone.celsius.toLocaleString(language) + " °C"]));
   rows("addresses", addresses.map(link => [link.interface, link.address + "/" + link.prefix]));
-  rows("services", Object.entries(services).map(([unit, state]) =>
-    [serviceNames[unit], t(state) || state || t("unavailable"),
-      state === "active" ? "good" : state === "failed" ? "bad" :
-        ["activating", "deactivating"].includes(state) ? "warn" : "neutral"]));
+  renderActivity(services, activity);
 }
 
 function showNotice(key) {
@@ -117,8 +174,10 @@ function showNotice(key) {
 function applyTheme() {
   document.documentElement.dataset.theme = theme;
   const control = el("theme-toggle");
-  control.dataset.text = theme === "dark" ? "light" : "dark";
-  control.textContent = t(control.dataset.text);
+  const label = t(theme === "dark" ? "light" : "dark");
+  control.querySelector(".theme-icon").textContent = theme === "dark" ? "☀" : "☾";
+  control.setAttribute("aria-label", label);
+  control.title = label;
 }
 
 function applyLanguage() {
@@ -127,6 +186,8 @@ function applyLanguage() {
   el("language").textContent = language === "vi" ? "EN" : "VI";
   el("language").setAttribute("aria-label", alternative);
   document.querySelectorAll("[data-text]").forEach(node => { node.textContent = t(node.dataset.text); });
+  document.querySelectorAll("[data-tooltip]").forEach(node => { node.title = t(node.dataset.tooltip); });
+  applyTheme();
   showNotice(notice);
   render();
   document.dispatchEvent(new Event("panel-language"));
@@ -152,7 +213,6 @@ async function refresh() {
       showNotice("expired");
     } else if (response.ok && csrf) {
       current = await response.json();
-      updated = new Date();
       render();
       showNotice(null);
     } else {

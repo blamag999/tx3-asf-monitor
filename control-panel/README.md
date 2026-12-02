@@ -76,7 +76,7 @@ chạy `sudo /usr/bin/python3 -B /opt/tx3-panel/configure.py disable-lan`.
 ## Dashboard
 
 Sau khi mở SSH tunnel, truy cập `http://127.0.0.1:8780/` từ trình duyệt trên máy
-kết nối và đăng nhập bằng khóa panel. Dashboard gom số liệu và thao tác chỉ đọc. Settings chứa các thay đổi hệ thống. Chọn sáng/tối trên thanh đầu trang. Tùy chọn lưu trong trình duyệt. Trang tự lấy số liệu mỗi 5 giây khi tab
+kết nối và đăng nhập bằng khóa panel. Dashboard có bốn thẻ tài nguyên và lịch systemd theo múi giờ TX3. Trạng thái Đã lưu dựa vào lần chạy backup gần nhất mà systemd ghi nhận là thành công. Danh sách archive tải khi mở rộng. Dọn dẹp và kiểm tra cập nhật nằm trong Cài đặt. Settings chứa các thay đổi hệ thống. Chọn sáng/tối trên thanh đầu trang. Tùy chọn lưu trong trình duyệt. Trang tự lấy số liệu mỗi 5 giây khi tab
 đang hiển thị. CPU cần hai mẫu để tính mức sử dụng. Khi cảm biến hoặc ZRAM
 không có dữ liệu, giao diện hiển thị dấu gạch hoặc trạng thái chưa có dữ liệu.
 

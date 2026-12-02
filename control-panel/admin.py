@@ -2,6 +2,7 @@
 import json
 import re
 import subprocess
+import time
 from pathlib import Path
 
 from update import key_ready, version
@@ -27,6 +28,54 @@ def query(command, limit=200, fallback=None):
         return result.stdout.decode(errors="replace").splitlines()[:limit] if result.returncode == 0 else fallback
     except (OSError, subprocess.SubprocessError):
         return fallback
+
+
+def systemd_clock(unit, kind, *names):
+    path = "/org/freedesktop/systemd1/unit/" + unit.replace("-", "_2d").replace(".", "_2e")
+    values = query(["/usr/bin/busctl", "get-property", "org.freedesktop.systemd1", path,
+                    f"org.freedesktop.systemd1.{kind}", *names], len(names))
+    result = {}
+    for name, value in zip(names, values):
+        match = re.fullmatch(r"t ([0-9]+)", value)
+        if match:
+            result[name] = int(match[1]) / 1_000_000
+    return result
+
+
+def timer_next(fields, now, monotonic):
+    realtime = fields.get("NextElapseUSecRealtime", 0)
+    relative = fields.get("NextElapseUSecMonotonic", 0)
+    candidates = [value for value in (realtime, now + relative - monotonic)
+                  if now <= value < 253402300800]
+    return round(min(candidates)) if candidates else None
+
+
+def backup_run(fields, finished):
+    if fields.get("ActiveState") in ("activating", "active", "deactivating"):
+        return {"state": "running", "at": None}
+    if fields.get("Result") == "success" and fields.get("ExecMainStatus") == "0" and finished:
+        return {"state": "saved", "at": round(finished)}
+    if fields.get("Result") not in (None, "", "success") or fields.get("ExecMainStatus") not in (None, "", "0"):
+        return {"state": "failed", "at": round(finished) if finished else None}
+    return {"state": "unknown", "at": None}
+
+
+def dashboard_activity(states):
+    now = time.time()
+    monotonic = time.monotonic()
+    schedules = {}
+    for unit in ("tx3-asf-monitor.timer", "tx3-backup.timer"):
+        if states.get(unit) == "active":
+            fields = systemd_clock(unit, "Timer", "NextElapseUSecRealtime", "NextElapseUSecMonotonic")
+            schedules[unit] = timer_next(fields, now, monotonic)
+    unit = "tx3-backup.service"
+    lines = query([SYSTEMCTL, "show", unit, "-p", "ActiveState", "-p", "Result", "-p", "ExecMainStatus"])
+    fields = dict(line.split("=", 1) for line in lines if "=" in line)
+    finished = (systemd_clock(unit, "Service", "ExecMainExitTimestamp").get("ExecMainExitTimestamp")
+                if fields else None)
+    # /etc/localtime is authoritative on the host; the same timezone is used by systemd.
+    zone = Path("/etc/localtime").resolve().as_posix().partition("/zoneinfo/")[2]
+    return {"schedules": schedules, "backup": backup_run(fields, finished), "timezone": zone or None}
 
 
 def inventory():
@@ -64,8 +113,6 @@ def inventory():
         "time": dict(line.split("=", 1) for line in time_fields if "=" in line),
         "links": routes, "tailscale": tailscale[0] if tailscale else None,
         "storage": block, "hardware": hardware, "packages": packages,
-        "backup": query([SYSTEMCTL, "list-timers", "tx3-backup.timer", "--no-pager", "--no-legend"], 3),
-        "monitor": query([SYSTEMCTL, "list-timers", "tx3-asf-monitor.timer", "--no-pager", "--no-legend"], 3),
         "failed": query([SYSTEMCTL, "list-units", "--state=failed", "--no-pager", "--no-legend", "--plain"], 25, fallback=False),
     }
 

@@ -13,6 +13,24 @@ import helper
 
 
 class AdminTest(unittest.TestCase):
+    def test_next_timer_uses_earliest_real_or_monotonic_deadline(self):
+        now = 1_800_000_000
+        fields = {"NextElapseUSecRealtime": now + 3600, "NextElapseUSecMonotonic": 130}
+        self.assertEqual(admin.timer_next(fields, now, 100), now + 30)
+        fields["NextElapseUSecMonotonic"] = 99
+        self.assertEqual(admin.timer_next(fields, now, 100), now + 3600)
+        self.assertIsNone(admin.timer_next({"NextElapseUSecRealtime": 2**64 / 1_000_000}, now, 100))
+        self.assertIsNone(admin.timer_next({}, now, 100))
+
+    def test_backup_status_requires_a_completed_success(self):
+        fields = {"ActiveState": "inactive", "Result": "success", "ExecMainStatus": "0"}
+        self.assertEqual(admin.backup_run(fields, 0), {"state": "unknown", "at": None})
+        self.assertEqual(admin.backup_run(fields, 120), {"state": "saved", "at": 120})
+        self.assertEqual(admin.backup_run(fields | {"ExecMainStatus": "1"}, 120),
+                         {"state": "failed", "at": 120})
+        self.assertEqual(admin.backup_run(fields | {"ActiveState": "activating"}, 120),
+                         {"state": "running", "at": None})
+
     def test_protected_units_and_no_extra_arguments(self):
         for unit, operation in (("ssh.service", "stop"), ("tailscaled.service", "restart"),
                                 ("tx3-backup.timer", "disable"), ("asf.service", "--force")):

@@ -13,7 +13,7 @@
 <header class="bar">
   <div class="brand"><span class="brand-mark" aria-hidden="true">TX</span><span>TX3 Control Panel</span></div>
   <div class="actions">
-    <button id="theme-toggle" type="button" data-text="light">Giao diện sáng</button>
+    <button id="theme-toggle" class="icon-button" type="button" aria-label="Giao diện sáng" title="Giao diện sáng"><span class="theme-icon" aria-hidden="true">☀</span></button>
     <button id="language" type="button" aria-label="English">EN</button>
     <button id="logout" type="button" data-text="logout" hidden>Đăng xuất</button>
   </div>
@@ -35,76 +35,65 @@
   <section id="dashboard" hidden>
     <div class="overview">
       <div><h1 data-text="overview">Dashboard</h1><p id="hostname" class="muted"></p></div>
-      <div class="actions"><span id="updated" class="muted"></span><button id="refresh" data-text="refresh">Làm mới</button></div>
+      <div class="dashboard-tools">
+        <details class="network-summary">
+          <summary><span data-text="network">Mạng</span> <strong id="network-primary">—</strong></summary>
+          <div class="network-popover">
+            <div id="overview-tailscale"></div>
+            <div id="addresses" class="rows"></div>
+            <div id="overview-links"></div>
+          </div>
+        </details>
+        <span class="uptime-chip" data-tooltip="uptime"><span data-text="uptimeShort">Uptime</span> <strong id="uptime">—</strong></span>
+        <button id="refresh" data-text="refresh">Làm mới</button>
+      </div>
     </div>
-    <div class="service-strip">
+    <div class="grid resource-grid">
+      <article class="card cpu">
+        <h2>CPU</h2><p id="cpu-value" class="metric">—</p>
+        <details class="telemetry"><summary data-text="details">Chi tiết</summary>
+          <p id="cores" class="muted"></p><div id="cpu-cores" class="rows"></div>
+        </details>
+      </article>
+      <article class="card memory">
+        <h2>RAM</h2><p id="ram-value" class="metric">—</p>
+        <details class="telemetry"><summary data-text="details">Chi tiết</summary>
+          <meter id="ram-meter" aria-label="RAM" min="0" max="100" value="0"></meter>
+          <p id="ram-detail" class="muted"></p>
+          <div class="rows">
+            <div class="row"><span>Swap</span><strong id="swap">—</strong></div>
+            <div class="row"><span>ZRAM</span><strong id="zram">—</strong></div>
+          </div>
+        </details>
+      </article>
+      <article class="card storage">
+        <h2 data-text="storage">Lưu trữ</h2><p id="disk-value" class="metric">—</p>
+        <details class="telemetry"><summary data-text="details">Chi tiết</summary>
+          <label for="disk-meter" data-text="root">Phân vùng gốc</label>
+          <meter id="disk-meter" min="0" max="100" value="0"></meter>
+          <p id="disk-detail" class="muted"></p>
+          <div id="emmc" class="rows"></div><div id="overview-storage"></div>
+        </details>
+      </article>
+      <article class="card system">
+        <h2 data-text="system">Thiết bị</h2><p id="temperature-value" class="metric">—</p>
+        <details class="telemetry"><summary data-text="details">Chi tiết</summary>
+          <div id="thermal" class="rows"></div><div id="overview-hardware"></div>
+        </details>
+      </article>
+    </div>
+    <div class="dashboard-details">
       <article class="card services">
         <h2 data-text="services">Dịch vụ</h2>
         <div id="services" class="rows"></div>
       </article>
-    </div>
-    <div class="grid">
-      <article class="card cpu">
-        <h2>CPU</h2>
-        <p id="cpu-value" class="metric">—</p>
-        <p id="cores" class="muted"></p>
-        <div id="cpu-cores" class="rows"></div>
-      </article>
-      <article class="card memory">
-        <h2 data-text="memory">Bộ nhớ</h2>
-        <p id="ram-value" class="metric">—</p>
-        <label for="ram-meter">RAM</label>
-        <meter id="ram-meter" min="0" max="100" value="0"></meter>
-        <p id="ram-detail" class="muted"></p>
-        <div class="rows">
-          <div class="row"><span>Swap</span><strong id="swap">—</strong></div>
-          <div class="row"><span>ZRAM</span><strong id="zram">—</strong></div>
-        </div>
-      </article>
-      <article class="card storage">
-        <h2 data-text="storage">Lưu trữ</h2>
-        <p id="disk-value" class="metric">—</p>
-        <label for="disk-meter" data-text="root">Phân vùng gốc</label>
-        <meter id="disk-meter" min="0" max="100" value="0"></meter>
-        <p id="disk-detail" class="muted"></p>
-        <div id="emmc" class="rows"></div>
-        <details class="telemetry"><summary data-admin="storageDetails">Thiết bị lưu trữ</summary><div id="overview-storage"></div></details>
-      </article>
-      <article class="card system">
-        <h2 data-text="system">Thiết bị</h2>
-        <div class="rows">
-          <div class="row"><span data-text="uptime">Thời gian hoạt động</span><strong id="uptime">—</strong></div>
-        </div>
-        <h3 data-text="temperature">Nhiệt độ</h3>
-        <div id="thermal" class="rows"></div>
-        <div id="overview-hardware"></div>
-      </article>
-      <article class="card network">
-        <h2 data-text="network">Mạng</h2>
-        <div id="overview-tailscale"></div>
-        <div id="addresses" class="rows"></div>
-        <details class="telemetry"><summary data-admin="interfaces">Interface</summary><div id="overview-links"></div></details>
-      </article>
-    </div>
-    <div class="dashboard-details">
-      <article class="card">
-        <h2 data-admin="services">Dịch vụ</h2>
-        <div id="overview-units"></div>
-      </article>
       <article class="card">
         <h2 data-admin="backup">Sao lưu</h2>
         <div id="overview-backup"></div>
-        <div class="action-result" id="result-archives" role="status" hidden></div>
-      </article>
-      <article class="card">
-        <h2 data-admin="maintenance">Bảo trì</h2>
-        <div id="overview-maintenance"></div>
-        <div class="action-result" id="result-journal" role="status" hidden></div>
-      </article>
-      <article class="card">
-        <h2 data-admin="updates">Cập nhật</h2>
-        <div id="overview-updates"></div>
-        <div class="action-result" id="result-release" role="status" hidden></div>
+        <details class="telemetry" id="archive-details">
+          <summary data-admin="archiveList">Danh sách bản sao</summary>
+          <div class="action-result" id="result-archives" role="status" hidden></div>
+        </details>
       </article>
     </div>
   </section>
@@ -155,13 +144,11 @@
       </article>
       <article class="card admin-card" id="card-maintenance">
         <h2 data-admin="maintenance">Bảo trì</h2>
-        <p class="card-note" data-admin="maintenanceNote"></p>
         <div id="admin-maintenance"></div>
         <div class="action-result" id="result-maintenance" role="status" aria-live="polite" hidden></div>
       </article>
       <article class="card admin-card" id="card-updates">
         <h2 data-admin="updates">Cập nhật</h2>
-        <p class="card-note" data-admin="updatesNote"></p>
         <div id="admin-updates"></div>
         <div class="action-result" id="result-updates" role="status" aria-live="polite" hidden></div>
       </article>

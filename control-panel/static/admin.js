@@ -25,7 +25,7 @@ const adminCopy = {
     start:"Bắt đầu", stop:"Dừng", restart:"Khởi động lại", enable:"Bật tự khởi động", disable:"Tắt tự khởi động",
     install:"Cài", remove:"Gỡ", plan:"Xem thay đổi", absent:"Chưa cài", noChanges:"Không có thay đổi.",
     refused:"Kế hoạch vượt giới hạn cho phép.", runBackup:"Tạo bản sao lưu", sync:"Đồng bộ", verify:"Xác minh",
-    archiveList:"Danh sách bản sao", journal:"Dung lượng journal", clean:"Dọn journal lưu trữ quá 30 ngày", failed:"Unit lỗi",
+    archiveList:"Danh sách bản sao", journal:"Dung lượng journal", clean:"Dọn dẹp", cleanConfirm:"Dọn journal lưu trữ quá 30 ngày", failed:"Unit lỗi",
     working:"Đang thực hiện…", done:"Đã hoàn tất.", error:"Thao tác thất bại. Kiểm tra trạng thái trên TX3.",
     confirm:"Xác nhận thao tác: ", busy:"Đang có thao tác khác. Thử lại sau.", monitor:"Lịch Monitor",
     readOnly:"Thông tin chỉ đọc", available:"Chưa có dữ liệu", refresh:"Làm mới"
@@ -54,7 +54,7 @@ const adminCopy = {
     start:"Start", stop:"Stop", restart:"Restart", enable:"Enable", disable:"Disable",
     install:"Install", remove:"Remove", plan:"Review changes", absent:"Not installed", noChanges:"No changes.",
     refused:"The plan exceeds the allowed changes.", runBackup:"Create backup", sync:"Sync", verify:"Verify",
-    archiveList:"List archives", journal:"Journal disk usage", clean:"Remove archived journal files older than 30 days", failed:"Failed units",
+    archiveList:"List archives", journal:"Journal disk usage", clean:"Clean up", cleanConfirm:"Remove archived journal files older than 30 days", failed:"Failed units",
     working:"Working…", done:"Completed.", error:"The action failed. Check the host for details.",
     confirm:"Confirm action: ", busy:"Another action is running. Try again later.", monitor:"Monitor schedule",
     readOnly:"Read-only information", available:"Unavailable", refresh:"Refresh"
@@ -112,7 +112,6 @@ function controlForm(key, value, handler) {
 
 function actionArea(action) {
   if (action === "backup-inventory") return "archives";
-  if (action === "journal-usage") return "journal";
   if (action === "service") return "services";
   if (action.startsWith("backup")) return "backup";
   if (action.startsWith("package")) return "software";
@@ -236,7 +235,8 @@ function renderUpdates() {
   releaseLink.href = "https://github.com/blamag999/tx3-asf-monitor/releases";
   releaseLink.target = "_blank";
   releaseLink.rel = "noopener noreferrer";
-  const actions = actionGroup(actionButton(tr("check"), checkUpdates), releaseLink);
+  const actions = actionGroup(actionButton(tr("check"), checkUpdates));
+  if (updateState) actions.append(releaseLink);
   const install = [];
   const contents = [];
   if (updateState) {
@@ -256,24 +256,23 @@ function renderUpdates() {
         {tag:updateState.latest}, tr("apply") + " " + updateState.latest, true)));
     }
   }
-  el("overview-updates").replaceChildren(...contents, actions);
-  el("admin-updates").replaceChildren(...(install.length ? install :
-    [actionButton(tr("check"), () => { switchSection(false); el("overview-updates").scrollIntoView(); checkUpdates(); })]));
+  actions.append(...install);
+  el("admin-updates").replaceChildren(...contents, actions);
 }
 
 async function checkUpdates() {
   if (!csrf) return;
-  report("release", tr("check"), "warn", tr("working"));
+  report("updates", tr("check"), "warn", tr("working"));
   try {
     const response = await fetch("/api/updates");
     if (response.status === 401) return setSession(null);
     if (!response.ok) throw new Error();
     updateState = await response.json();
     renderUpdates();
-    report("release", tr("check"), updateState.latest ? "good" : "warn",
+    report("updates", tr("check"), updateState.latest ? "good" : "warn",
       updateState.latest ? updateState.latest : tr("noRelease"));
   } catch {
-    report("release", tr("check"), "bad", tr("error"));
+    report("updates", tr("check"), "bad", tr("error"));
   }
 }
 
@@ -320,18 +319,7 @@ function renderAdmin() {
     }
     return group;
   });
-  const units = node("details");
-  units.append(node("summary", tr("allUnits")),
-    logText(admin.units.map(entry => entry.unit + " · " + (entry.active || "—") + " · " + entry.enabled)));
   el("admin-services").replaceChildren(...services);
-  el("overview-units").replaceChildren(
-    Array.isArray(admin.failed) ? (admin.failed.length ? logText(admin.failed) : badge(tr("failedNone"), "good")) :
-      badge(tr("unknown"), "neutral"),
-    node("h3", tr("monitor")), logText(admin.monitor), units);
-  el("overview-backup").replaceChildren(logText(admin.backup),
-    actionButton(tr("archiveList"), () => runAction("backup-inventory", null, tr("archiveList"))));
-  el("overview-maintenance").replaceChildren(
-    actionButton(tr("journal"), () => runAction("journal-usage", null, tr("journal"))));
   el("admin-software").replaceChildren(...Object.entries(admin.packages).map(([pkg, version]) => {
     const group = node("div");
     const operation = version ? "remove" : "install";
@@ -356,7 +344,7 @@ function renderAdmin() {
     actionButton(tr("verify"), () => runAction("backup-verify", null, tr("verify")))
   ));
   el("admin-maintenance").replaceChildren(
-    actionButton(tr("clean"), () => runAction("journal-clean", null, tr("clean"), true)));
+    actionButton(tr("clean"), () => runAction("journal-clean", null, tr("cleanConfirm"), true)));
   if (focused?.startsWith("toggle-")) el(focused)?.focus({preventScroll:true});
 }
 
@@ -445,6 +433,9 @@ el("change-password-form").addEventListener("submit", async event => {
   }
 });
 
+el("archive-details").addEventListener("toggle", event => {
+  if (event.currentTarget.open) runAction("backup-inventory", null, tr("archiveList"));
+});
 el("settings-tab").addEventListener("click", () => switchSection(true));
 el("overview-tab").addEventListener("click", () => switchSection(false));
 el("reload-admin").addEventListener("click", () => loadAdmin());

@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from access import lan_listener, protect, verifier
-from admin import ARCHIVE, inventory, validate
+from admin import ARCHIVE, dashboard_activity, inventory, validate
 from resources import Resources
 from update import update_info
 
@@ -111,13 +111,18 @@ class Panel(HTTPServer):
         self.resources = Resources()
         self.snapshot = None
         self.sampled_at = 0
+        self.activity = None
+        self.activity_at = 0
 
     def resource_snapshot(self):
         now = time.monotonic()
         if self.snapshot is None or now - self.sampled_at >= 2:
             self.snapshot = self.resources.snapshot()
             self.sampled_at = now
-        return self.snapshot
+        if self.activity is None or now - self.activity_at >= 20:
+            self.activity = dashboard_activity(self.snapshot["services"])
+            self.activity_at = now
+        return self.snapshot | {"activity": self.activity}
 
     def get_request(self):
         connection, address = super().get_request()
