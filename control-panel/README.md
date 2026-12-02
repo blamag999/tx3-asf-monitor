@@ -202,3 +202,17 @@ tiến trình web chạy dưới user `tx3-panel`. Xem log qua
 
 Để tắt bản thử, chạy
 `sudo systemctl disable --now tx3-panel.service && sudo systemctl stop tx3-panel-helper.socket`.
+
+### Cập nhật TX3 Suite qua Control Panel
+
+1. Trên Panel v1.1.5, vào **Cài đặt → Cập nhật**, kiểm tra và cài v1.2.0.
+2. Sau khi Panel chạy lại, mở lại mục cập nhật, kiểm tra và cài v1.2.1.
+   Bản này xác minh chữ ký Suite bằng khóa đã cài trên TX3, cập nhật Backup,
+   Monitor, Panel và đặt công cụ Recovery trong `/opt/tx3-recovery`.
+
+GitHub Latest giữ v1.2.0 để Panel cũ luôn cài được bản cầu nối. Từ v1.2.0,
+Panel kiểm tra v1.2.1 theo tag. Suite dùng cấu hình và dữ liệu đang có, kiểm
+tra baseline Backup trước khi thay file, và khôi phục file đã lưu nếu bước
+cài đặt hoặc kiểm tra dịch vụ thất bại. Khi cài Suite, Panel ghi trạng thái
+vào `/var/lib/tx3-panel-update/status.json` và log vào
+`journalctl -u tx3-panel-online-update.service`.

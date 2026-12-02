@@ -64,6 +64,13 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         run: python3 -B -m unittest discover -s control-panel/tests -v
 
+      - name: Test the suite installers
+        if: steps.version.outputs.publish == 'true' && steps.version.outputs.tag == 'panel-v1.2.1'
+        run: |
+          python3 -B -m unittest discover -s recovery/tests -v
+          python3 -B -m unittest discover -s backup/tests -v
+          (cd monitor && python3 -B -m unittest discover -s tests -v && node --test tests/ingestion.js)
+
       - name: Package and sign
         if: steps.version.outputs.publish == 'true'
         env:
