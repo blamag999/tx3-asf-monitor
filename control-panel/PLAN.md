@@ -32,10 +32,15 @@ Ngày lập: 2026-12-02. Trạng thái: PLANNED, chưa triển khai. Thiết b�
 - Dùng systemctl, journalctl, apt/dpkg, hostnamectl, timedatectl, network backend thực tế, /proc và /sys; chỉ dùng armbian-config command ID/API nếu phiên bản thực tế hỗ trợ. Không giả định menu tương tác có API ổn định.
 - Cấu trúc dự kiến: control-panel/{server.py,services.py,settings.py,backup.py,static/,systemd/,install.sh,tests/}; backup/{backup.sh,install.sh,systemd/}. Tách module theo chức năng, mã nguồn Monitor nằm trong monitor/; giữ nguyên đường dẫn runtime /opt/tx3-asf-monitor và các unit hiện hành.
 
+### Tailscale Manager — phạm vi đã chốt
+- Tích hợp trong module Mạng: trạng thái, IP/hostname, peers, direct/relay, ping theo yêu cầu, SSH, subnet và Serve; link Web Client/Admin Console/ASF/router. Tận dụng App Monitor cho tài nguyên; không thêm daemon hoặc polling nền liên tục.
+- Dành HTTPS 443 cho panel, giữ ASF TLS-terminated TCP 8443 và Web Client 5252. Panel cần auth/CSRF riêng theo mục 3; không suy diễn cơ chế ASF là đủ an toàn cho panel. Không Funnel, không mở port router, không thay đổi ACL đã nghiệm thu.
+- Không tái triển khai chức năng quản trị có sẵn. Restart Tailscale từ panel chỉ xem xét khi có đường cứu hộ và xác nhận; không làm mất kết nối quản trị.
+
 ## 4. Roadmap / checklist
 | ID | Công việc | Trạng thái | Gate |
 |---|---|---|---|
-| TX3-00 | Kiểm kê hệ thống theo SYSTEM-CHECK.md | PENDING | Có output thực tế, không secrets |
+| TX3-00 | Kiểm kê hệ thống theo SYSTEM-CHECK.md | IN PROGRESS (Tailscale PASS) | Có output thực tế, không secrets |
 | TX3-01 | Lưu script backup thật, installer, lịch tháng, baseline/retention | PENDING | Backup + verify + restore thử; lỗi cloud không mất local; service được khôi phục |
 | TX3-02 | Core backend, auth, privileged helper, job/audit | PENDING | Unauthorized/CSRF/injection bị chặn; không root web |
 | TX3-03 | Dashboard tài nguyên responsive | PENDING | Số đo đối chiếu Linux; desktop/mobile |
@@ -50,7 +55,7 @@ Có thể song song phần UI và backend sau khi TX3-00 xác định capability
 
 ## 5. Tiêu chí nghiệm thu chung
 - ASF tiếp tục farm, monitor gửi Google Sheets, backup chạy độc lập khi panel dừng.
-- Truy cập Windows/Android qua Tailscale; SSH password vẫn hoạt động; không public Internet.
+- Truy cập Windows/Android qua Tailscale; Tailscale SSH hoạt động; giữ OpenSSH LAN làm đường cứu hộ; không public Internet.
 - UI compact, trạng thái thật, lỗi dễ hiểu, không báo thành công trước khi job hoàn tất.
 - Đo RAM khi idle/active và CPU; không coi ước tính là số đo.
 - Kiểm thử mất kết nối, lỗi APT/Rclone, restart/reboot và rollback; không thực hiện thao tác phá hủy để thử.
@@ -58,3 +63,5 @@ Có thể song song phần UI và backend sau khi TX3-00 xác định capability
 
 ## 6. Checkpoint
 2026-12-02: lập kế hoạch từ yêu cầu chủ thiết bị. Chưa có code Control Panel, chưa đổi timer backup, chưa xác minh lỗi SSH Tailscale. Bước tiếp theo: TX3-00, sau đó TX3-01 và core. Xem [kiểm kê hệ thống](SYSTEM-CHECK.md).
+
+2026-12-02: Tailscale baseline và owner UAT 4/4 PASS, xem SYSTEM-CHECK.md mục 6 (commit e071b8c). TX3-00 còn kiểm kê OS/capabilities, network backend/firewall, units/timers và script backup thực tế. Tiếp theo hoàn tất các mục còn thiếu, rồi TX3-01 (lịch tháng, retention/verify/restore) và TX3-02. Không đổi timer hoặc triển khai panel lên thiết bị trước gate tương ứng. Không lặp lại Tailscale UAT nếu cấu hình không đổi.
