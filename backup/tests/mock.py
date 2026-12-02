@@ -15,7 +15,9 @@ failure = os.environ.get("FAIL", "")
 cloud = root / "cloud"
 
 if command == "rclone":
-    operation, *values = args[16:]
+    operations = {"lsjson", "copyto", "cat", "deletefile"}
+    command_index = next(index for index, value in enumerate(args) if value in operations)
+    operation, *values = args[command_index:]
     if operation == "lsjson":
         if failure == "inventory":
             sys.exit(1)
@@ -30,11 +32,11 @@ if command == "rclone":
             entries.append(entries[0])
         print(json.dumps(entries))
     elif operation == "copyto":
-        _, source, remote = values
+        flag, source, remote = values
         if failure == "quota":
             sys.exit("403 RATE_LIMIT_EXCEEDED")
         target = cloud / remote.removeprefix("backupcrypt:")
-        if not target.exists():
+        if flag == "--ignore-times" or not target.exists():
             shutil.copyfile(source, target)
     elif operation == "cat":
         name = values[0].removeprefix("backupcrypt:")
@@ -64,7 +66,7 @@ elif command == "systemctl":
             fail_once.touch()
             sys.exit(1)
         sys.exit(state.read_text() != "active")
-    elif operation in ("start", "stop", "daemon-reload", "list-timers"):
+    elif operation in ("start", "stop", "daemon-reload", "list-timers", "enable", "disable"):
         fail_once = root / "failed-once"
         if failure == f"{operation}:{unit}" and not fail_once.exists():
             fail_once.touch()

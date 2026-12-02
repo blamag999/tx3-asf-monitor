@@ -103,7 +103,7 @@ class BackupTest(unittest.TestCase):
 
     @staticmethod
     def names(directory):
-        return {p.name for p in directory.iterdir() if p.name != "status.json"}
+        return {p.name for p in directory.iterdir() if p.name not in {"status.json", "verified.sha256"}}
 
     def seed(self):
         for month in range(1, 5):
@@ -281,6 +281,46 @@ class BackupTest(unittest.TestCase):
                         output.addfile(member, io.BytesIO())
                 self.stage_snapshot(legacy, self.root / variant, success=variant == "valid")
 
+
+    def test_recovery_download_and_resume_after_corruption(self):
+        self.run_script("backup.sh", "backup")
+        snapshot, = (path for path in self.local.glob("*.tar.gz") if path.name != BASE)
+        remote = self.cloud / snapshot.name
+        original = remote.read_bytes()
+        remote.write_bytes(b"corrupt download")
+        state = self.root / "recovery-state"
+        command = ["bash", str(SOURCE.parent / "recovery/recover.sh"),
+                   "--rclone-conf", self.env["TX3_RCLONE_CONF"]]
+        env = self.env | {"TX3_RECOVERY_STATE": str(state)}
+        failed = subprocess.run(command + ["--stage-only"], env=env,
+                                capture_output=True, text=True, timeout=15)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("checksum mismatch", failed.stderr)
+        remote.write_bytes(original)
+        resumed = subprocess.run(command + ["--resume", "--stage-only"], env=env,
+                                 capture_output=True, text=True, timeout=15)
+        self.assertEqual(resumed.returncode, 0, resumed.stdout + resumed.stderr)
+        checkpoint = json.loads((state / "checkpoint.json").read_text())
+        self.assertEqual(checkpoint["phase"], "staged")
+        self.assertEqual(checkpoint["snapshot"], snapshot.name)
+        self.assertTrue((state / snapshot.name.removesuffix(".tar.gz") / "opt/asf/config").exists())
+
+    def test_queue_coalesces_and_survives_busy_backup_lock(self):
+        self.run_script("backup.sh", "request")
+        pending = self.local / ".pending-backup"
+        first, generation = pending.read_text().split()
+        self.run_script("backup.sh", "request")
+        next_first, next_generation = pending.read_text().split()
+        self.assertEqual(first, next_first)
+        self.assertNotEqual(generation, next_generation)
+        self.assertEqual(self.run_script("backup.sh", "queued"), "")
+        pending.write_text("1 " + next_generation + "\n")
+        with self.lock.open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.run_script("backup.sh", "queued", success=False)
+            self.assertTrue(pending.is_file())
+        self.run_script("backup.sh", "queued")
+        self.assertFalse(pending.exists())
 
     def test_installer_no_start(self):
         calls = self.run_script("install.sh", "--no-start")

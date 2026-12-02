@@ -104,3 +104,18 @@ File trong staging chỉ cấp quyền truy cập cho người chạy lệnh.
 Có thể dùng `--no-start` với installer Monitor và Panel, và
 `--fresh --no-start` với Backup trên thiết bị mới đã đặt baseline đúng SHA-256.
 Xem trạng thái nghiệm thu trong [08 — Acceptance](08-ACCEPTANCE.md).
+
+Sau một lượt backup hoàn tất xác minh, Backup công bố `verified.sha256` trong
+Crypt. Trình phục hồi đối chiếu catalog với danh sách archive hiện còn trên
+Crypt. Dùng `bash recovery/recover.sh --rclone-conf ~/rclone.conf --verify-only`
+để tải và kiểm tra snapshot đã xác minh gần nhất. Dùng `--dry-run` để xem lựa
+chọn, `--stage-only` để giải nén vào thư mục riêng, hoặc `--resume` để chạy lại
+snapshot đã có checkpoint. Có thể chọn archive cũ bằng `--snapshot NAME` cùng
+`--sha256 DIGEST` nếu catalog chưa ghi digest. Khâu tự động cài đặt hệ thống
+và áp cấu hình từ staging đang chờ nghiệm thu.
+
+Installer Backup bật `tx3-backup-queue.timer` khi nâng cấp. Yêu cầu do
+`sudo /opt/tx3-backup/backup.sh request` tạo được lưu dưới thư mục backup,
+gom trong 15 phút và giữ lại khi backup gặp lỗi hoặc lock đang bận. Lịch
+backup định kỳ hằng tháng vẫn sử dụng timer riêng. Installer Monitor và Panel
+gửi yêu cầu sau khi cài thành công nếu timer hàng đợi đang chạy.

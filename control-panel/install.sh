@@ -122,4 +122,7 @@ curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8780/admin.js -o /dev/null
 systemctl is-active --quiet tx3-panel.service
 systemctl is-active --quiet tx3-panel-helper.socket
 rollback_needed=0
+if systemctl is-active --quiet tx3-backup-queue.timer && [ -x /opt/tx3-backup/backup.sh ]; then
+    /opt/tx3-backup/backup.sh request || echo "Could not queue a backup" >&2
+fi
 printf 'Control Panel update PASS. Previous files: %s\n' "$old"

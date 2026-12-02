@@ -6,8 +6,31 @@ CONF=${TX3_RCLONE_CONF:-/home/hung/.config/rclone/rclone.conf}
 REMOTE=backupcrypt:
 BASE=tx3-2026-12-02_030000.tar.gz
 MODE=${1:-backup}
-case "$MODE" in backup|sync|verify) ;; *) echo "Usage: $0 [backup|sync|verify]" >&2; exit 2;; esac
+case "$MODE" in backup|sync|verify|request|queued) ;; *) echo "Usage: $0 [backup|sync|verify|request|queued]" >&2; exit 2;; esac
 [[ $# -le 1 ]] || exit 2
+if [[ $MODE == request || $MODE == queued ]]; then
+    queue="$DIR/.pending-backup"
+    exec 8>"$DIR/.queue-lock"
+    flock 8
+    now=$(date +%s)
+    pending=
+    if [[ -f $queue ]]; then read -r pending < "$queue"; fi
+    first=${pending%% *}
+    [[ -z $first || $first =~ ^[0-9]{1,12}$ ]] || { echo "Invalid backup request" >&2; exit 1; }
+    if [[ $MODE == request ]]; then
+        temp=$(mktemp "$DIR/.request.XXXXXX")
+        trap 'rm -f -- "$temp"' EXIT
+        printf '%s %s\n' "${first:-$now}" "$(cat /proc/sys/kernel/random/uuid)" > "$temp"
+        mv -T -- "$temp" "$queue"
+        exit 0
+    fi
+    [[ -n $first ]] && (( now >= first + 900 )) || exit 0
+    flock -u 8
+    bash "$0" backup 8>&-
+    flock 8
+    if [[ $(cat -- "$queue") == "$pending" ]]; then rm -- "$queue"; fi
+    exit 0
+fi
 PRUNE=${TX3_PRUNE:-1}
 [[ "$PRUNE" == 0 || "$PRUNE" == 1 ]] || exit 2
 exec 9>"${TX3_LOCK:-/run/lock/tx3-backup.lock}"
@@ -163,11 +186,15 @@ if [[ "$MODE" != verify ]]; then
     remote_inventory=$(inventory)
 fi
 
-declare -A verified=()
+declare -A verified=() digests=()
 for n in "${local_names[@]}"; do
     grep -Fxq -- "$n" <<< "$remote_inventory"
     "${R[@]}" cat "$REMOTE$n" | cmp - "$DIR/$n"
     verified["$n"]=1
+    if [[ $MODE == backup ]]; then
+        hash=$(sha256sum -- "$DIR/$n")
+        digests["$n"]=${hash%% *}
+    fi
 done
 # Validate every cloud-only archive before pruning either tier. Crypt verifies
 # the download, then gzip and tar validate the complete archive.
@@ -178,9 +205,25 @@ for n in "${remote_names[@]}"; do
     "${R[@]}" cat "$REMOTE$n" > "$TMP"
     gzip -t -- "$TMP"
     tar -tzf "$TMP" >/dev/null
+    if [[ $MODE == backup ]]; then
+        hash=$(sha256sum -- "$TMP")
+        digests["$n"]=${hash%% *}
+    fi
     rm -- "$TMP"
     TMP=
 done
+if [[ $MODE == backup ]]; then
+    TMP=$(mktemp "$DIR/.catalog.XXXXXX")
+    for n in "${remote_names[@]}"; do
+        printf '%s %s\n' "${digests[$n]}" "$n"
+    done > "$TMP"
+    # Publish only fully verified digests. Recovery intersects this catalog with
+    # the live Crypt listing, so retention may safely remove older archives.
+    "${R[@]}" copyto --ignore-times "$TMP" "${REMOTE}verified.sha256"
+    "${R[@]}" cat "${REMOTE}verified.sha256" | cmp - "$TMP"
+    rm -- "$TMP"
+    TMP=
+fi
 echo "All local and cloud archives verified"
 publish_status() {
     TMP=$(mktemp "$DIR/.status.XXXXXX")

@@ -18,4 +18,7 @@ install -m 644 systemd/* /etc/systemd/system/
 systemctl daemon-reload
 if [ "$#" -eq 0 ]; then
     systemctl enable --now "$name.timer"
+    if systemctl is-active --quiet tx3-backup-queue.timer && [ -x /opt/tx3-backup/backup.sh ]; then
+        /opt/tx3-backup/backup.sh request || echo "Could not queue a backup" >&2
+    fi
 fi

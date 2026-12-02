@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for pending TX3 backup requests
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+Persistent=true
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Process pending TX3 backup requests
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/tx3-backup/backup.sh queued
+Nice=19
+IOSchedulingClass=idle
+UMask=0077
+TimeoutStartSec=30min

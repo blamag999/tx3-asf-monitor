@@ -24,15 +24,16 @@ echo 'bd2c440f8de3ae5db05dd93852e0b24454a104eca1d7186c9927139fca927841  /var/bac
 
 exec 9>/run/lock/tx3-backup.lock
 flock -n 9 || { echo "TX3 backup lock is busy" >&2; exit 1; }
+queue_units=(tx3-backup-queue.service tx3-backup-queue.timer)
 if (( fresh )); then
-    for path in /opt/tx3-backup /etc/systemd/system/tx3-backup.{service,timer}; do
+    for path in /opt/tx3-backup /etc/systemd/system/tx3-backup.{service,timer} /etc/systemd/system/tx3-backup-queue.{service,timer}; do
         [[ ! -e "$path" && ! -L "$path" ]] || { echo "Installation already exists: $path" >&2; exit 1; }
     done
     fresh_rollback() {
         local rc=$?
         trap - EXIT
         if (( rc )); then
-            rm -f -- /etc/systemd/system/tx3-backup.{service,timer}
+            rm -f -- /etc/systemd/system/tx3-backup.{service,timer} /etc/systemd/system/tx3-backup-queue.{service,timer}
             rm -f -- /opt/tx3-backup/{backup.sh,registry.json}
             rmdir /opt/tx3-backup 2>/dev/null || true
             systemctl daemon-reload || true
@@ -45,7 +46,7 @@ if (( fresh )); then
     mkdir -m 700 /opt/tx3-backup
     install -m 644 registry.json /opt/tx3-backup/registry.json
     install -m 700 backup.sh /opt/tx3-backup/backup.sh
-    install -m 644 systemd/tx3-backup.{service,timer} /etc/systemd/system/
+    install -m 644 systemd/tx3-backup.{service,timer} "${queue_units[@]/#/systemd/}" /etc/systemd/system/
     systemctl daemon-reload
     exit 0
 fi
@@ -60,6 +61,14 @@ cp -a /etc/systemd/system/tx3-backup.{service,timer} "$old/"
 if [[ -e /opt/tx3-backup/registry.json ]]; then
     cp -a /opt/tx3-backup/registry.json "$old/"
 fi
+queue_was_installed=0
+queue_was_active=0
+queue_starting=0
+if [[ -f /etc/systemd/system/tx3-backup-queue.timer ]]; then
+    cp -a /etc/systemd/system/tx3-backup-queue.{service,timer} "$old/"
+    queue_was_installed=1
+    if systemctl is-active --quiet tx3-backup-queue.timer; then queue_was_active=1; fi
+fi
 echo "Previous configuration: $old"
 
 replaced=0
@@ -70,6 +79,16 @@ rollback() {
     trap '' INT TERM
     if (( rc == 0 )); then return; fi
     if (( replaced )); then
+        if (( queue_starting && ! queue_was_installed )); then
+            systemctl disable --now tx3-backup-queue.timer || failed=1
+        fi
+        for unit in "${queue_units[@]}"; do
+            if [[ -e "$old/$unit" ]]; then
+                cp -a --remove-destination "$old/$unit" /etc/systemd/system/ || failed=1
+            else
+                rm -f -- "/etc/systemd/system/$unit" || failed=1
+            fi
+        done
         systemctl stop tx3-backup.timer || failed=1
         # A catch-up job can be queued by Persistent=true. It cannot do
         # archive work while this process holds the shared lock.
@@ -91,6 +110,9 @@ rollback() {
     if (( ! failed )); then
         systemctl start tx3-backup.timer && systemctl is-active --quiet tx3-backup.timer || failed=1
     fi
+    if (( queue_was_active && ! failed )); then
+        systemctl start tx3-backup-queue.timer || failed=1
+    fi
     if (( failed )); then
         echo "Rollback incomplete; saved configuration: $old" >&2
     else
@@ -102,6 +124,7 @@ trap rollback EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+if (( queue_was_active )); then systemctl stop tx3-backup-queue.timer; fi
 systemctl stop tx3-backup.timer
 [[ $(systemctl show -p ActiveState --value tx3-backup.service) =~ ^(inactive|failed)$ ]]
 replaced=1
@@ -114,5 +137,11 @@ if (( ! no_start )); then
     starting=1
     systemctl start tx3-backup.timer
     systemctl is-active --quiet tx3-backup.timer
+    if (( ! queue_was_installed )); then
+        queue_starting=1
+        systemctl enable --now tx3-backup-queue.timer
+    elif (( queue_was_active )); then
+        systemctl start tx3-backup-queue.timer
+    fi
 fi
 trap - EXIT INT TERM
