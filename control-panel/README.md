@@ -216,3 +216,11 @@ tra baseline Backup trước khi thay file, và khôi phục file đã lưu nế
 cài đặt hoặc kiểm tra dịch vụ thất bại. Khi cài Suite, Panel ghi trạng thái
 vào `/var/lib/tx3-panel-update/status.json` và log vào
 `journalctl -u tx3-panel-online-update.service`.
+
+### Cập nhật một lần lên v1.2.2
+
+Panel v1.1.5, v1.2.0 và v1.2.1 đều có thể vào **Cài đặt → Cập nhật** và
+cài trực tiếp v1.2.2. Gói đã ký dùng định dạng Panel mà updater cũ đọc
+được và chứa sẵn installer Suite. Cấu hình, state và baseline được giữ
+khi cập nhật. Tính năng lưu `rclone.conf` riêng chỉ upload sau khi remote
+`tx3recovery` được cấu hình và kiểm tra là thư mục Drive riêng.

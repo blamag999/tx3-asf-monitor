@@ -7,7 +7,7 @@ stage=$1
 state=$2
 conf=$3
 baseline_file=$4
-suite_tag=panel-v1.2.1
+suite_tag=panel-v1.2.2
 fingerprint=daf23a3e71c7b7d344b3980a35e09c015eb5548a940201e598bd9c3853dc98fb
 asf_hash=ef5384a6afa434c008dce9ee11184578b5027879165449e8360d9b09f08448e9
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -20,7 +20,7 @@ get() {
     mv -T -- "$dest.partial" "$dest"
 }
 release="https://github.com/blamag999/tx3-asf-monitor/releases/download/$suite_tag"
-suite="tx3-suite-$suite_tag.tar.gz"
+suite="tx3-control-$suite_tag.tar.gz"
 get "$sources/release.pub" "$release/tx3-release.pub"
 actual=$(openssl pkey -pubin -in "$sources/release.pub" -outform DER | sha256sum)
 [[ ${actual%% *} == "$fingerprint" ]] || { echo "Unexpected release signing key" >&2; exit 1; }
@@ -40,6 +40,8 @@ with tarfile.open(sys.argv[2], "r:gz") as archive:
     archive.extractall(sys.argv[1], filter="data")
 PY
 [[ $(cat "$bundle/control-panel/VERSION") == "$suite_tag" ]]
+bundle_suite="$bundle/control-panel/suite"
+[[ $(cat "$bundle_suite/control-panel/VERSION") == "$suite_tag" ]]
 asf_user=$(sed -nE 's/^User=([a-z_][a-z0-9_-]*)$/\1/p' "$stage/etc/systemd/system/asf.service")
 [[ $asf_user != root && $asf_user =~ ^[a-z_][a-z0-9_-]*$ ]]
 id "$asf_user" >/dev/null || useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "$asf_user"
@@ -54,15 +56,15 @@ unzip -oq "$sources/asf.zip" -d /opt/asf
 chmod 755 /opt/asf/ArchiSteamFarm
 # The verified snapshot retains exact Monitor code for installations without
 # a recorded source commit. Run the shipped installer before copying that code.
-bash "$bundle/monitor/install.sh" --no-start
-bash "$bundle/control-panel/install.sh" --no-start
+bash "$bundle_suite/monitor/install.sh" --no-start
+bash "$bundle_suite/control-panel/install.sh" --no-start
 install -d -m 700 /var/backups/tx3 /etc/tx3-backup
 install -m 600 "$baseline_file" "/var/backups/tx3/${baseline_file##*/}"
 if [[ ! "$conf" -ef /etc/tx3-backup/rclone.conf ]]; then
     install -m 600 "$conf" /etc/tx3-backup/rclone.conf
 fi
 if [[ ! -f /opt/tx3-backup/backup.sh ]]; then
-    backup_source="$bundle/backup"
+    backup_source="$bundle_suite/backup"
     if [[ -f "$script_dir/../backup/install.sh" ]]; then
         backup_source="$script_dir/../backup"
     fi

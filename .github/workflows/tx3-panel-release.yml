@@ -72,7 +72,7 @@ jobs:
         run: python3 -B -m unittest discover -s control-panel/tests -v
 
       - name: Test the suite installers
-        if: steps.version.outputs.publish == 'true' && (steps.version.outputs.tag == 'panel-v1.2.1' || startsWith(steps.version.outputs.tag, 'recovery-v'))
+        if: steps.version.outputs.publish == 'true' && (steps.version.outputs.tag == 'panel-v1.2.1' || steps.version.outputs.tag == 'panel-v1.2.2' || startsWith(steps.version.outputs.tag, 'recovery-v'))
         run: |
           python3 -B -m unittest discover -s recovery/tests -v
           python3 -B -m unittest discover -s backup/tests -v
@@ -107,6 +107,9 @@ jobs:
             asset="$RUNNER_TEMP/tx3-suite-$TAG.tar.gz"
             git archive --format=tar.gz --output="$asset" "$GITHUB_SHA" \
               control-panel/ backup/ recovery/ monitor/ docs/07-RECOVERY.md
+          elif [[ "$TAG" == panel-v1.2.2 ]]; then
+            asset="$RUNNER_TEMP/tx3-control-$TAG.tar.gz"
+            bash recovery/package-panel-suite.sh "$GITHUB_SHA" "$asset"
           else
             asset="$RUNNER_TEMP/tx3-control-$TAG.tar.gz"
             git archive --format=tar.gz --output="$asset" "$GITHUB_SHA" control-panel/

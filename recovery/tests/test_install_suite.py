@@ -17,10 +17,10 @@ class SuiteInstallTest(unittest.TestCase):
                      "opt/tx3-asf-monitor/collector.py", "etc/tx3-asf-monitor/config.json",
                      "etc/systemd/system/tx3-backup.timer"):
             self.write(path, "original\n")
-        self.write("opt/tx3-panel/VERSION", "panel-v1.2.0\n")
+        self.write("opt/tx3-panel/VERSION", "panel-v1.1.5\n")
         for path in ("run/lock", "var/backups", "bin"):
             (self.root / path).mkdir(parents=True)
-        self.write("bundle/control-panel/VERSION", "panel-v1.2.1\n")
+        self.write("bundle/control-panel/VERSION", "panel-v1.2.2\n")
         self.write("bundle/backup/registry.json", "{}\n")
         self.write("bundle/backup/rclone-recovery.py", "")
         for path in ("recovery/recover.sh", "recovery/inventory.sh", "recovery/stage.py", "recovery/apply.sh", "recovery/restore-data.py",

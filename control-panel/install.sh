@@ -4,6 +4,10 @@ umask 077
 [[ $EUID == 0 ]] || { echo "Run with sudo" >&2; exit 1; }
 cd -- "$(dirname -- "$0")"
 
+if [[ $# == 0 && -f suite/recovery/install-suite.sh ]]; then
+    exec /bin/bash suite/recovery/install-suite.sh
+fi
+
 units=(tx3-panel.service tx3-panel-helper.socket tx3-panel-helper@.service)
 app=/opt/tx3-panel
 unit_path=/etc/systemd/system

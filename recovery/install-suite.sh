@@ -4,8 +4,11 @@ set -Eeuo pipefail
 umask 077
 [[ $EUID == 0 ]]
 cd -- "$(dirname -- "$0")/.."
-[[ $(cat /opt/tx3-panel/VERSION) == panel-v1.2.0 ]]
-[[ $(cat control-panel/VERSION) == panel-v1.2.1 ]]
+case "$(cat /opt/tx3-panel/VERSION)" in
+    panel-v1.1.5|panel-v1.2.0|panel-v1.2.1) ;;
+    *) echo "Unsupported installed Panel version" >&2; exit 1 ;;
+esac
+[[ $(cat control-panel/VERSION) == panel-v1.2.2 ]]
 exec 9>/run/lock/tx3-suite-install.lock
 flock -n 9
 
