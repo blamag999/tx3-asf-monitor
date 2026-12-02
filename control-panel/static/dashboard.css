@@ -154,7 +154,7 @@ meter::-moz-meter-bar { border-radius: 99px; background: var(--accent); }
 .icon-button { min-width: 44px; padding-inline: .45rem; }
 .theme-icon { display: block; font-size: 1.4rem; line-height: 1; }
 .resource-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.resource-grid .metric { margin-top: .35rem; }
+.resource-grid .metric { margin-top: .35rem; font-size: clamp(1.25rem, 4.5vw, 2.15rem); }
 .resource-grid .telemetry { border-top: 1px solid var(--border); padding-top: .35rem; }
 .dashboard-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .45rem; min-width: 0; }
 .network-summary { position: relative; margin: 0; min-width: 0; }
@@ -189,3 +189,28 @@ meter::-moz-meter-bar { border-radius: 99px; background: var(--accent); }
   .dashboard-tools { justify-content: flex-start; }
   .network-popover { right: auto; left: 0; }
 }
+
+.resource-actions { display: flex; justify-content: flex-end; margin-top: .65rem; }
+.resource-actions + .resource-grid { margin-top: .4rem; }
+.resource-arrow { display: inline-block; margin-inline-end: .2rem; }
+#resource-toggle[aria-expanded="true"] .resource-arrow { transform: rotate(90deg); }
+.resource-grid { grid-auto-rows: 1fr; }
+.resource-grid .metric { overflow-wrap: anywhere; }
+.resource-detail {
+  max-height: 8rem;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  padding-top: .3rem;
+  font-size: .85rem;
+}
+.resource-detail .rows { margin-top: .25rem; }
+#cpu-cores { max-height: none; overflow: visible; }
+.network-popover { width: min(14rem, calc(100vw - 2rem)); }
+.network-popover .row { margin-top: .35rem; }
+.network-popover strong { overflow-wrap: anywhere; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.service-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: .4rem; font-size: .86rem; }
+.service-table th, .service-table td { border-top: 1px solid var(--border); padding: .38rem .15rem; vertical-align: middle; overflow-wrap: anywhere; }
+.service-table th { width: 23%; text-align: left; font-weight: 600; }
+.service-table td:nth-child(2) { width: 33%; }
+.service-table td:last-child { width: 44%; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }

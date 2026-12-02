@@ -91,9 +91,7 @@ def inventory():
             enabled[unit] = fields.get("UnitFileState", "unknown")
             unit_state[unit] = fields.get("ActiveState", "unknown")
     time_fields = query(["/usr/bin/timedatectl", "show", "-p", "Timezone", "-p", "NTP", "-p", "NTPSynchronized"])
-    routes = query(["/usr/sbin/ip", "-brief", "link"], 32)
-    tailscale = query([SYSTEMCTL, "is-active", "tailscaled.service"], 1)
-    block = query(["/usr/bin/lsblk", "-o", "NAME,SIZE,TYPE,RO,MOUNTPOINTS"], 48)
+    tailscale = query([SYSTEMCTL, "show", "-p", "ActiveState", "--value", "tailscaled.service"], 1)
     policy = Path("/sys/devices/system/cpu/cpufreq")
     hardware = []
     for item in sorted(policy.glob("policy*")):
@@ -111,8 +109,8 @@ def inventory():
         "units": [{"unit": unit, "enabled": state, "active": unit_state.get(unit),
                    "managed": unit in MANAGED} for unit, state in sorted(enabled.items())],
         "time": dict(line.split("=", 1) for line in time_fields if "=" in line),
-        "links": routes, "tailscale": tailscale[0] if tailscale else None,
-        "storage": block, "hardware": hardware, "packages": packages,
+        "tailscale": tailscale[0] if tailscale else None,
+        "hardware": hardware, "packages": packages,
         "failed": query([SYSTEMCTL, "list-units", "--state=failed", "--no-pager", "--no-legend", "--plain"], 25, fallback=False),
     }
 

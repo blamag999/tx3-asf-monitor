@@ -288,8 +288,6 @@ function renderAdmin() {
   renderUpdates();
   if (!admin) return;
   el("overview-tailscale").replaceChildren(actionGroup(node("strong", "Tailscale"), stateBadge(admin.tailscale)));
-  el("overview-links").replaceChildren(logText(admin.links));
-  el("overview-storage").replaceChildren(logText(admin.storage));
   el("overview-hardware").replaceChildren(logText(admin.hardware.map(item =>
     item.policy + " · " + item.governor + " · " + item.mhz + " MHz")));
   el("admin-system").replaceChildren(

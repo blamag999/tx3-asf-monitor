@@ -5,7 +5,7 @@ const translations = {
     login: "Đăng nhập", logout: "Đăng xuất", password: "Khóa Control Panel",
     overview: "Dashboard", light: "Giao diện sáng", dark: "Giao diện tối", skip: "Đến nội dung", refresh: "Làm mới", memory: "Bộ nhớ",
     storage: "Lưu trữ", root: "Phân vùng gốc", system: "Thiết bị", uptime: "Thời gian hoạt động",
-    details: "Chi tiết", uptimeShort: "Uptime", saved: "Đã lưu", running: "Đang chạy", unknown: "Chưa rõ",
+    details: "Chi tiết", status: "Trạng thái", total: "Tổng", uptimeShort: "Uptime", saved: "Đã lưu", running: "Đang chạy", unknown: "Chưa rõ",
     nextRun: "Lần chạy tới", temperature: "Nhiệt độ", network: "Mạng", services: "Dịch vụ", unavailable: "Chưa có dữ liệu",
     cores: "lõi", core: "Lõi", used: "đã dùng", available: "còn trống", updated: "Cập nhật",
     day: "ngày", active: "Đang chạy", inactive: "Đã dừng", failed: "Lỗi",
@@ -19,7 +19,7 @@ const translations = {
     login: "Sign in", logout: "Sign out", password: "Control Panel password",
     overview: "Dashboard", light: "Light appearance", dark: "Dark appearance", skip: "Skip to content", refresh: "Refresh", memory: "Memory",
     storage: "Storage", root: "Root filesystem", system: "Device", uptime: "Uptime",
-    details: "Details", uptimeShort: "Uptime", saved: "Saved", running: "Running", unknown: "Unknown",
+    details: "Details", status: "Status", total: "Total", uptimeShort: "Uptime", saved: "Saved", running: "Running", unknown: "Unknown",
     nextRun: "Next run", temperature: "Temperature", network: "Network", services: "Services", unavailable: "Unavailable",
     cores: "cores", core: "Core", used: "used", available: "available", updated: "Updated",
     day: "d", active: "Running", inactive: "Stopped", failed: "Failed",
@@ -130,7 +130,19 @@ function renderActivity(services, activity) {
     }
     const tone = state === "active" ? "good" : state === "failed" ? "bad" :
       ["activating", "deactivating"].includes(state) ? "warn" : "neutral";
-    return activityRow(serviceNames[unit] || unit, t(state) || state || t("unknown"), tone, date);
+    const row = document.createElement("tr");
+    const service = document.createElement("th");
+    service.scope = "row";
+    service.textContent = serviceNames[unit] || unit;
+    const status = document.createElement("td");
+    const label = document.createElement("span");
+    label.className = "badge " + tone;
+    label.textContent = t(state) || state || t("unknown");
+    status.append(label);
+    const schedule = document.createElement("td");
+    if (date) schedule.append(date);
+    row.append(service, status, schedule);
+    return row;
   }));
   const backup = activity?.backup || {state:"unknown"};
   const tone = {saved:"good", failed:"bad", running:"warn"}[backup.state] || "neutral";
@@ -139,17 +151,17 @@ function renderActivity(services, activity) {
 
 function render() {
   if (!current) return;
-  const {cpu, ram, swap, zram, thermal, disk, emmc, addresses, services, uptime, hostname, activity} = current;
+  const {cpu, ram, swap, zram, thermal, disk, addresses, services, uptime, hostname, activity} = current;
   el("hostname").textContent = hostname;
   el("cpu-value").textContent = percent(cpu.percent);
   el("cores").textContent = cpu.count ? cpu.count + " " + t("cores") : "—";
   rows("cpu-cores", Object.entries(cpu.cores).map(([name, value]) => [t("core") + " " + name.slice(3), percent(value)]));
   meter("ram", ram);
-  meter("disk", disk);
+  el("disk-value").textContent = bytes(disk?.used);
+  el("disk-total").textContent = bytes(disk?.total);
+  el("disk-free").textContent = bytes(disk?.free);
   el("swap").textContent = swap ? bytes(swap.used) + " / " + bytes(swap.total) : "—";
   el("zram").textContent = zram.length ? bytes(zram.reduce((sum, device) => sum + device.memory, 0)) : "—";
-  rows("emmc", [...emmc.map(device => ["eMMC " + device.name, bytes(device.bytes)]),
-                [t("available"), bytes(disk.free)]]);
   const minutes = Number.isFinite(uptime) ? Math.floor(uptime / 60) : null;
   const days = minutes === null ? 0 : Math.floor(minutes / 1440);
   el("uptime").textContent = minutes === null ? "—" :
@@ -160,7 +172,8 @@ function render() {
   const temperature = thermal.find(zone => /cpu|soc/i.test(zone.label)) || thermal[0];
   el("temperature-value").textContent = temperature ? temperature.celsius.toLocaleString(language) + " °C" : "—";
   rows("thermal", thermal.map(zone => [zone.label, zone.celsius.toLocaleString(language) + " °C"]));
-  rows("addresses", addresses.map(link => [link.interface, link.address + "/" + link.prefix]));
+  const tail = addresses.filter(link => link.interface.startsWith("tailscale"));
+  el("tailscale-ip").textContent = (tail.find(link => !link.address.includes(":")) || tail[0])?.address || "—";
   renderActivity(services, activity);
 }
 
@@ -226,6 +239,12 @@ async function refresh() {
   }
 }
 
+el("resource-toggle").addEventListener("click", event => {
+  const control = event.currentTarget;
+  const expanded = control.getAttribute("aria-expanded") !== "true";
+  control.setAttribute("aria-expanded", String(expanded));
+  for (const id of control.getAttribute("aria-controls").split(" ")) el(id).hidden = !expanded;
+});
 el("theme-toggle").addEventListener("click", () => {
   theme = theme === "dark" ? "light" : "dark";
   localStorage.setItem("tx3-theme", theme);

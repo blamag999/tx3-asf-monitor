@@ -40,52 +40,64 @@
           <summary><span data-text="network">Mạng</span> <strong id="network-primary">—</strong></summary>
           <div class="network-popover">
             <div id="overview-tailscale"></div>
-            <div id="addresses" class="rows"></div>
-            <div id="overview-links"></div>
+            <div class="row"><span>IP</span><strong id="tailscale-ip">—</strong></div>
           </div>
         </details>
         <span class="uptime-chip" data-tooltip="uptime"><span data-text="uptimeShort">Uptime</span> <strong id="uptime">—</strong></span>
         <button id="refresh" data-text="refresh">Làm mới</button>
       </div>
     </div>
+    <div class="resource-actions">
+      <button id="resource-toggle" type="button" aria-expanded="false" aria-controls="detail-cpu detail-ram detail-storage detail-device">
+        <span class="resource-arrow" aria-hidden="true">▸</span>
+        <span data-text="details">Chi tiết</span>
+      </button>
+    </div>
     <div class="grid resource-grid">
       <article class="card cpu">
         <h2>CPU</h2><p id="cpu-value" class="metric">—</p>
-        <details class="telemetry"><summary data-text="details">Chi tiết</summary>
+        <div id="detail-cpu" class="resource-detail" hidden>
           <p id="cores" class="muted"></p><div id="cpu-cores" class="rows"></div>
-        </details>
+        </div>
       </article>
       <article class="card memory">
         <h2>RAM</h2><p id="ram-value" class="metric">—</p>
-        <details class="telemetry"><summary data-text="details">Chi tiết</summary>
+        <div id="detail-ram" class="resource-detail" hidden>
           <meter id="ram-meter" aria-label="RAM" min="0" max="100" value="0"></meter>
           <p id="ram-detail" class="muted"></p>
           <div class="rows">
             <div class="row"><span>Swap</span><strong id="swap">—</strong></div>
             <div class="row"><span>ZRAM</span><strong id="zram">—</strong></div>
           </div>
-        </details>
+        </div>
       </article>
       <article class="card storage">
         <h2 data-text="storage">Lưu trữ</h2><p id="disk-value" class="metric">—</p>
-        <details class="telemetry"><summary data-text="details">Chi tiết</summary>
-          <label for="disk-meter" data-text="root">Phân vùng gốc</label>
-          <meter id="disk-meter" min="0" max="100" value="0"></meter>
-          <p id="disk-detail" class="muted"></p>
-          <div id="emmc" class="rows"></div><div id="overview-storage"></div>
-        </details>
+        <div id="detail-storage" class="resource-detail" hidden>
+          <div class="rows">
+            <div class="row"><span data-text="total">Tổng</span><strong id="disk-total">—</strong></div>
+            <div class="row"><span data-text="available">Còn trống</span><strong id="disk-free">—</strong></div>
+          </div>
+        </div>
       </article>
       <article class="card system">
         <h2 data-text="system">Thiết bị</h2><p id="temperature-value" class="metric">—</p>
-        <details class="telemetry"><summary data-text="details">Chi tiết</summary>
+        <div id="detail-device" class="resource-detail" hidden>
           <div id="thermal" class="rows"></div><div id="overview-hardware"></div>
-        </details>
+        </div>
       </article>
     </div>
     <div class="dashboard-details">
       <article class="card services">
         <h2 data-text="services">Dịch vụ</h2>
-        <div id="services" class="rows"></div>
+        <table class="service-table">
+          <thead class="sr-only"><tr>
+            <th scope="col" data-text="services">Dịch vụ</th>
+            <th scope="col" data-text="status">Trạng thái</th>
+            <th scope="col" data-text="nextRun">Lần chạy tới</th>
+          </tr></thead>
+          <tbody id="services"></tbody>
+        </table>
       </article>
       <article class="card">
         <h2 data-admin="backup">Sao lưu</h2>
