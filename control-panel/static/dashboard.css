@@ -309,11 +309,10 @@ meter::-moz-meter-bar { border-radius: var(--radius-sm); background: var(--accen
 
 /* Application shell: compact navigation, independent settings pages. */
 .bar { min-height: 56px; padding: 8px 24px; position: sticky; top: 0; z-index: 20; }
-body.authenticated main { max-width: 1500px; margin-left: 216px; margin-right: auto; padding: 24px 28px 40px; }
-#sections { position: fixed; top: 56px; bottom: 0; left: 0; width: 216px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; padding: 20px 12px; margin: 0; background: var(--surface); border: 0; border-right: 1px solid var(--border); overflow-y: auto; }
-#sections button { justify-content: flex-start; min-height: 36px; text-align: left; padding: 8px 12px; border-radius: 4px; }
-#sections [aria-pressed="true"] { background: var(--raised); border-color: transparent; border-left: 3px solid var(--accent); padding-left: 10px; }
-.nav-label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); padding: 20px 12px 4px; }
+body.authenticated main { max-width: 1240px; margin: 0 auto; padding: 16px 20px 32px; }
+#sections { display:flex; gap:20px; padding:0; margin:0 0 18px; border-bottom:1px solid var(--border); }
+#sections button, #settings-nav button { min-height:36px; padding:7px 10px; border:0; border-radius:0; background:transparent; white-space:nowrap; }
+#sections [aria-pressed="true"], #settings-nav [aria-pressed="true"] { color:var(--accent); box-shadow:inset 0 -2px var(--accent); background:transparent; }
 h1 { font-size: 24px; letter-spacing: -.025em; }
 .overview { margin-bottom: 20px; }
 .card { padding: 16px; }
@@ -334,9 +333,7 @@ h1 { font-size: 24px; letter-spacing: -.025em; }
 @media (max-width: 767px) {
  .bar { padding: 8px 12px; }
  body.authenticated main { margin: 0; padding: 12px; }
- #sections { position: static; width: auto; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; padding: 6px 0 12px; margin-bottom: 16px; border-right: 0; border-bottom: 1px solid var(--border); background: transparent; }
  #sections button { flex: none; min-height: 44px; white-space: nowrap; }
- #sections .nav-label { display: none; }
  .resource-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
  .dashboard-details { grid-template-columns: 1fr; }
  .admin-card { padding: 16px; }
@@ -364,3 +361,15 @@ h1 { font-size: 24px; letter-spacing: -.025em; }
 .resource-grid .resource-detail .row { padding:4px 0; }
 .resource-grid .resource-detail .rows .row:first-child { border-top:0; }
 .resource-grid .resource-detail .muted { margin:0 0 4px; }
+
+/* Horizontal primary and secondary navigation. */
+#sections[hidden] { display:none; }
+#settings-nav { display:flex; gap:8px; overflow-x:auto; border-bottom:1px solid var(--border); margin:0 0 16px; }
+#settings .overview { margin-bottom:8px; }
+#settings .admin-grid { grid-template-columns:minmax(0,1fr); }
+#settings .admin-card { padding:16px 20px; }
+#settings .admin-card > h2 { display:none; }
+#settings .admin-card form { max-width:480px; }
+#settings .admin-card .toggle { max-width:540px; min-height:36px; }
+#settings .admin-card .card-note { margin-top:0; }
+@media(max-width:767px){#settings-nav{gap:2px}#settings-nav button{min-height:44px}#settings .admin-card{padding:12px}body.authenticated main{margin:auto;padding:12px}}

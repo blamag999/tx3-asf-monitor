@@ -31,15 +31,8 @@
   </section>
   <p id="notice" role="status" aria-live="polite" hidden></p>
   <nav id="sections" class="actions" aria-label="Control Panel" hidden>
-    <button id="overview-tab" type="button" data-text="overview">Dashboard</button>
-    <span class="nav-label" id="settings-tab">Cài đặt</span>
-    <button type="button" data-page="system" data-admin="system">Hệ thống</button>
-    <button type="button" data-page="services" data-admin="services">Dịch vụ</button>
-    <button type="button" data-page="backup" data-admin="backup">Sao lưu</button>
-    <button type="button" data-page="maintenance" data-admin="maintenance">Bảo trì</button>
-    <button type="button" data-page="logs" data-admin="commandLogs">Nhật ký lệnh</button>
-    <button type="button" data-page="updates" data-admin="updates">Cập nhật</button>
-    <button type="button" data-page="password" data-admin="changePassword">Đổi mật khẩu</button>
+    <button id="overview-tab" type="button" data-text="overview">Tổng quan</button>
+    <button id="settings-tab" type="button" data-admin="title">Cài đặt</button>
   </nav>
   <section id="dashboard" hidden>
     <div class="overview">
@@ -155,6 +148,15 @@
         <span data-text="refresh">Làm mới</span>
       </button>
     </div>
+    <nav id="settings-nav" aria-label="Settings">
+    <button type="button" data-page="system" data-admin="system">Hệ thống</button>
+    <button type="button" data-page="services" data-admin="services">Dịch vụ</button>
+    <button type="button" data-page="backup" data-admin="backup">Sao lưu</button>
+    <button type="button" data-page="maintenance" data-admin="maintenance">Bảo trì</button>
+    <button type="button" data-page="logs" data-admin="commandLogs">Nhật ký lệnh</button>
+    <button type="button" data-page="updates" data-admin="updates">Cập nhật</button>
+    <button type="button" data-page="password" data-admin="changePassword">Đổi mật khẩu</button>
+    </nav>
     <p id="inventory-feedback" role="status" aria-live="polite" hidden></p>
     <div class="admin-grid">
       <article class="card admin-card" id="card-system">

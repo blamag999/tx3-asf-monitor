@@ -294,7 +294,7 @@ async function checkUpdates() {
 function renderAdmin() {
   const focused = document.activeElement?.id;
   el("settings-tab").textContent = tr("title");
-  el("settings-title").textContent = tr(selectedPage === "password" ? "changePassword" : selectedPage === "logs" ? "commandLogs" : selectedPage);
+  el("settings-title").textContent = tr("title");
   document.querySelectorAll("[data-admin]").forEach(heading => {
     heading.textContent = tr(heading.dataset.admin);
   });
@@ -495,9 +495,10 @@ function switchSection(settings) {
   document.querySelectorAll(".admin-grid > article").forEach(card => {
     card.hidden = card.id !== "card-" + selectedPage;
   });
-  el("settings-title").textContent = tr(selectedPage === "password" ? "changePassword" : selectedPage === "logs" ? "commandLogs" : selectedPage);
+  el("settings-title").textContent = tr("title");
   document.body.classList.toggle("authenticated", !!csrf);
   el("overview-tab").setAttribute("aria-pressed", String(!adminOpen));
+  el("settings-tab").setAttribute("aria-pressed", String(adminOpen));
   if (csrf && (adminOpen || !admin)) loadAdmin();
 }
 
@@ -555,6 +556,7 @@ document.querySelectorAll("[data-page]").forEach(button => button.addEventListen
   switchSection(true);
   if (selectedPage === "logs") el("command-log-details").open = true;
 }));
+el("settings-tab").addEventListener("click", () => switchSection(true));
 el("overview-tab").addEventListener("click", () => switchSection(false));
 el("reload-admin").addEventListener("click", () => loadAdmin());
 el("refresh").addEventListener("click", () => loadAdmin());
