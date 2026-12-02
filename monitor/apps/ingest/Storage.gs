@@ -72,7 +72,7 @@ function maintenance(){
         ids.forEach(i=>{
           const m=JSON.parse(values[i-start][0]);
           METRICS.forEach(k=>{
-            if(m[k]===null)return;
+            if(m[k]===null || m[k]===undefined)return;
             const a=summary.metrics[k]||(summary.metrics[k]={sum:0,n:0,min:m[k],max:m[k]});
             a.sum+=m[k]; a.n++; a.min=Math.min(a.min,m[k]); a.max=Math.max(a.max,m[k]);
           });
