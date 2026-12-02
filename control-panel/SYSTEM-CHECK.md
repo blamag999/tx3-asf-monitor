@@ -85,3 +85,10 @@ Owner confirmed ASF/monitor active, backup timer enabled, default Drive client I
 
 ## 10. Baseline restore evidence — 2026-12-02
 Owner downloaded/decrypted baseline tx3-2026-12-02_030000.tar.gz from backupcrypt, SHA256 local/cloud identical bd2c440f8de3ae5db05dd93852e0b24454a104eca1d7186c9927139fca927841, cmp passed, temporary extraction passed, all seven required paths present. Archive restore PASS; bare-metal recovery not tested. Protect baseline on both local/cloud. V2 implementation and monthly timer remain pending.
+
+## 11. Backup V2 — TX3-01
+- Checkpoint nguồn `0a44b8db77f4737f443de761750c837db0cd5e81` khớp HEAD và `origin/main` khi bắt đầu. Commit triển khai Backup V2: `db952733335c40f24d59f2cf90df3143048628dc`.
+- Cloud PASS 10/10 với `python3 -B -m unittest discover -s backup/tests -v`. Sáu chu kỳ retention, baseline, quota/verify/inventory lỗi hoặc trùng tên, lock, khôi phục dịch vụ, rollback installer và Rclone Crypt trên kho tạm đều đã kiểm tra. Bash syntax và lịch systemd PASS; lịch cho ngày 1 lúc 03:00 (+07) trong ba tháng kế tiếp. Không dùng archive thật để thử xóa.
+- Giữ bằng chứng đã có: Drive verify 4/4 ở mục 9 và restore baseline 7/7 ở mục 10. Giữ Rclone Crypt và Drive Client ID mặc định.
+- Chưa triển khai trên TX3. SSH từ cloud đến máy trên LAN bị từ chối kết nối. Chưa xác nhận timer V2, ASF/Monitor, sync/verify V2, baseline hai kho, retention, danh sách unit hoặc trạng thái lỗi trên thiết bị.
+- Owner chạy [khối cài đặt và nghiệm thu](../backup/README.md#5-cài-đặt-và-nghiệm-thu-trên-tx3), ghi đường dẫn bản sao V1 và kết quả. TX3-01 còn mở. Checkpoint kế tiếp sau khi đạt tiêu chí là TX3-02 — Control Panel Core.
