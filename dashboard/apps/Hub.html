@@ -14,14 +14,15 @@ dl{display:grid;grid-template-columns:1fr auto;gap:8px;margin:12px 0}dt,dd{margi
 .error{color:#c2410c} .empty{padding:24px}.chips{display:flex;flex-wrap:wrap;gap:7px}
 .chip{border-radius:7px;background:#64748b20;padding:4px 8px}#notice{margin:9px 0}
 </style></head><body>
-<header><div><h1>Personal Monitoring Hub</h1><p class="muted">TX3 · CR8806 · Mở rộng thêm nguồn dữ liệu</p></div><button onclick="load()">Làm mới</button></header>
-<nav id="nav"><button aria-current="page" onclick="choose('all')">Tổng quan</button><button onclick="choose('tx3')">TX3 Mini</button><button onclick="choose('cr8806')">CR8806</button></nav>
+<?!= hubNav ?>
+
+<header><div><h1>Personal Monitoring Hub</h1><p class="muted">Tổng quan các nguồn dữ liệu</p></div><button onclick="load()">Làm mới</button></header>
+
 <div id="notice" role="status">Đang tải dữ liệu…</div><main id="main" class="grid"></main>
 <script>
 const $=id=>document.getElementById(id);
 let page='all', seq=0;
 const esc=v=>String(v===null||v===undefined?'—':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function choose(id){page=id;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.getAttribute('onclick').includes("'"+id+"'")?'page':'false'));load()}
 function metrics(m){const names={cpu:'CPU',ram:'RAM',temp:'Nhiệt độ',ping:'Ping',clients:'Thiết bị kết nối'};const units={cpu:'%',ram:'%',temp:'°C',ping:'ms',clients:''};
 return Object.keys(names).filter(k=>m && m[k]!==null && m[k]!==undefined).map(k=>'<dt>'+names[k]+'</dt><dd>'+esc(m[k])+' '+units[k]+'</dd>').join('')}
 function card(d){const status=d.error?'Lỗi':d.enabled===false?'Đã tắt':d.stale?'Mất mẫu / dữ liệu cũ':'Có dữ liệu';
