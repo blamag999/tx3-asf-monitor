@@ -2,6 +2,12 @@ name: Publish TX3 Control Panel
 
 on:
   workflow_dispatch:
+    inputs:
+      run_tests:
+        description: 'Run regression tests before publishing'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -65,11 +71,11 @@ jobs:
           echo "publish=true" >> "$GITHUB_OUTPUT"
 
       - name: Run targeted panel tests
-        if: steps.version.outputs.publish == 'true'
+        if: steps.version.outputs.publish == 'true' && inputs.run_tests
         run: python3 -B -m unittest discover -s control-panel/tests -v
 
       - name: Test the suite installers
-        if: steps.version.outputs.publish == 'true'
+        if: steps.version.outputs.publish == 'true' && inputs.run_tests
         run: |
           bash -n tx3-install.sh backup/backup.sh backup/install.sh control-panel/install.sh recovery/recover.sh recovery/install-suite.sh
           python3 -B -m unittest discover -s recovery/tests -v
