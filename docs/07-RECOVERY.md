@@ -111,11 +111,39 @@ Crypt. Dùng `bash recovery/recover.sh --rclone-conf ~/rclone.conf --verify-only
 để tải và kiểm tra snapshot đã xác minh gần nhất. Dùng `--dry-run` để xem lựa
 chọn, `--stage-only` để giải nén vào thư mục riêng, hoặc `--resume` để chạy lại
 snapshot đã có checkpoint. Có thể chọn archive cũ bằng `--snapshot NAME` cùng
-`--sha256 DIGEST` nếu catalog chưa ghi digest. Khâu tự động cài đặt hệ thống
-và áp cấu hình từ staging đang chờ nghiệm thu.
+`--sha256 DIGEST` nếu catalog chưa ghi digest. Quy trình tự động cài đặt và áp cấu hình từ staging cần nghiệm thu trên thiết bị hoặc ổ thử.
 
 Installer Backup bật `tx3-backup-queue.timer` khi nâng cấp. Yêu cầu do
 `sudo /opt/tx3-backup/backup.sh request` tạo được lưu dưới thư mục backup,
 gom trong 15 phút và giữ lại khi backup gặp lỗi hoặc lock đang bận. Lịch
 backup định kỳ hằng tháng vẫn sử dụng timer riêng. Installer Monitor và Panel
 gửi yêu cầu sau khi cài thành công nếu timer hàng đợi đang chạy.
+
+### Phục hồi hệ thống trên Armbian
+
+Trên TX3 mới boot Armbian Bookworm ARM64, đặt `rclone.conf` do chủ máy tải
+về ở nơi riêng (quyền `0600`). Chạy lệnh từ bộ mã Recovery đã xác minh:
+
+```bash
+sudo bash recovery/recover.sh --rclone-conf "$HOME/rclone.conf"
+```
+
+Dùng `--resume` cùng cấu hình nếu quá trình cài đặt bị gián đoạn. Engine kiểm
+SHA-256 snapshot và baseline, tải bộ cài Panel/Suite có chữ ký, cài ASF
+ARM64 6.3.11.7 có SHA-256 ghim, và chạy thử dịch vụ trước khi bật timer.
+Monitor dùng mã được giữ trong snapshot khi chưa biết commit cài trên máy
+nguồn. Giữ nguyên SSH, hostname và mạng của máy mới. Các dịch vụ ngoài
+registry cần xác minh riêng. Cần xác thực lại Steam Guard, Tailscale hoặc
+Google OAuth nếu dịch vụ yêu cầu.
+
+### Bản gốc rclone.conf trên Drive
+
+Tạo một thư mục My Drive riêng chỉ owner có quyền. Thêm remote Drive tên
+`tx3recovery` trỏ đúng ID thư mục bằng `root_folder_id`, tách khỏi remote
+Crypt. Backup kiểm ACL Drive, tải nguyên byte của cấu hình lên một file theo
+SHA-256 và đọc lại trước khi cập nhật `recovery.json`. File trong trường
+`current` là bản mới nhất, `previous` là bản đã xác minh trước đó. Khi khôi
+phục, tải file được chỉ định qua giao diện Google Drive, đặt lại tên
+`rclone.conf` và giữ quyền truy cập riêng. Khi thiếu remote, Backup báo
+chưa cấu hình. Khi Drive từ chối quyền hoặc xác minh thất bại, Backup giữ
+archive và báo lỗi trong Control Panel.

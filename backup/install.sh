@@ -34,7 +34,7 @@ if (( fresh )); then
         trap - EXIT
         if (( rc )); then
             rm -f -- /etc/systemd/system/tx3-backup.{service,timer} /etc/systemd/system/tx3-backup-queue.{service,timer}
-            rm -f -- /opt/tx3-backup/{backup.sh,registry.json}
+            rm -f -- /opt/tx3-backup/{backup.sh,registry.json,rclone-recovery.py}
             rmdir /opt/tx3-backup 2>/dev/null || true
             systemctl daemon-reload || true
         fi
@@ -44,7 +44,7 @@ if (( fresh )); then
     trap 'exit 130' INT
     trap 'exit 143' TERM
     mkdir -m 700 /opt/tx3-backup
-    install -m 644 registry.json /opt/tx3-backup/registry.json
+    install -m 644 registry.json rclone-recovery.py /opt/tx3-backup/
     install -m 700 backup.sh /opt/tx3-backup/backup.sh
     install -m 644 systemd/tx3-backup.{service,timer} "${queue_units[@]/#/systemd/}" /etc/systemd/system/
     systemctl daemon-reload
@@ -68,6 +68,9 @@ if [[ -f /etc/systemd/system/tx3-backup-queue.timer ]]; then
     cp -a /etc/systemd/system/tx3-backup-queue.{service,timer} "$old/"
     queue_was_installed=1
     if systemctl is-active --quiet tx3-backup-queue.timer; then queue_was_active=1; fi
+fi
+if [[ -e /opt/tx3-backup/rclone-recovery.py ]]; then
+    cp -a /opt/tx3-backup/rclone-recovery.py "$old/"
 fi
 echo "Previous configuration: $old"
 
@@ -103,6 +106,11 @@ rollback() {
             else
                 rm -f -- /opt/tx3-backup/registry.json || failed=1
             fi
+            if [[ -e "$old/rclone-recovery.py" ]]; then
+                cp -a --remove-destination "$old/rclone-recovery.py" /opt/tx3-backup/rclone-recovery.py || failed=1
+            else
+                rm -f -- /opt/tx3-backup/rclone-recovery.py || failed=1
+            fi
             systemctl daemon-reload || failed=1
         fi
     fi
@@ -128,7 +136,7 @@ if (( queue_was_active )); then systemctl stop tx3-backup-queue.timer; fi
 systemctl stop tx3-backup.timer
 [[ $(systemctl show -p ActiveState --value tx3-backup.service) =~ ^(inactive|failed)$ ]]
 replaced=1
-install -m 644 registry.json /opt/tx3-backup/registry.json
+install -m 644 registry.json rclone-recovery.py /opt/tx3-backup/
 install -m 700 backup.sh /opt/tx3-backup/backup.sh
 install -m 644 systemd/tx3-backup.service /etc/systemd/system/tx3-backup.service
 install -m 644 systemd/tx3-backup.timer /etc/systemd/system/tx3-backup.timer

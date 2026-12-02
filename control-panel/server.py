@@ -51,7 +51,7 @@ def admin_result(path, payload):
         connection.sendall(json.dumps(payload, separators=(",", ":")).encode() + b"\n")
         with connection.makefile("rb") as reply:
             data = json.loads(reply.readline(4096))
-    if not isinstance(data, dict) or set(data) - {"changes", "allowed", "local", "cloud", "cloud_known"}:
+    if not isinstance(data, dict) or set(data) - {"changes", "allowed", "local", "cloud", "cloud_known", "rclone_recovery"}:
         raise ValueError("Invalid helper reply")
     if "changes" in data and (
         not isinstance(data["changes"], list)
@@ -60,6 +60,8 @@ def admin_result(path, payload):
         or type(data.get("allowed")) is not bool
     ):
         raise ValueError("Invalid package plan")
+    if "rclone_recovery" in data and data["rclone_recovery"] not in ("unconfigured", "verified", "failed"):
+        raise ValueError("Invalid Rclone recovery state")
     if "cloud_known" in data and type(data["cloud_known"]) is not bool:
         raise ValueError("Invalid cloud inventory state")
     if "local" in data or "cloud" in data:

@@ -12,7 +12,7 @@ flock -n 9
 timers=(tx3-asf-monitor.timer tx3-backup.timer tx3-backup-queue.timer)
 paths=(
     /opt/tx3-asf-monitor/collector.py /opt/tx3-asf-monitor/asf.py /opt/tx3-asf-monitor/metrics.py
-    /opt/tx3-backup/backup.sh /opt/tx3-backup/registry.json /opt/tx3-recovery
+    /opt/tx3-backup/backup.sh /opt/tx3-backup/registry.json /opt/tx3-backup/rclone-recovery.py /opt/tx3-recovery
     /etc/systemd/system/tx3-asf-monitor.{service,timer}
     /etc/systemd/system/tx3-backup.{service,timer}
     /etc/systemd/system/tx3-backup-queue.{service,timer}
@@ -84,8 +84,8 @@ rollback_armed=1
 systemctl stop tx3-asf-monitor.timer tx3-asf-monitor.service
 bash monitor/install.sh --no-start
 install -d -m 755 /opt/tx3-recovery/{recovery,backup,docs}
-install -m 644 recovery/{recover.sh,inventory.sh,stage.py} /opt/tx3-recovery/recovery/
-install -m 644 backup/registry.json /opt/tx3-recovery/backup/
+install -m 644 recovery/{recover.sh,inventory.sh,stage.py,apply.sh,restore-data.py} /opt/tx3-recovery/recovery/
+install -m 644 backup/registry.json backup/rclone-recovery.py /opt/tx3-recovery/backup/
 install -m 644 docs/07-RECOVERY.md /opt/tx3-recovery/docs/
 bash /opt/tx3-recovery/recovery/recover.sh --help >/dev/null
 

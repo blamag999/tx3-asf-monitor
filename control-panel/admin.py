@@ -201,17 +201,24 @@ def execute(payload):
         backup_dir = Path("/var/backups/tx3")
         local = sorted(item.name for item in backup_dir.glob("tx3-*.tar.gz")
                        if ARCHIVE.fullmatch(item.name) and item.is_file() and not item.is_symlink())
+        rclone_state = "unconfigured"
+        try:
+            result = json.loads((backup_dir / "rclone-recovery.json").read_text())
+            if result["state"] in ("unconfigured", "verified", "failed"):
+                rclone_state = result["state"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
         try:
             with (backup_dir / "status.json").open(encoding="utf-8") as report:
                 status = json.loads(report.read(65536))
         except FileNotFoundError:
-            return {"local": local[-30:], "cloud": [], "cloud_known": False}
+            return {"local": local[-30:], "cloud": [], "cloud_known": False, "rclone_recovery": rclone_state}
         cloud = status["cloud"]
         if not isinstance(cloud, list) or not all(
             isinstance(name, str) and ARCHIVE.fullmatch(name) for name in cloud
         ):
             raise ValueError("invalid cached backup inventory")
-        return {"local": local[-30:], "cloud": sorted(cloud)[-30:], "cloud_known": True}
+        return {"local": local[-30:], "cloud": sorted(cloud)[-30:], "cloud_known": True, "rclone_recovery": rclone_state}
     if action.startswith("package-"):
         result = subprocess.run(command, env={"LC_ALL": "C"}, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, timeout=timeout, check=True)

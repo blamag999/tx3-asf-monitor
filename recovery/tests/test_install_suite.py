@@ -22,7 +22,8 @@ class SuiteInstallTest(unittest.TestCase):
             (self.root / path).mkdir(parents=True)
         self.write("bundle/control-panel/VERSION", "panel-v1.2.1\n")
         self.write("bundle/backup/registry.json", "{}\n")
-        for path in ("recovery/recover.sh", "recovery/inventory.sh", "recovery/stage.py",
+        self.write("bundle/backup/rclone-recovery.py", "")
+        for path in ("recovery/recover.sh", "recovery/inventory.sh", "recovery/stage.py", "recovery/apply.sh", "recovery/restore-data.py",
                      "docs/07-RECOVERY.md"):
             self.write("bundle/" + path, "")
         self.write("bundle/backup/install.sh",

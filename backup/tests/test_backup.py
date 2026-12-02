@@ -67,6 +67,7 @@ class BackupTest(unittest.TestCase):
         self.src.mkdir()
         shutil.copytree(SOURCE / "systemd", self.src / "systemd")
         shutil.copyfile(SOURCE / "registry.json", self.src / "registry.json")
+        shutil.copyfile(SOURCE / "rclone-recovery.py", self.src / "rclone-recovery.py")
         # Change only deployment addresses, the root gate and the fixed digest
         # in copies under the fixture. Commands and control flow stay intact.
         backup = (SOURCE / "backup.sh").read_text().replace(DIGEST, digest)
@@ -103,7 +104,7 @@ class BackupTest(unittest.TestCase):
 
     @staticmethod
     def names(directory):
-        return {p.name for p in directory.iterdir() if p.name not in {"status.json", "verified.sha256"}}
+        return {p.name for p in directory.iterdir() if p.name not in {"status.json", "verified.sha256", "rclone-recovery.json"}}
 
     def seed(self):
         for month in range(1, 5):

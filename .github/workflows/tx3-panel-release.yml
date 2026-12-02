@@ -3,7 +3,7 @@ name: Publish TX3 Control Panel
 on:
   push:
     branches: [main]
-    paths: [control-panel/VERSION]
+    paths: [control-panel/VERSION, recovery/VERSION]
   workflow_dispatch:
 
 permissions:
@@ -32,7 +32,14 @@ jobs:
         shell: bash
         run: |
           tag=$(cat control-panel/VERSION)
-          if [[ ! "$tag" =~ ^panel-v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ ]]; then
+          if [[ -f recovery/VERSION ]]; then
+            recovery_tag=$(cat recovery/VERSION)
+            [[ "$recovery_tag" =~ ^recovery-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            if ! gh release view "$recovery_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              tag=$recovery_tag
+            fi
+          fi
+          if [[ "$tag" != recovery-v* && ! "$tag" =~ ^panel-v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ ]]; then
             echo "::error::Invalid control-panel/VERSION"
             exit 1
           fi
@@ -45,7 +52,7 @@ jobs:
           # Check all panel tags so an older manual run cannot move Latest backward.
           tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/panel-v" --jq '.[].ref')
           latest=$(printf '%s\n' "$tags" | sed -nE 's!^refs/tags/(panel-v[0-9]+\.[0-9]+\.[0-9]+)$!\1!p' | sort -V | tail -n1)
-          if [[ -n "$latest" && "$tag" != "$latest" &&
+          if [[ "$tag" == panel-v* && -n "$latest" && "$tag" != "$latest" &&
                 $(printf '%s\n' "$latest" "$tag" | sort -V | tail -n1) != "$tag" ]]; then
             echo "::error::Version $tag is older than existing tag $latest"
             exit 1
@@ -65,7 +72,7 @@ jobs:
         run: python3 -B -m unittest discover -s control-panel/tests -v
 
       - name: Test the suite installers
-        if: steps.version.outputs.publish == 'true' && steps.version.outputs.tag == 'panel-v1.2.1'
+        if: steps.version.outputs.publish == 'true' && (steps.version.outputs.tag == 'panel-v1.2.1' || startsWith(steps.version.outputs.tag, 'recovery-v'))
         run: |
           python3 -B -m unittest discover -s recovery/tests -v
           python3 -B -m unittest discover -s backup/tests -v
@@ -93,7 +100,10 @@ jobs:
             echo "::error::Signing key does not match the TX3 public key fingerprint."
             exit 1
           fi
-          if [[ "$TAG" == panel-v1.2.1 ]]; then
+          if [[ "$TAG" == recovery-v* ]]; then
+            asset="$RUNNER_TEMP/tx3-$TAG.tar.gz"
+            git archive --format=tar.gz --output="$asset" "$GITHUB_SHA" backup/ recovery/ docs/07-RECOVERY.md
+          elif [[ "$TAG" == panel-v1.2.1 ]]; then
             asset="$RUNNER_TEMP/tx3-suite-$TAG.tar.gz"
             git archive --format=tar.gz --output="$asset" "$GITHUB_SHA" \
               control-panel/ backup/ recovery/ monitor/ docs/07-RECOVERY.md
@@ -115,7 +125,12 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         shell: bash
         run: |
-          if [[ "$TAG" == panel-v1.2.1 ]]; then
+          title="TX3 Control Panel ${TAG#panel-}"
+          if [[ "$TAG" == recovery-v* ]]; then
+            asset="$RUNNER_TEMP/tx3-$TAG.tar.gz"
+            latest=false
+            title="TX3 Recovery ${TAG#recovery-}"
+          elif [[ "$TAG" == panel-v1.2.1 ]]; then
             asset="$RUNNER_TEMP/tx3-suite-$TAG.tar.gz"
             latest=false
           else
@@ -124,4 +139,4 @@ jobs:
           fi
           gh release create "$TAG" "$asset" "$asset.sig" \
             "$RUNNER_TEMP/tx3-$TAG.sha256" "$RUNNER_TEMP/tx3-release.pub" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" "--latest=$latest" --title "TX3 Control Panel ${TAG#panel-}" --generate-notes
+            --target "$GITHUB_SHA" "--latest=$latest" --title "$title" --generate-notes

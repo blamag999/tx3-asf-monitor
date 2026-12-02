@@ -15,10 +15,12 @@ failure = os.environ.get("FAIL", "")
 cloud = root / "cloud"
 
 if command == "rclone":
-    operations = {"lsjson", "copyto", "cat", "deletefile"}
+    operations = {"lsjson", "copyto", "cat", "deletefile", "config"}
     command_index = next(index for index, value in enumerate(args) if value in operations)
     operation, *values = args[command_index:]
-    if operation == "lsjson":
+    if operation == "config":
+        print("{}")
+    elif operation == "lsjson":
         if failure == "inventory":
             sys.exit(1)
         if failure == "invalid-json":
