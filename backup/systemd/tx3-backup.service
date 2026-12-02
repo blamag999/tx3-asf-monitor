@@ -1,0 +1,12 @@
+[Unit]
+Description=TX3 Encrypted Cloud Backup
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/tx3-backup/backup.sh
+Nice=19
+IOSchedulingClass=idle
+UMask=0077
+TimeoutStartSec=30min
