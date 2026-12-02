@@ -1,0 +1,20 @@
+[Unit]
+Description=TX3 Control Panel Core
+Requires=tx3-panel-helper.socket
+After=tx3-panel-helper.socket
+
+[Service]
+User=tx3-panel
+Group=tx3-panel
+ExecStart=/usr/bin/python3 -B /opt/tx3-panel/server.py
+LoadCredential=panel-password:/etc/tx3-panel/panel-password
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+UMask=0077
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

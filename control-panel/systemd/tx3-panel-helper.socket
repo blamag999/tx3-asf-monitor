@@ -1,0 +1,11 @@
+[Unit]
+Description=TX3 Control Panel privileged socket
+
+[Socket]
+ListenStream=/run/tx3-panel-helper.sock
+SocketUser=root
+SocketGroup=tx3-panel
+SocketMode=0660
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes

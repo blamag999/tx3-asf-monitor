@@ -1,0 +1,15 @@
+[Unit]
+Description=TX3 Control Panel privileged request
+
+[Service]
+ExecStart=/usr/bin/python3 -B /opt/tx3-panel/helper.py
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+RuntimeMaxSec=15
+UMask=0077
