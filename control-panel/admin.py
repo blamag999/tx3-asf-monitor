@@ -6,17 +6,15 @@ import time
 from pathlib import Path
 
 from update import key_ready, version
+import maintenance as maint
 
 SYSTEMCTL = "/usr/bin/systemctl"
 RUN = "/usr/bin/systemd-run"
-APT = "/usr/bin/apt-get"
-DPKG = "/usr/bin/dpkg"
 MANAGED = ("asf.service", "tx3-asf-monitor.timer")
 OPERATIONS = ("start", "stop", "restart", "enable", "disable")
-ARCHIVE = re.compile(r"tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.tar\.gz")
-PACKAGES = ("htop", "tree", "ncdu")
-CONFIRMED = {"service", "hostname", "timezone", "ntp", "package-install",
-             "package-remove", "backup", "backup-sync", "journal-clean", "update-install"}
+ARCHIVE = re.compile(r"tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.(?:zip|tar\.gz)")
+CONFIRMED = {"service", "hostname", "timezone", "ntp",
+             "backup", "backup-sync", "journal-clean", "maintenance-run", "maintenance-toggle", "update-install"}
 
 
 def query(command, limit=200, fallback=None):
@@ -101,16 +99,12 @@ def inventory():
             hardware.append({"policy": item.name, "governor": governor, "mhz": frequency})
         except (OSError, ValueError):
             continue
-    packages = {}
-    for package in PACKAGES:
-        info = query(["/usr/bin/dpkg-query", "-W", "-f=${db:Status-Abbrev} ${Version}", package], 1)
-        packages[package] = info[0][3:].strip() if info and info[0].startswith("ii ") else None
     return {
         "units": [{"unit": unit, "enabled": state, "active": unit_state.get(unit),
                    "managed": unit in MANAGED} for unit, state in sorted(enabled.items())],
         "time": dict(line.split("=", 1) for line in time_fields if "=" in line),
         "tailscale": tailscale[0] if tailscale else None,
-        "hardware": hardware, "packages": packages,
+        "hardware": hardware,
         "failed": query([SYSTEMCTL, "list-units", "--state=failed", "--no-pager", "--no-legend", "--plain"], 25, fallback=False),
     }
 
@@ -125,7 +119,7 @@ def validate(payload):
         if payload.get("confirm") is not True:
             raise ValueError("confirmation required")
     args = payload.get("args", {})
-    if action in {"service", "hostname", "timezone", "ntp", "package-plan", "package-install", "package-remove", "update-install"}:
+    if action in {"service", "hostname", "timezone", "ntp", "maintenance-toggle", "update-install"}:
         fields.add("args")
     if set(payload) != fields or not isinstance(args, dict):
         raise ValueError("unexpected fields")
@@ -158,16 +152,6 @@ def validate(payload):
         if set(args) != {"value"} or type(args["value"]) is not bool:
             raise ValueError("invalid NTP setting")
         return ["/usr/bin/timedatectl", "set-ntp", "true" if args["value"] else "false"], 12
-    if action.startswith("package-"):
-        operation = args.get("operation")
-        package = args.get("package")
-        required = {"package", "operation"} if action == "package-plan" else {"package"}
-        if set(args) != required or package not in PACKAGES or (
-            action == "package-plan" and operation not in ("install", "remove")
-        ) or action not in ("package-plan", "package-install", "package-remove"):
-            raise ValueError("unsupported package operation")
-        operation = operation if action == "package-plan" else action.removeprefix("package-")
-        return [APT, "-s", "--no-install-recommends", operation, package], 60
     if action == "journal-usage":
         return ["/usr/bin/journalctl", "--disk-usage", "--no-pager"], 8
     if action == "journal-clean":
@@ -181,6 +165,12 @@ def validate(payload):
         mode = action.removeprefix("backup-")
         return [RUN, "--quiet", "--wait", "--collect", "--unit=tx3-panel-backup-" + mode,
                 "--property=RuntimeMaxSec=30min", "/opt/tx3-backup/backup.sh", mode], 1850
+    if action in ("maintenance-check", "maintenance-run"):
+        return [], 120
+    if action == "maintenance-toggle":
+        if set(args) != {"value"} or type(args["value"]) is not bool:
+            raise ValueError("invalid maintenance toggle")
+        return [], 15
     raise ValueError("unknown action")
 
 
@@ -199,7 +189,7 @@ def execute(payload):
         return {"usage": usage[1].decode("ascii")}
     if action == "backup-inventory":
         backup_dir = Path("/var/backups/tx3")
-        local = sorted(item.name for item in backup_dir.glob("tx3-*.tar.gz")
+        local = sorted(item.name for item in backup_dir.glob("tx3-*")
                        if ARCHIVE.fullmatch(item.name) and item.is_file() and not item.is_symlink())
         rclone_state = "unconfigured"
         try:
@@ -219,25 +209,12 @@ def execute(payload):
         ):
             raise ValueError("invalid cached backup inventory")
         return {"local": local[-30:], "cloud": sorted(cloud)[-30:], "cloud_known": True, "rclone_recovery": rclone_state}
-    if action.startswith("package-"):
-        result = subprocess.run(command, env={"LC_ALL": "C"}, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, timeout=timeout, check=True)
-        changes = re.findall(r"^(Inst|Remv) ([A-Za-z0-9.+:-]+)([^\n]*)", result.stdout.decode(), re.M)
-        operation, package = command[-2:]
-        allowed = (all(kind == "Inst" and not details.lstrip().startswith("[")
-                       for kind, _, details in changes) if operation == "install" else
-                   all(kind == "Remv" and name == package for kind, name, _ in changes))
-        if action == "package-plan":
-            return {"changes": [kind + " " + name for kind, name, _ in changes[:40]], "allowed": allowed}
-        if not allowed:
-            raise ValueError("package changes outside allowlist")
-        if not changes:
-            return {}
-        package_command = ([APT, "--no-install-recommends", "--no-remove", "--no-upgrade", "-y", "install", package]
-                           if operation == "install" else [DPKG, "--remove", package])
-        command = [RUN, "--quiet", "--wait", "--collect", "--unit=tx3-panel-packages",
-                   "--property=RuntimeMaxSec=5min", "--setenv=DEBIAN_FRONTEND=noninteractive", *package_command]
-        timeout = 330
+    if action == "maintenance-check":
+        return {"maintenance": maint.run(dry_run=True)}
+    if action == "maintenance-run":
+        return {"maintenance": maint.run(dry_run=False)}
+    if action == "maintenance-toggle":
+        return {"maintenance": maint.toggle(payload["args"]["value"])}
     subprocess.run(command, env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL, timeout=timeout, check=True)
     return {}

@@ -44,8 +44,6 @@
       ],
       "required": [],
       "optional": [
-        "etc/tx3-panel",
-        "etc/tx3-panel-lan",
         "etc/tx3-panel-adguard",
         "etc/tx3-panel-release.pub",
         "var/lib/tx3-panel-update/status.json",
@@ -100,14 +98,33 @@
         "usr/local/sbin/tx3-adguard-firewall"
       ],
       "optional": [
+        "opt/AdGuardHome/data",
+        "opt/tx3-home-server",
+        "etc/systemd/system/AdGuardHome.service.d/firewall.conf",
         "etc/systemd/system/AdGuardHome.service.d",
         "etc/systemd/system/tx3-adguard-firewall.service.d"
       ]
+    },
+    "vnstat": {
+      "source": "distro package (vnstat)",
+      "version_policy": "preserve vnstat database across restores",
+      "units": [
+        "vnstat.service"
+      ],
+      "required": [],
+      "optional": [
+        "var/lib/vnstat"
+      ]
     }
   },
+  "reauth_required": [
+    "Tailscale identity (/var/lib/tailscale)",
+    "Panel passphrase (/etc/tx3-panel/panel-password) and LAN CA (/etc/tx3-panel-lan/ca.key)",
+    "Google Drive rclone.conf",
+    "Steam Guard (if prompted on new machine)"
+  ],
   "pending_inventory": [
     "openvpn",
-    "vnstat",
     "tailscale",
     "cron",
     "rc-local",

@@ -1,0 +1,9 @@
+[Unit]
+Description=TX3 Automatic Maintenance
+After=local-fs.target
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/bin/python3 -B /opt/tx3-panel/maintenance.py run

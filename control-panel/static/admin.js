@@ -7,24 +7,24 @@ const adminCopy = {
     releasePage:"GitHub Releases", noRelease:"Chưa tìm thấy bản phát hành đã ký.",
     keyRequired:"Cần cài khóa xác minh trên TX3 để bật cập nhật.",
     queued:"Đã lên lịch. Panel có thể khởi động lại và yêu cầu đăng nhập.",
-    htop:"Xem tiến trình, CPU và RAM trong terminal.",
-    tree:"Xem cây thư mục trong terminal.",
-    ncdu:"Tìm thư mục chiếm nhiều dung lượng.",
     systemNote:"Đặt tên máy, múi giờ và đồng bộ giờ.", servicesNote:"Bật/tắt ASF và lịch Monitor.",
-    softwareNote:"Công cụ tùy chọn. Xem thay đổi trước khi cài.",
-    backupNote:"Kiểm tra hoặc chạy sao lưu ngoài lịch.", maintenanceNote:"Dọn journal lưu trữ theo chính sách 30 ngày.",
+    backupNote:"Kiểm tra hoặc chạy sao lưu ngoài lịch.", maintenanceNote:"Dọn file tạm, cache, journal và xem nhật ký lệnh.",
     storageDetails:"Thiết bị lưu trữ", interfaces:"Interface", unknown:"Chưa rõ", success:"Thành công", failure:"Thất bại",
     changePassword:"Đổi mật khẩu", passwordNote:"Ít nhất 8 ký tự. Mọi phiên sẽ đăng xuất sau khi đổi.",
     currentPassword:"Khóa hoặc mật khẩu hiện tại", newPassword:"Mật khẩu mới", confirmPassword:"Nhập lại mật khẩu mới",
     differentPassword:"Hai mật khẩu mới không khớp.", invalidPassword:"Dùng mật khẩu khác, tối thiểu 8 ký tự.",
     incorrectPassword:"Khóa hoặc mật khẩu hiện tại không đúng.",
     title:"Cài đặt", system:"Hệ thống", services:"Dịch vụ", network:"Mạng và Tailscale",
-    storage:"Lưu trữ và phần cứng", software:"Phần mềm", backup:"Sao lưu", maintenance:"Bảo trì",
+    storage:"Lưu trữ và phần cứng", backup:"Sao lưu", maintenance:"Bảo trì",
     hostname:"Tên máy", timezone:"Múi giờ (ví dụ Asia/Ho_Chi_Minh)", save:"Lưu",
     ntp:"Đồng bộ giờ tự động", running:"Đang chạy", on:"Bật", off:"Tắt", more:"Thao tác khác", failedNone:"Không có unit lỗi", enabled:"Tự khởi động", allUnits:"Toàn bộ dịch vụ phát hiện được",
     start:"Bắt đầu", stop:"Dừng", restart:"Khởi động lại", enable:"Bật tự khởi động", disable:"Tắt tự khởi động",
-    install:"Cài", remove:"Gỡ", plan:"Xem thay đổi", absent:"Chưa cài", noChanges:"Không có thay đổi.",
-    refused:"Kế hoạch vượt giới hạn cho phép.", runBackup:"Tạo bản sao lưu", sync:"Đồng bộ", verify:"Xác minh",
+    runBackup:"Tạo bản sao lưu", sync:"Đồng bộ", verify:"Xác minh",
+    autoMaintenance:"Bảo trì tự động (04:00)", nextRun:"Lần chạy kế tiếp", lastRun:"Lần chạy gần nhất",
+    tempUsage:"File tạm / cache", journal:"Journal", reclaimable:"Có thể giải phóng",
+    checkMaint:"Kiểm tra", cleanNow:"Dọn ngay", cleanConfirm:"Dọn dẹp file tạm, cache và journal theo chính sách bảo trì",
+    commandLogs:"Nhật ký lệnh", errorsOnly:"Chỉ hiện lỗi", copyLogs:"Sao chép", downloadLogs:"Tải xuống", copied:"Đã sao chép.",
+    failed:"Unit lỗi",
     archiveList:"Danh sách bản sao", backupRecovery:"Sao lưu & phục hồi", rclone_unconfigured:"Chưa cấu hình", rclone_verified:"Đã xác minh", rclone_failed:"Kiểm tra quyền Drive và OAuth", recoveryGuide:"Hướng dẫn phục hồi", cloudUnknown:"Chưa có kết quả xác minh", latestArchive:"Snapshot đã xác minh gần nhất", baseline:"Baseline", baselineMissing:"Thiếu baseline", journal:"Dung lượng journal", clean:"Dọn dẹp", cleanConfirm:"Dọn journal lưu trữ quá 30 ngày", failed:"Unit lỗi",
     working:"Đang thực hiện…", done:"Đã hoàn tất.", error:"Thao tác thất bại. Kiểm tra trạng thái trên TX3.",
     confirm:"Xác nhận thao tác: ", busy:"Đang có thao tác khác. Thử lại sau.", monitor:"Lịch Monitor",
@@ -36,24 +36,24 @@ const adminCopy = {
     releasePage:"GitHub Releases", noRelease:"No signed release found.",
     keyRequired:"Install the verification key on TX3 to enable updates.",
     queued:"Scheduled. The panel may restart and ask you to sign in.",
-    htop:"Inspect processes, CPU and RAM in a terminal.",
-    tree:"Display a directory tree in a terminal.",
-    ncdu:"Find directories that use the most space.",
     systemNote:"Set the hostname, time zone and time synchronization.", servicesNote:"Manage ASF and the Monitor timer.",
-    softwareNote:"Optional tools. Review changes before installing.",
-    backupNote:"Verify or run backups outside the schedule.", maintenanceNote:"Clean archived journal files using the 30-day policy.",
+    backupNote:"Verify or run backups outside the schedule.", maintenanceNote:"Clean temp files, cache, journal and view command logs.",
     storageDetails:"Storage devices", interfaces:"Interfaces", unknown:"Unknown", success:"Success", failure:"Failed",
     changePassword:"Change password", passwordNote:"Use at least 8 characters. Changing it signs out all sessions.",
     currentPassword:"Current access key or password", newPassword:"New password", confirmPassword:"Repeat new password",
     differentPassword:"The new passwords do not match.", invalidPassword:"Choose a different password of at least 8 characters.",
     incorrectPassword:"The current access key or password is incorrect.",
     title:"Settings", system:"System", services:"Services", network:"Network and Tailscale",
-    storage:"Storage and hardware", software:"Software", backup:"Backup", maintenance:"Maintenance",
+    storage:"Storage and hardware", backup:"Backup", maintenance:"Maintenance",
     hostname:"Hostname", timezone:"Time zone (e.g. Asia/Ho_Chi_Minh)", save:"Save",
     ntp:"Automatic time sync", running:"Running", on:"On", off:"Off", more:"More actions", failedNone:"No failed units", enabled:"Autostart", allUnits:"All detected units",
     start:"Start", stop:"Stop", restart:"Restart", enable:"Enable", disable:"Disable",
-    install:"Install", remove:"Remove", plan:"Review changes", absent:"Not installed", noChanges:"No changes.",
-    refused:"The plan exceeds the allowed changes.", runBackup:"Create backup", sync:"Sync", verify:"Verify",
+    runBackup:"Create backup", sync:"Sync", verify:"Verify",
+    autoMaintenance:"Automatic maintenance (04:00)", nextRun:"Next run", lastRun:"Last run",
+    tempUsage:"Temp / cache", journal:"Journal", reclaimable:"Reclaimable",
+    checkMaint:"Check", cleanNow:"Clean now", cleanConfirm:"Clean temp files, cache and journal per maintenance policy",
+    commandLogs:"Command logs", errorsOnly:"Errors only", copyLogs:"Copy", downloadLogs:"Download", copied:"Copied.",
+    failed:"Failed units",
     archiveList:"List archives", backupRecovery:"Backup & recovery", rclone_unconfigured:"Unconfigured", rclone_verified:"Verified", rclone_failed:"Check Drive permissions and OAuth", recoveryGuide:"Recovery guide", cloudUnknown:"No verification result yet", latestArchive:"Latest verified snapshot", baseline:"Baseline", baselineMissing:"Baseline missing", journal:"Journal disk usage", clean:"Clean up", cleanConfirm:"Remove archived journal files older than 30 days", failed:"Failed units",
     working:"Working…", done:"Completed.", error:"The action failed. Check the host for details.",
     confirm:"Confirm action: ", busy:"Another action is running. Try again later.", monitor:"Monitor schedule",
@@ -62,6 +62,9 @@ const adminCopy = {
 };
 
 let admin = null;
+let maintState = null;
+let logState = null;
+let logErrorsOnly = false;
 let adminOpen = false;
 let adminBusy = false;
 let inventoryPending = null;
@@ -114,8 +117,7 @@ function actionArea(action) {
   if (action === "backup-inventory") return "archives";
   if (action === "service") return "services";
   if (action.startsWith("backup")) return "backup";
-  if (action.startsWith("package")) return "software";
-  if (action.startsWith("journal")) return "maintenance";
+  if (action.startsWith("journal") || action.startsWith("maintenance")) return "maintenance";
   if (action.startsWith("update")) return "updates";
   return "system";
 }
@@ -222,11 +224,14 @@ async function runAction(action, args, label, confirmAction = false, afterPlan =
           tr("latestArchive") + " · " + latest + "\n" + baselineStatus + "\nLocal (" + result.local.length + ")\n" +
           (result.local.join("\n") || "—") + "\nCloud" +
           (cloudKnown ? " (" + result.cloud.length + ")" : "") + "\n" + cloud + rcloneStatus);
-      } else if (result.changes) {
-        report(area, label, result.allowed ? "good" : "bad", (result.allowed ? "" : tr("refused") + "\n") +
-               (result.changes.join("\n") || tr("noChanges")));
       } else if (action === "update-install") {
         report(area, label, "warn", tr("queued"));
+      } else if (result.maintenance) {
+        const m = result.maintenance;
+        const freed = formatSize(m.freed_bytes || 0);
+        const warns = (m.warnings || []).join("\n");
+        report(area, label, m.status === "failed" ? "bad" : m.status === "skipped_busy" ? "warn" : "good",
+          (m.status || tr("done")) + " · " + tr("reclaimable") + ": " + freed + (warns ? "\n" + warns : ""));
       } else {
         report(area, label, "good", result.usage ? tr("journal") + " " + result.usage : tr("done"));
       }
@@ -328,33 +333,95 @@ function renderAdmin() {
     return group;
   });
   el("admin-services").replaceChildren(...services);
-  el("admin-software").replaceChildren(...Object.entries(admin.packages).map(([pkg, version]) => {
-    const group = node("div");
-    const operation = version ? "remove" : "install";
-    group.className = "admin-item";
-    group.append(actionGroup(node("strong", pkg), badge(version || tr("absent"), version ? "good" : "neutral")),
-      Object.assign(node("p", tr(pkg)), {className:"card-note"}),
-      actionGroup(
-        actionButton(tr("plan"), () => runAction("package-plan", {package:pkg, operation}, tr("plan"))),
-        actionButton(tr(operation), async () => {
-          const changes = await runAction("package-plan", {package:pkg, operation}, tr("plan"), false, true);
-          if (changes?.length) {
-            await runAction("package-" + operation, {package:pkg},
-              tr(operation) + " " + pkg + "\n" + changes.join("\n"), true);
-          }
-        })
-      ));
-    return group;
-  }));
   el("admin-backup").replaceChildren(actionGroup(
     actionButton(tr("runBackup"), () => runAction("backup", null, tr("runBackup"), true)),
     actionButton(tr("sync"), () => runAction("backup-sync", null, tr("sync"), true)),
     actionButton(tr("verify"), () => runAction("backup-verify", null, tr("verify")))
   ));
-  el("admin-maintenance").replaceChildren(
-    actionButton(tr("clean"), () => runAction("journal-clean", null, tr("cleanConfirm"), true)));
+  renderMaintenance();
+  renderLogs();
   if (focused?.startsWith("toggle-")) el(focused)?.focus({preventScroll:true});
 }
+
+function formatSize(bytes) {
+  if (bytes == null) return "—";
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KiB";
+  return (bytes / 1048576).toFixed(1) + " MiB";
+}
+
+function renderMaintenance() {
+  const target = el("admin-maintenance");
+  if (!maintState) {
+    target.replaceChildren(actionGroup(
+      actionButton(tr("checkMaint"), () => runAction("maintenance-check", null, tr("checkMaint"))),
+      actionButton(tr("cleanNow"), () => runAction("maintenance-run", null, tr("cleanConfirm"), true))
+    ));
+    return;
+  }
+  const u = maintState.usage || {};
+  const tempBytes = (u.tx3_tmp_bytes || 0) + (u.incomplete_bytes || 0) + (u.apt_cache_bytes || 0);
+  const nextText = maintState.next_run ? new Date(maintState.next_run * 1000).toLocaleString() : "—";
+  const last = maintState.last_run;
+  const lastText = last ? `${last.status || "—"} (${formatSize(last.freed_bytes || 0)})` : "—";
+  target.replaceChildren(
+    toggle("maintenance-auto", tr("autoMaintenance"), maintState.enabled === true,
+      value => runAction("maintenance-toggle", {value}, tr("autoMaintenance") + " · " + tr(value ? "on" : "off"), true)),
+    logText([
+      `${tr("nextRun")}: ${nextText}`,
+      `${tr("lastRun")}: ${lastText}`,
+      `${tr("tempUsage")}: ${formatSize(tempBytes)} · ${tr("journal")}: ${formatSize(u.journal_bytes || 0)}`,
+      `${tr("reclaimable")}: ${formatSize(u.reclaimable_bytes || 0)}`,
+      ...(maintState.warnings || [])
+    ]),
+    actionGroup(
+      actionButton(tr("checkMaint"), () => runAction("maintenance-check", null, tr("checkMaint"))),
+      actionButton(tr("cleanNow"), () => runAction("maintenance-run", null, tr("cleanConfirm"), true))
+    )
+  );
+}
+
+function renderLogs() {
+  const target = el("admin-logs");
+  if (!target) return;
+  const filterBtn = actionButton(tr("errorsOnly") + (logErrorsOnly ? " ✓" : ""), () => {
+    logErrorsOnly = !logErrorsOnly;
+    loadLogs();
+  });
+  const copyBtn = actionButton(tr("copyLogs"), async () => {
+    const lines = (logState?.entries || []).map(e =>
+      `[${e.ts}] ${e.action} (${e.status}, exit=${e.exit_code ?? "-"}) ${e.command}${e.output ? " | " + e.output : ""}`
+    ).join("\n");
+    try {
+      await navigator.clipboard.writeText(lines);
+      copyBtn.textContent = tr("copied");
+      setTimeout(() => { copyBtn.textContent = tr("copyLogs"); }, 1500);
+    } catch {}
+  });
+  const dlLink = node("a", tr("downloadLogs"));
+  dlLink.href = "/api/logs/download?errors_only=" + (logErrorsOnly ? "1" : "0");
+  dlLink.download = "tx3-commands.jsonl";
+  const entries = (logState?.entries || []).slice(0, 30).map(e =>
+    `[${e.ts || ""}] ${e.action || ""} · ${e.status || ""} (rc=${e.exit_code ?? "-"}) ${e.command || ""}`
+  );
+  target.replaceChildren(actionGroup(filterBtn, copyBtn, dlLink), logText(entries));
+}
+
+async function loadLogs() {
+  if (!csrf) return;
+  try {
+    const res = await fetch("/api/logs?limit=50&errors_only=" + (logErrorsOnly ? "1" : "0"));
+    if (res.status === 401) return setSession(null);
+    if (res.ok) {
+      logState = await res.json();
+      renderLogs();
+    }
+  } catch {}
+}
+
+el("command-log-details")?.addEventListener("toggle", event => {
+  if (event.currentTarget.open) loadLogs();
+});
 
 async function loadAdmin(afterMutation = false) {
   if (inventoryPending) {
@@ -365,11 +432,15 @@ async function loadAdmin(afterMutation = false) {
   if (!session) return;
   inventoryPending = (async () => {
     try {
-      const response = await fetch("/api/admin");
+      const [response, maintResp] = await Promise.all([
+        fetch("/api/admin"),
+        fetch("/api/maintenance").catch(() => null)
+      ]);
       if (csrf !== session) return;
       if (response.status === 401) return setSession(null);
       if (!response.ok) throw new Error();
       admin = await response.json();
+      if (maintResp && maintResp.ok) maintState = await maintResp.json();
       el("inventory-feedback").hidden = true;
       renderAdmin();
     } catch {

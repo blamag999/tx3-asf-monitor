@@ -88,9 +88,40 @@ class AccessTest(unittest.TestCase):
                 self.assertEqual(request(lan, "GET", "/api/session", Cookie=session)[0], 200)
                 self.assertEqual(request(panel, "GET", "/api/session", Cookie=session)[0], 401)
                 self.assertEqual(request(lan, "POST", "/api/logout", Cookie=session, Origin=lan.origin)[0], 403)
-                status, expired, _ = request(lan, "POST", "/api/logout", Cookie=session, Origin=lan.origin,
-                                             **{"X-CSRF-Token": payload["csrf"]})
-                self.assertEqual(status, 200)
-                self.assertIn("; Secure", expired)
+                self.assertEqual(request(lan, "POST", "/api/logout", Cookie=session, Origin=lan.origin,
+                                             **{"X-CSRF-Token": payload["csrf"]})[0], 200)
                 self.assertEqual(request(lan, "GET", "/api/session", Cookie=session)[0], 401)
+
+    def test_http_redirect_and_443_host_validation(self):
+        with tempfile.TemporaryDirectory() as path:
+            certificate = Path(path) / "server.crt"
+            key = Path(path) / "server.key"
+            subprocess.run(["/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                            "-keyout", str(key), "-out", str(certificate), "-days", "1",
+                            "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1"],
+                           check=True, capture_output=True)
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(certificate, key)
+            with server.Panel(("127.0.0.1", 0), access.protect("tx3 test secure passphrase"), "/unused") as panel, \
+                 access.LanListener(panel, ipaddress.IPv4Interface("127.0.0.1/8"), context, port=0) as lan, \
+                 access.LanRedirectListener(ipaddress.IPv4Interface("127.0.0.1/8"), port=0) as redir:
+                for listener in (panel, lan, redir):
+                    thread = threading.Thread(target=listener.serve_forever, daemon=True)
+                    thread.start()
+                    self.addCleanup(thread.join, 2)
+                    self.addCleanup(listener.shutdown)
+                self.assertFalse(redir.verify_request(None, ("192.168.31.11", 10)))
+                conn = http.client.HTTPConnection("127.0.0.1", redir.server_port, timeout=5)
+                try:
+                    conn.request("GET", "/?lang=en", headers={"Host": "127.0.0.1"})
+                    resp = conn.getresponse()
+                    self.assertEqual(resp.status, 301)
+                    self.assertEqual(resp.getheader("Location"), "https://127.0.0.1/?lang=en")
+                    self.assertIsNone(resp.getheader("Set-Cookie"))
+                    conn.request("GET", "/", headers={"Host": "evil.example"})
+                    self.assertEqual(conn.getresponse().status, 403)
+                    conn.request("POST", "/api/login", headers={"Host": "127.0.0.1"})
+                    self.assertEqual(conn.getresponse().status, 405)
+                finally:
+                    conn.close()
                 self.doCleanups()

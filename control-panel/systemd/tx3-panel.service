@@ -7,6 +7,9 @@ After=tx3-panel-helper.socket network-online.target
 [Service]
 User=tx3-panel
 Group=tx3-panel
+StateDirectory=tx3-panel
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 ExecStart=/usr/bin/python3 -B /opt/tx3-panel/server.py
 LoadCredential=panel-password:/etc/tx3-panel/panel-password
 NoNewPrivileges=yes

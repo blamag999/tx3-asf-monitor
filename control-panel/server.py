@@ -14,9 +14,13 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from access import lan_listener, protect, verifier
+from urllib.parse import parse_qs, urlparse
+
+from access import lan_listeners, protect, verifier
 from adguard import fetch_summary as adguard_summary
 from admin import ARCHIVE, dashboard_activity, inventory, validate
+import cmdlog
+import maintenance as maint
 from resources import Resources
 from update import update_info
 
@@ -51,16 +55,9 @@ def admin_result(path, payload):
         connection.connect(path)
         connection.sendall(json.dumps(payload, separators=(",", ":")).encode() + b"\n")
         with connection.makefile("rb") as reply:
-            data = json.loads(reply.readline(4096))
-    if not isinstance(data, dict) or set(data) - {"changes", "allowed", "local", "cloud", "cloud_known", "rclone_recovery"}:
+            data = json.loads(reply.readline(32768))
+    if not isinstance(data, dict) or set(data) - {"local", "cloud", "cloud_known", "rclone_recovery", "maintenance"}:
         raise ValueError("Invalid helper reply")
-    if "changes" in data and (
-        not isinstance(data["changes"], list)
-        or not all(isinstance(item, str) and re.fullmatch(r"(?:Inst|Remv) [A-Za-z0-9.+:-]+", item)
-                   for item in data["changes"])
-        or type(data.get("allowed")) is not bool
-    ):
-        raise ValueError("Invalid package plan")
     if "rclone_recovery" in data and data["rclone_recovery"] not in ("unconfigured", "verified", "failed"):
         raise ValueError("Invalid Rclone recovery state")
     if "cloud_known" in data and type(data["cloud_known"]) is not bool:
@@ -90,11 +87,30 @@ def store_password(path, current, credential):
 
 def run_job(job_id, path, payload):
     action = payload["action"]
+    started = time.monotonic()
+    cmd_desc = f"helper:{action}"
+    try:
+        cmdlog.record(action, cmd_desc, "running", job_id=job_id)
+    except OSError:
+        pass
     try:
         data = {"usage": journal_usage(path)} if action == ACTION else admin_result(path, payload)
         result = {"state": "succeeded", **data}
-    except (OSError, ValueError):
+        exit_code = 0
+    except (OSError, ValueError) as error:
         result = {"state": "failed"}
+        exit_code = 1
+        data = {"error": str(error)}
+    duration_ms = round((time.monotonic() - started) * 1000)
+    try:
+        cmdlog.record(
+            action, cmd_desc, result["state"],
+            exit_code=exit_code, duration_ms=duration_ms,
+            output=json.dumps(data, ensure_ascii=False) if isinstance(data, dict) else "",
+            job_id=job_id,
+        )
+    except OSError:
+        pass
     logging.info("job=%s action=%s state=%s", job_id, action, result["state"])
     return result
 
@@ -165,7 +181,9 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(status, {"error": HTTPStatus(status).phrase})
 
     def valid_host(self):
-        return self.headers.get_all("Host") == [self.server.host]
+        hosts = self.headers.get_all("Host") or []
+        accepted = getattr(self.server, "accepted_hosts", {self.server.host})
+        return len(hosts) == 1 and hosts[0] in accepted
 
     def session(self):
         try:
@@ -225,6 +243,30 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, update_info())
         if self.path == "/api/admin":
             return self.reply(200, inventory())
+        if self.path == "/api/maintenance":
+            return self.reply(200, maint.status())
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/logs":
+            params = parse_qs(parsed.query)
+            errors_only = params.get("errors_only", ["0"])[0] == "1"
+            try:
+                limit = max(1, min(500, int(params.get("limit", ["100"])[0])))
+            except ValueError:
+                limit = 100
+            return self.reply(200, cmdlog.read_logs(errors_only=errors_only, limit=limit))
+        if parsed.path == "/api/logs/download":
+            params = parse_qs(parsed.query)
+            errors_only = params.get("errors_only", ["0"])[0] == "1"
+            body = cmdlog.export_text(errors_only=errors_only).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="tx3-commands.jsonl"')
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == "/api/session":
             return self.reply(200, {"csrf": self.session()[1]})
         match = re.fullmatch(r"/api/jobs/([0-9a-f]{32})", self.path)
@@ -325,21 +367,29 @@ class Handler(BaseHTTPRequestHandler):
 
 def serve(panel):
     try:
-        lan = lan_listener(panel)
+        listeners = lan_listeners(panel)
     except (OSError, ValueError, TypeError, KeyError) as error:
         logging.error("LAN HTTPS unavailable: %s", error)
-        lan = None
-    if lan is None:
+        listeners = []
+    if not listeners:
         panel.serve_forever()
         return
-    logging.info("LAN HTTPS listening on %s", lan.origin)
-    with lan, selectors.DefaultSelector() as selector:
-        for listener in (panel, lan):
-            listener.timeout = 0
-            selector.register(listener, selectors.EVENT_READ)
-        while True:
-            for event, _ in selector.select():
-                event.fileobj.handle_request()
+    for listener in listeners:
+        if hasattr(listener, "origin"):
+            logging.info("LAN HTTPS listening on %s", listener.origin)
+        else:
+            logging.info("LAN HTTP redirect listening on http://%s", listener.target_host)
+    with selectors.DefaultSelector() as selector:
+        try:
+            for listener in (panel, *listeners):
+                listener.timeout = 0
+                selector.register(listener, selectors.EVENT_READ)
+            while True:
+                for event, _ in selector.select():
+                    event.fileobj.handle_request()
+        finally:
+            for listener in listeners:
+                listener.server_close()
 
 
 if __name__ == "__main__":

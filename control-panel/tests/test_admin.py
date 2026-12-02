@@ -54,17 +54,10 @@ class AdminTest(unittest.TestCase):
                                      "args": {"value": "Asia/Ho_Chi_Minh"}})
         self.assertEqual(command[-1], "Asia/Ho_Chi_Minh")
 
-    def test_apt_plan_refuses_upgrade_or_collateral_removal(self):
-        plan = {"action": "package-plan", "args": {"package": "tree", "operation": "install"}}
-        with patch.object(admin.subprocess, "run") as run:
-            run.return_value = SimpleNamespace(stdout=b"Inst tree [2.0] (2.1 Bookworm)\n")
-            self.assertFalse(admin.execute(plan)["allowed"])
-            run.return_value = SimpleNamespace(stdout=b"Remv tree [2.0]\nRemv openssh-server [1.0]\n")
-            with self.assertRaises(ValueError):
-                admin.execute({"action": "package-remove", "confirm": True, "args": {"package": "tree"}})
-            self.assertEqual(run.call_count, 2)
-        with self.assertRaises(ValueError):
-            admin.validate({"action": "package-install", "confirm": True, "args": {"package": "openssh-server"}})
+    def test_software_center_is_removed(self):
+        for action in ("package-plan", "package-install", "package-remove"):
+            with self.subTest(action=action), self.assertRaises(ValueError):
+                admin.validate({"action": action, "confirm": True, "args": {"package": "tree"}})
 
     def test_helper_checks_peer_for_admin_and_result_is_structured(self):
         request = {"action": "backup-verify"}

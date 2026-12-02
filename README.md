@@ -18,3 +18,18 @@ Giám sát TX3 Mini chạy Armbian và ArchiSteamFarm qua Google Sheets.
 - [Phục hồi toàn hệ thống](docs/07-RECOVERY.md) · [Nghiệm thu](docs/08-ACCEPTANCE.md)
 
 Toàn bộ mã nguồn, bộ cài, Apps Script, systemd và kiểm thử Monitor nằm trong `monitor/`. Các thư mục tài liệu ASF, Armbian, Tailscale và Backup không phải bộ cài phần mềm.
+
+## Cài đặt & nâng cấp nhanh (TX3 System v1.4.0)
+
+- **Cài mới toàn hệ thống (Armbian Bookworm ARM64):**
+  ```bash
+  curl -fsSL https://github.com/blamag999/tx3-asf-monitor/archive/refs/heads/main.tar.gz | tar -xz && sudo bash tx3-asf-monitor-main/tx3-install.sh install
+  ```
+- **Nâng cấp TX3 hiện tại:**
+  ```bash
+  curl -fsSL https://github.com/blamag999/tx3-asf-monitor/archive/refs/heads/main.tar.gz | tar -xz && sudo bash tx3-asf-monitor-main/tx3-install.sh update
+  ```
+- **Kiểm tra sức khỏe hệ thống:**
+  ```bash
+  sudo bash tx3-install.sh health-check
+  ```

@@ -5,7 +5,7 @@ stdlib và chạy dưới user riêng `tx3-panel`. Core đã nghiệm thu trên 
 
 ## Quyền truy cập
 
-- HTTP qua SSH tunnel bind `127.0.0.1:8780`. HTTPS LAN tùy chọn bind IPv4 LAN đã cấu hình ở cổng `9443` và chỉ nhận kết nối từ cùng subnet.
+- HTTP qua SSH tunnel bind `127.0.0.1:8780`. HTTPS LAN tùy chọn bind IPv4 LAN đã cấu hình ở cổng `443` (truy cập không cần nhập port) và `9443`, kèm chuyển hướng HTTP `80 → 443`, chỉ nhận kết nối từ cùng subnet (`CAP_NET_BIND_SERVICE`, không chạy web server bằng root).
 - Đăng nhập bằng khóa riêng của panel. Session tồn tại tối đa 30 phút và dùng
   cookie HttpOnly, SameSite=Strict. Các POST kiểm tra Host và Origin. POST sau
   khi đăng nhập cũng yêu cầu token CSRF.
@@ -91,9 +91,8 @@ cục và đăng nhập/đăng xuất trên điện thoại và desktop.
 |---|---|
 | Hệ thống | Xem và đổi hostname, timezone, NTP, có hộp thoại xác nhận. |
 | Dịch vụ | Xem inventory systemd, trạng thái active/enabled, điều khiển ASF và timer Monitor bằng công tắc chạy/dừng và tự khởi động độc lập. |
-| Phần mềm | Xem mô phỏng APT, cài hoặc gỡ `htop`, `tree`, `ncdu`. Chặn kế hoạch có upgrade hoặc gỡ gói khác. |
-| Sao lưu | Xem lịch, liệt kê archive local/cloud, chạy backup, sync và verify qua Backup V2. |
-| Bảo trì | Xem unit lỗi, đo dung lượng journal, dọn archive journal cũ hơn 30 ngày khi xác nhận. |
+| Sao lưu | Xem lịch, liệt kê archive local/cloud (`.zip` và `.tar.gz` cũ), chạy backup, sync và verify. |
+| Bảo trì & Nhật ký | Công tắc bảo trì tự động (04:00 hằng ngày), đo dung lượng tạm/cache/journal, kiểm tra/dọn ngay, xem/lọc/tải nhật ký lệnh đã redaction. |
 
 Các thay đổi đang chờ kiểm chứng trên TX3 gồm rollback cấu hình mạng,
 mount/unmount, thay governor, locale, reboot/shutdown và chỉnh chu kỳ

@@ -1,0 +1,9 @@
+[Unit]
+Description=Run TX3 Automatic Maintenance daily
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

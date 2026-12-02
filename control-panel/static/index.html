@@ -173,12 +173,6 @@
         <div id="admin-services"></div>
         <div class="action-result" id="result-services" role="status" aria-live="polite" hidden></div>
       </article>
-      <article class="card admin-card" id="card-software">
-        <h2 data-admin="software">Phần mềm</h2>
-        <p class="card-note" data-admin="softwareNote"></p>
-        <div id="admin-software"></div>
-        <div class="action-result" id="result-software" role="status" aria-live="polite" hidden></div>
-      </article>
       <article class="card admin-card" id="card-backup">
         <h2 data-admin="backup">Sao lưu</h2>
         <p class="card-note" data-admin="backupNote"></p>
@@ -187,8 +181,13 @@
       </article>
       <article class="card admin-card" id="card-maintenance">
         <h2 data-admin="maintenance">Bảo trì</h2>
+        <p class="card-note" data-admin="maintenanceNote"></p>
         <div id="admin-maintenance"></div>
         <div class="action-result" id="result-maintenance" role="status" aria-live="polite" hidden></div>
+        <details id="command-log-details" class="telemetry">
+          <summary data-admin="commandLogs">Nhật ký lệnh</summary>
+          <div id="admin-logs"></div>
+        </details>
       </article>
       <article class="card admin-card" id="card-updates">
         <h2 data-admin="updates">Cập nhật</h2>

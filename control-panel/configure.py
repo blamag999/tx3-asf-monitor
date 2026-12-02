@@ -7,13 +7,14 @@ import http.client
 import ipaddress
 import json
 import os
+import socket
 import ssl
 import subprocess
 import tempfile
 import time
 from pathlib import Path
 
-from access import LAN_DIR, LAN_PORT, PREFIX, lan_interface, protect, verifier
+from access import LAN_DIR, LAN_HTTP_PORT, LAN_HTTPS_PORT, LAN_PORT, LAN_PORTS, PREFIX, lan_interface, protect, verifier
 from adguard import ADGUARD_DIR, ADGUARD_URL, CREDENTIALS_PATH
 
 PASSWORD = Path("/etc/tx3-panel/panel-password")
@@ -71,23 +72,54 @@ def discover(address):
     return lan_interface(interfaces[0])
 
 
+def check_port_conflicts(address, ports=(LAN_HTTP_PORT, LAN_HTTPS_PORT, LAN_PORT)):
+    result = subprocess.run(
+        ["/usr/bin/ss", "-H", "-ltnp"],
+        capture_output=True, text=True, check=False,
+    )
+    if result.returncode != 0:
+        return
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        if len(parts) < 4:
+            continue
+        local = parts[3]
+        for port in ports:
+            if local in (f"{address}:{port}", f"0.0.0.0:{port}", f"*:{port}", f"[::]:{port}"):
+                if "tx3-panel" not in line and "server.py" not in line:
+                    raise ValueError(f"Port {port} is already in use: {local}")
+
+
 def check_https(address, ca):
     context = ssl.create_default_context(cafile=str(ca))
-    for _ in range(20):
-        connection = http.client.HTTPSConnection(address, LAN_PORT, context=context, timeout=2)
-        try:
-            connection.request("GET", "/api/session")
-            if connection.getresponse().status == 401:
-                return
-        except (OSError, http.client.HTTPException):
-            time.sleep(0.5)
-        finally:
-            connection.close()
-    raise ValueError("HTTPS did not pass its readiness check; see journalctl -u tx3-panel.service")
+    for port in LAN_PORTS:
+        ok = False
+        for _ in range(20):
+            connection = http.client.HTTPSConnection(address, port, context=context, timeout=2)
+            try:
+                connection.request("GET", "/api/session")
+                if connection.getresponse().status == 401:
+                    ok = True
+                    break
+            except (OSError, http.client.HTTPException):
+                time.sleep(0.5)
+            finally:
+                connection.close()
+        if not ok:
+            raise ValueError(f"HTTPS on port {port} did not pass its readiness check; see journalctl -u tx3-panel.service")
+    connection = http.client.HTTPConnection(address, LAN_HTTP_PORT, timeout=2)
+    try:
+        connection.request("GET", "/")
+        response = connection.getresponse()
+        if response.status != 301 or response.getheader("Location") != f"https://{address}/":
+            raise ValueError("HTTP port 80 redirect check failed")
+    finally:
+        connection.close()
 
 
 def enable_lan(address):
     interface = discover(address)
+    check_port_conflicts(str(interface.ip))
     panel_group = grp.getgrnam("tx3-panel").gr_gid
     LAN_DIR.mkdir(mode=0o750, exist_ok=True)
     os.chown(LAN_DIR, 0, panel_group)
@@ -123,7 +155,7 @@ def enable_lan(address):
         atomic_write(LAN_DIR / "config.json", json.dumps({"interface": str(interface)}).encode(), 0o640, panel_group)
     subprocess.run(["/usr/bin/systemctl", "restart", "tx3-panel.service"], check=True)
     check_https(str(interface.ip), ca)
-    print(f"LAN URL: https://{interface.ip}:{LAN_PORT}/")
+    print(f"LAN URL: https://{interface.ip}/ (also https://{interface.ip}:{LAN_PORT}/)")
     print(f"Public LAN CA: {ca}")
 
 

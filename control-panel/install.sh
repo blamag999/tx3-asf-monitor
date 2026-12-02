@@ -8,7 +8,7 @@ if [[ $# == 0 && -f suite/recovery/install-suite.sh ]]; then
     exec /bin/bash suite/recovery/install-suite.sh
 fi
 
-units=(tx3-panel.service tx3-panel-helper.socket tx3-panel-helper@.service)
+units=(tx3-panel.service tx3-panel-helper.socket tx3-panel-helper@.service tx3-maintenance.service tx3-maintenance.timer)
 app=/opt/tx3-panel
 unit_path=/etc/systemd/system
 exec 9>/run/lock/tx3-panel-install.lock
@@ -84,7 +84,7 @@ trap 'exit 143' TERM
 
 chmod 755 "$stage"
 install -d -m 755 "$stage/static"
-install -m 644 access.py adguard.py configure.py admin.py resources.py server.py helper.py update.py VERSION "$stage/"
+install -m 644 access.py adguard.py cmdlog.py configure.py admin.py maintenance.py resources.py server.py helper.py update.py VERSION "$stage/"
 install -m 644 static/* "$stage/static/"
 if [[ -d "$app" ]]; then
     cp -a -- "$app" "$old/app"
@@ -116,6 +116,7 @@ if (( no_start )); then
     exit 0
 fi
 systemctl enable --now tx3-panel.service
+systemctl enable --now tx3-maintenance.timer
 for attempt in {1..20}; do
     if curl --noproxy '*' -fsS --max-time 2 http://127.0.0.1:8780/ -o /dev/null 2>/dev/null; then
         break
