@@ -27,3 +27,16 @@ v1.0.1 Linux ARM64 asset and a previously verified snapshot; it restores
 root-only credentials/filter permissions and starts the firewall before DNS.
 Repository tests may prove archive selection, checksum failure and rollback,
 but they do not replace the remaining hardware reboot and negative-client UAT.
+
+## Candidate hardware UAT — 2026-12-02
+
+Hardware evidence supplied by the Owner, 2026-12-02 (+07). The active acceptance scope was IPv4. DNS over IPv6 remains unverified: the Windows Ethernet adapter had a link-local address but no IPv6 resolver. HOLD MERGE MAIN / NO RELEASE. Restore on TX3 remains deferred at the Owner's request.
+
+- Source: `5e429e510b92329e887260ce21327f9f39df83a2`. Panel SHA-256 `21fea58c9160f54d443a64706d58d745eead73a98535d150c2d90d631f0d73da`; Home Server SHA-256 `d51caa36a555c853cfbb756010d7126ea46ba1cbfb3a36df177afe5f5e3162f7`.
+- Pre-upgrade backup PASS: protected configuration archive verified and AdGuard restarted. Archive SHA-256 `9b2f51b9fe41020c9cbc62685fa973a94b80d408e2e742be875d27442d4f7c1e`.
+- Panel and Home Server activation PASS. Home Server archive shell scripts contained CRLF and the installer stopped on line 3. The operator normalized staged text files to LF before installation. The original archive checksum still identifies the input artifact. Official packaging must produce LF and verify raw bytes before use.
+- Authenticated Panel API PASS after configuring the backend credential: HTTP 200, AdGuard Home v1.0.1, running and protection enabled, 2,119 total queries and 109 blocked at observation. AdGuard and firewall active.
+- Firewall negative-client PASS before and after TX3 reboot: direct LAN-client UDP and TCP requests to TX3 failed, and both transports via CR8806 returned A records. The TX3 drop counter increased by seven packets (379 bytes) in each observation.
+- TX3 reboot PASS: boot ID changed from `48ca1e0a-a53d-499a-8724-7afa82bddf19` to `e9c732c3-5888-465d-b4a5-5467b7635a70`. Panel, AdGuard and firewall active after boot. At 23:45:50 CR8806 was primary, using TX3, with dnsmasq PID 2432.
+- Backup verification and staging PASS: the 03:00 legacy snapshot was correctly refused because required AdGuard entries were missing. New snapshot `tx3-2026-12-02_234833.tar.gz` passed local/cloud verification and recovery staging. Live restore was deferred.
+- Router fallback, watchdog, reboot and rollback evidence is recorded in the CR8806 candidate UAT document.
