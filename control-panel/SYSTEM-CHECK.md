@@ -1,5 +1,5 @@
 # TX3 — kiểm kê trước khi triển khai Control Panel
-Trạng thái: PENDING. Chạy trên TX3 qua SSH LAN đang hoạt động. Các lệnh dưới đây chỉ đọc; không chạy apt update, không sửa config, không restart dịch vụ. Không gửi mật khẩu, token, rclone.conf, ASF bot config, Monitor config.json hoặc Tailscale auth key. Kiểm tra và che IP/hostname/tên tài khoản nếu cần trước khi chia sẻ.
+Trạng thái: PARTIAL — mạng/Tailscale đã nghiệm thu; OS/capability và backup còn chờ. Chạy trên TX3 qua SSH LAN đang hoạt động. Các lệnh dưới đây chỉ đọc; không chạy apt update, không sửa config, không restart dịch vụ. Không gửi mật khẩu, token, rclone.conf, ASF bot config, Monitor config.json hoặc Tailscale auth key. Kiểm tra và che IP/hostname/tên tài khoản nếu cần trước khi chia sẻ.
 
 ## 1. Baseline đã ghi nhận
 Armbian 26.11.4 Bookworm aarch64; root /dev/mmcblk2p2 14G, dùng 2.3G (17%); RAM 1.8Gi, dùng 377Mi, available 1.4Gi; swap 896Mi chưa dùng; nhiệt độ 48°C. ASF 6.3.11.7 ARM64, /opt/asf; monitor timer 5 phút; Tailscale active; backup timer active/enabled. Đây là snapshot đã báo, không phải kiểm kê mới.
@@ -39,7 +39,7 @@ sudo passwd -S hung
 sudo journalctl -u ssh -n 30 --no-pager
 sudo ss -lntup
 ```
-PENDING: lỗi password denied qua Tailscale; phân biệt OpenSSH/Tailscale SSH, user và ACL; xác minh từ Windows/Android. Không tắt Tailscale hoặc sửa SSH trong đợt kiểm kê. Xác minh network backend, firewall và khả năng Serve HTTPS/identity ACL trước thiết kế auth. Không gửi toàn bộ debug prefs.
+PASS (2026-12-02, owner UAT): Tailscale SSH user hung, ASF HTTPS, Web Client và router LAN đều hoạt động sau khi giới hạn grants theo tài khoản cá nhân (4/4). OpenSSH LAN giữ nguyên. Network backend/firewall và Windows UAT riêng chưa xác minh. Không gửi toàn bộ debug prefs.
 
 ## 4. Dịch vụ và backup
 ```bash
@@ -61,3 +61,10 @@ Kiểm tra unit/log không chứa secrets trước khi gửi. Lấy nguyên văn
 - Xác nhận bản backup baseline, giữ khóa giải mã ngoài TX3, restore vào thư mục thử, không ghi đè hệ thống.
 - Đo RAM/CPU trước và sau cài; xác nhận reboot, autostart, ASF farming, monitor gửi mẫu, backup định kỳ tháng.
 - Ghi kết quả thực tế vào PLAN.md checkpoint, không đánh dấu PASS nếu chưa chạy.
+
+## 6. Baseline Tailscale đã nghiệm thu — 2026-12-02
+- v1.104.7, service active/enabled; MagicDNS, SSH, Web Client enabled; key expiry disabled theo xác nhận cấu hình. Subnet 192.168.31.0/24 đã duyệt, IPv4/IPv6 forwarding bật. Exit node/Funnel không dùng.
+- ASF bind loopback 1242; Serve TLS-terminated TCP 8443, tailnet only; API HTTP 200; không IPCPassword theo quyết định owner. HTTP reverse proxy trước đó trả 403, không dùng lại cho ASF.
+- Grants chỉ tài khoản owner; SSH root check, nonroot accept trên thiết bị sở hữu. Owner xác nhận 4/4: SSH, ASF, Web Client 5252, router LAN. Không ghi email, IP thiết bị hay hostname tailnet vào baseline repo. Chưa thử tài khoản bị từ chối, root reauth hoặc reboot. ASF phụ thuộc bảo mật thiết bị/tài khoản; không mở public.
+- DERP Singapore, không ép direct/mở port router. RAM snapshot: 1.8 GiB tổng, 424 MiB used, 1.3 GiB available; daemon RSS 41652 KiB, SSH monitor child 24088 KiB (không cộng thành RAM riêng); CPU daemon 0.6% ở snapshot trước. Không có daemon trùng.
+- Không cần lặp lại các kiểm tra PASS trừ khi thay đổi cấu hình liên quan. Còn thiếu mục 2, network backend/firewall và mục 4, đặc biệt script backup thực tế đã che secrets.
