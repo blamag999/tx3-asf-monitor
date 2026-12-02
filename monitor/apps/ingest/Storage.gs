@@ -112,6 +112,7 @@ function alerts(){
         const [m,a]=hist.getRange(last.row,4,1,2).getValues()[0].map(x=>JSON.parse(x));
         if(temp!=='' && m.temp!==null)conditions['Nhiệt độ cao']=m.temp>=Number(temp);
         conditions['ASF IPC']=a.Version===null||a.bots===null;
+        if(PropertiesService.getScriptProperties().getProperty('HOME_DNS_ALERT_'+d)==='true' && [0,1].includes(m.dnsAvailable))conditions['Blocky metrics']=m.dnsAvailable===0;
       }
       Object.entries(conditions).forEach(([k,bad])=>{
         const state=bad?'Cảnh báo':'Phục hồi', key=d+'/'+k;
