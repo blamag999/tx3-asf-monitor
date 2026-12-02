@@ -1,5 +1,7 @@
 # TX3-ASF-Monitor v1.0.0
 
+> **Mới bắt đầu với TX3 Mini?** Xem [HƯỚNG DẪN TOÀN BỘ TỪ CÀI ARMBIAN ĐẾN BACKUP VÀ PHỤC HỒI](docs/README.md) (8 chương tiếng Việt). Tài liệu cho người mới; README bên dưới là hướng dẫn kỹ thuật riêng cho monitor.
+
 Giám sát Tanix TX3 Mini chạy Armbian/Debian 12 và ASF 6.3.11.7. Mỗi 5 phút, systemd chạy Python một lần để đọc Linux, bộ nhớ của `asf.service` và hai API chỉ đọc tại `127.0.0.1:1242`. Có thể dùng chung một bảng tính cho nhiều thiết bị và nhiều bot.
 
 ## Chuẩn bị Google Sheets và Apps Script
