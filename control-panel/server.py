@@ -56,7 +56,13 @@ def admin_result(path, payload):
         connection.connect(path)
         connection.sendall(json.dumps(payload, separators=(",", ":")).encode() + b"\n")
         with connection.makefile("rb") as reply:
-            data = json.loads(reply.readline(32768))
+            raw = reply.readline(32768)
+            try:
+                data = json.loads(raw)
+            except ValueError:
+                raise ValueError("Helper returned invalid or empty response") from None
+    if isinstance(data, dict) and set(data) == {"error"} and isinstance(data["error"], str):
+        raise ValueError(data["error"])
     if not isinstance(data, dict) or set(data) - {"local", "cloud", "cloud_known", "rclone_recovery", "maintenance"}:
         raise ValueError("Invalid helper reply")
     if "rclone_recovery" in data and data["rclone_recovery"] not in ("unconfigured", "verified", "failed"):

@@ -357,3 +357,10 @@ h1 { font-size: 24px; letter-spacing: -.025em; }
 #asf-games { max-height:200px; overflow:auto; }
 #card-logs { max-width:none; }
 @media(max-width:767px){.asf-card,.adguard-card,.dashboard-details > .services{grid-column:auto;grid-row:auto}.asf-card{order:-2}.adguard-card{order:-1}.asf-stats strong{font-size:20px}.resource-grid .card{min-height:112px}}
+
+/* Always-visible resource details, without duplicate separators. */
+.resource-grid { align-items:stretch; }
+.resource-grid .resource-detail { max-height:none; overflow:visible; border-top:0; padding-top:0; margin-top:8px; }
+.resource-grid .resource-detail .row { padding:4px 0; }
+.resource-grid .resource-detail .rows .row:first-child { border-top:0; }
+.resource-grid .resource-detail .muted { margin:0 0 4px; }

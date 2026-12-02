@@ -38,8 +38,20 @@ def handle(connection, allowed_uid):
             raise ValueError("invalid request")
         result = dispatch({"action": "journal-usage"} if legacy else decode(line))
         reply = result["usage"].encode() if legacy else json.dumps(result).encode()
-    except (ValueError, OSError, subprocess.SubprocessError):
-        reply = b"denied" if not line.startswith(b"{") and not legacy else b"unavailable"
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        if legacy or not line.startswith(b"{"):
+            reply = b"unavailable" if legacy else b"denied"
+        else:
+            # Do not expose arbitrary exception text (may contain credentials).
+            detail = type(error).__name__
+            if isinstance(error, OSError) and error.errno is not None:
+                detail += f" (errno={error.errno})"
+            if isinstance(error, OSError) and str(error) in (
+                "Maintenance service returned no result",
+                "Maintenance service failed; see system journal",
+            ):
+                detail = str(error)
+            reply = json.dumps({"error": detail}).encode()
     connection.sendall(reply + b"\n")
 
 

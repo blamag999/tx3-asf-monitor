@@ -209,10 +209,25 @@ def execute(payload):
         ):
             raise ValueError("invalid cached backup inventory")
         return {"local": local[-30:], "cloud": sorted(cloud)[-30:], "cloud_known": True, "rclone_recovery": rclone_state}
-    if action == "maintenance-check":
-        return {"maintenance": maint.run(dry_run=True)}
-    if action == "maintenance-run":
-        return {"maintenance": maint.run(dry_run=False)}
+    if action in ("maintenance-check", "maintenance-run"):
+        # The helper is intentionally read-only. Delegate only this fixed command
+        # to systemd, with the same privileges as the scheduled maintenance unit.
+        mode = "check" if action == "maintenance-check" else "run"
+        proc = subprocess.run(
+            [RUN, "--quiet", "--wait", "--pipe", "--collect",
+             "--property=RuntimeMaxSec=110s", "--property=Nice=19",
+             "--property=IOSchedulingClass=idle", "/usr/bin/python3", "-B",
+             "/opt/tx3-panel/maintenance.py", mode],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, timeout=120)
+        if not proc.stdout.strip():
+            raise OSError("Maintenance service returned no result")
+        result = json.loads(proc.stdout)
+        if not isinstance(result, dict):
+            raise ValueError("Invalid maintenance result")
+        if proc.returncode != 0 or result.get("status") == "failed":
+            raise OSError("Maintenance service failed; see system journal")
+        return {"maintenance": result}
     if action == "maintenance-toggle":
         return {"maintenance": maint.toggle(payload["args"]["value"])}
     subprocess.run(command, env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,

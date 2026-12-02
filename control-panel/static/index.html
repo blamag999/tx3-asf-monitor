@@ -59,24 +59,16 @@
         </button>
       </div>
     </div>
-    <div class="resource-actions">
-      <button id="resource-toggle" type="button" aria-expanded="false" aria-controls="detail-cpu detail-ram detail-storage detail-device">
-        <svg class="icon resource-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-        <span data-text="details">Chi tiết</span>
-      </button>
-    </div>
     <div class="grid resource-grid">
       <article class="card cpu">
         <h2>CPU</h2><p id="cpu-value" class="metric">—</p><meter id="cpu-meter" min="0" max="100" value="0" aria-label="CPU"></meter>
-        <div id="detail-cpu" class="resource-detail" hidden>
+        <div id="detail-cpu" class="resource-detail">
           <p id="cores" class="muted"></p><div id="cpu-cores" class="rows"></div>
         </div>
       </article>
       <article class="card memory">
         <h2>RAM</h2><p id="ram-value" class="metric">—</p><meter id="ram-summary-meter" min="0" max="100" value="0" aria-label="RAM"></meter><p id="ram-summary" class="muted"></p>
-        <div id="detail-ram" class="resource-detail" hidden>
-          <meter id="ram-meter" aria-label="RAM" min="0" max="100" value="0"></meter>
-          <p id="ram-detail" class="muted"></p>
+        <div id="detail-ram" class="resource-detail">
           <div class="rows">
             <div class="row"><span>Swap</span><strong id="swap">—</strong></div>
             <div class="row"><span>ZRAM</span><strong id="zram">—</strong></div>
@@ -85,16 +77,15 @@
       </article>
       <article class="card storage">
         <h2 data-text="storage">Lưu trữ</h2><p id="disk-value" class="metric">—</p><meter id="disk-meter" min="0" max="100" value="0" aria-label="Storage"></meter><p id="disk-summary" class="muted"></p>
-        <div id="detail-storage" class="resource-detail" hidden>
+        <div id="detail-storage" class="resource-detail">
           <div class="rows">
-            <div class="row"><span data-text="total">Tổng</span><strong id="disk-total">—</strong></div>
             <div class="row"><span data-text="available">Còn trống</span><strong id="disk-free">—</strong></div>
           </div>
         </div>
       </article>
       <article class="card system">
         <h2 data-text="system">Thiết bị</h2><p id="temperature-value" class="metric">—</p>
-        <div id="detail-device" class="resource-detail" hidden>
+        <div id="detail-device" class="resource-detail">
           <div id="thermal" class="rows"></div><div id="overview-hardware"></div>
         </div>
       </article>

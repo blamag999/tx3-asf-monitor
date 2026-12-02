@@ -271,9 +271,7 @@ function render() {
   el("cpu-value").textContent = percent(cpu.percent);
   el("cores").textContent = cpu.count ? cpu.count + " " + t("cores") : "—";
   rows("cpu-cores", Object.entries(cpu.cores).map(([name, value]) => [t("core") + " " + name.slice(3), percent(value)]));
-  meter("ram", ram);
   el("disk-value").textContent = bytes(disk?.used);
-  el("disk-total").textContent = bytes(disk?.total);
   el("disk-free").textContent = bytes(disk?.free);
   el("swap").textContent = swap ? bytes(swap.used) + " / " + bytes(swap.total) : "—";
   el("zram").textContent = zram.length ? bytes(zram.reduce((sum, device) => sum + device.memory, 0)) : "—";
@@ -368,12 +366,6 @@ async function refresh() {
   }
 }
 
-el("resource-toggle").addEventListener("click", event => {
-  const control = event.currentTarget;
-  const expanded = control.getAttribute("aria-expanded") !== "true";
-  control.setAttribute("aria-expanded", String(expanded));
-  for (const id of control.getAttribute("aria-controls").split(" ")) el(id).hidden = !expanded;
-});
 el("theme-toggle").addEventListener("click", () => {
   theme = theme === "dark" ? "light" : "dark";
   localStorage.setItem("tx3-theme", theme);
