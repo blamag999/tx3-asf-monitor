@@ -1,0 +1,22 @@
+[Unit]
+Description=TX3 isolated Blocky experiment
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+ExecStart=/opt/tx3-home-test/blocky --config /opt/tx3-home-test/blocky-test.yml
+Restart=no
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+UMask=0077
+MemoryAccounting=yes
+CPUAccounting=yes
