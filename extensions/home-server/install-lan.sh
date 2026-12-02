@@ -6,7 +6,7 @@ umask 077
   echo 'Usage: sudo bash install-lan.sh TX3_PRIVATE_IPV4 ROUTER_PRIVATE_IPV4 --activate-lan' >&2; exit 2; }
 cd -- "$(dirname -- "$0")"
 tx=$1 router=$2
-for cmd in python3 ip nft systemctl dig ss flock; do command -v "$cmd" >/dev/null; done
+for cmd in python3 ip iptables iptables-restore systemctl dig ss flock; do command -v "$cmd" >/dev/null; done
 exec 9>/run/lock/tx3-home-test.lock
 flock -n 9
 systemctl is-active --quiet tx3-blocky-test.service
@@ -23,9 +23,12 @@ dir=/opt/tx3-home-server
 cfg=/etc/tx3-home-server
 unit=/etc/systemd/system/tx3-blocky.service
 for p in "$dir" "$cfg" "$unit"; do [[ ! -e $p && ! -L $p ]]; done
-! nft list table inet tx3_home_dns >/dev/null 2>&1
+! iptables -w 5 -S TX3_BLOCKY >/dev/null 2>&1
+[[ $tx == 192.168.31.11 && $router == 192.168.31.1 ]]
 # Abort on any existing port 53 listener; do not change system resolver.
-[[ -z $(ss -H -lntu 'sport = :53') ]] || { echo 'Port 53 in use; resolve separately' >&2; exit 1; }
+if ss -H -lntu 'sport = :53' | awk '$5 !~ /^127[.]0[.]0[.](53|54)(%lo)?:53$/ && $5 !~ /^\[::1\]:53$/ {bad=1} END {exit !bad}'; then
+  echo 'Unexpected port 53 listener; resolve separately' >&2; exit 1
+fi
 # Require trial metrics port to be released before production service starts.
 [[ -f /opt/tx3-home-test/blocky && ! -L /opt/tx3-home-test/blocky ]]
 created=0; rules=0; stopped=0
@@ -34,10 +37,12 @@ cleanup() {
   if (( rc )); then
     if (( created )); then
       systemctl disable --now tx3-blocky.service 2>/dev/null || true
-      rm -f -- "$unit"; rm -rf -- "$dir" "$cfg"
+      rm -f -- "$unit"
+      if (( rules )); then bash "$dir/firewall.sh" stop || true; rules=0; fi
+      rm -rf -- "$dir" "$cfg"
       systemctl daemon-reload || true
     fi
-    if (( rules )); then nft delete table inet tx3_home_dns || true; fi
+    if (( rules )); then bash "$dir/firewall.sh" stop || true; fi
     if (( stopped )); then systemctl start tx3-blocky-test.service || true; fi
   fi
 }
@@ -49,22 +54,13 @@ stopped=1
 created=1
 install -d -m 755 "$dir" "$cfg"
 install -m 755 /opt/tx3-home-test/blocky "$dir/blocky"
-install -m 644 notify.py status.py lan_tools.py "$dir/"
+install -m 644 notify.py status.py lan_tools.py firewall.sh "$dir/"
 sed "s/127.0.0.1:5353/$tx:53/" blocky-test.yml > "$cfg/blocky.yml"
 chmod 644 "$cfg/blocky.yml"
 install -m 644 tx3-blocky.service "$unit"
-# Filter all non-router sources to the bound DNS IP. Runtime only.
-nft -f - <<EOF
-table inet tx3_home_dns {
- chain input {
-  type filter hook input priority -5; policy accept;
-  ip daddr $tx ip saddr != $router udp dport 53 drop
-  ip daddr $tx ip saddr != $router tcp dport 53 drop
- }
-}
-EOF
+# Service applies firewall before binding DNS.
 rules=1
 systemctl daemon-reload
 systemctl start tx3-blocky.service
 systemctl is-active --quiet tx3-blocky.service
-echo 'LAN candidate started WITHOUT boot enable. Test DNS from router now. Runtime firewall is not persistent; do not enable autostart yet.'
+echo 'LAN candidate started WITHOUT boot enable. Test DNS from router now. Autostart remains disabled pending reboot and firewall UAT.'
