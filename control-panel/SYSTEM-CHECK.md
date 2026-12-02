@@ -68,3 +68,9 @@ Kiểm tra unit/log không chứa secrets trước khi gửi. Lấy nguyên văn
 - Grants chỉ tài khoản owner; SSH root check, nonroot accept trên thiết bị sở hữu. Owner xác nhận 4/4: SSH, ASF, Web Client 5252, router LAN. Không ghi email, IP thiết bị hay hostname tailnet vào baseline repo. Chưa thử tài khoản bị từ chối, root reauth hoặc reboot. ASF phụ thuộc bảo mật thiết bị/tài khoản; không mở public.
 - DERP Singapore, không ép direct/mở port router. RAM snapshot: 1.8 GiB tổng, 424 MiB used, 1.3 GiB available; daemon RSS 41652 KiB, SSH monitor child 24088 KiB (không cộng thành RAM riêng); CPU daemon 0.6% ở snapshot trước. Không có daemon trùng.
 - Không cần lặp lại các kiểm tra PASS trừ khi thay đổi cấu hình liên quan. Còn thiếu mục 2, network backend/firewall và mục 4, đặc biệt script backup thực tế đã che secrets.
+
+## 7. Kiểm kê capability thực tế — 2026-12-02
+- /etc/armbian-release VERSION/REVISION 26.11.0 (thay cho snapshot 26.11.4 chưa xác minh); S905w meson-gxl arm64, kernel 6.12.120-ophub; Python 3.11.2, systemd 252.39, armbian-config 26.8.0-trunk.426.1201.102830.
+- Cortex-A53 4 cores, 100–1200 MHz, schedutil; governors conservative ondemand userspace powersave performance schedutil; 49 C. eMMC 14.7G, root ext4 14G used 2.3G available 12G (17%), boot vfat 511M. zram0 swap 896.1M unused, lzo-rle; zram1 50M zstd.
+- NetworkManager 1.42.4 active, networkd inactive, resolved active; use nmcli for network capability. apt/python3/armbian-config/nmcli/networkctl/rclone present; nft/ufw not returned by command -v (firewall state not established). Rclone 1.60.1.
+- One failed unit, apparently tx3-backup.service (terminal truncation); backup timer still listed with next run tomorrow, monitor timer listed. Exact timer schedule, failure cause, script and restore evidence pending. Do not change timer or clear failure before diagnosis. TX3-00 remains in progress; TX3-01 prioritizes backup recovery and monthly retention.
