@@ -152,3 +152,6 @@ scp tx3:/home/hung/.config/rclone/rclone.conf "$dir\rclone.conf"
 `rclone.conf` chứa credentials quan trọng: mã hóa thư mục `TX3-Recovery` (BitLocker/VeraCrypt/vault), sao lưu bản thứ hai ở nơi an toàn, giữ mật khẩu crypt/salt riêng nếu muốn. Không để file công khai hoặc commit vào repo.
 
 Tiếp theo: [07 — Xử lý lỗi/khôi phục](../docs/07-RECOVERY.md).
+
+## Backup V2 candidate (2026-12-02)
+Source: backup.sh and systemd/ units. Modes: backup (default), sync (no ASF interruption), verify (no remote writes/prune). Baseline tx3-2026-12-02_030000.tar.gz is protected. Retention targets 2 local / 3 cloud plus baseline; TX3_PRUNE=1 is opt-in only after mock tests and owner UAT. No automatic pruning by default. Cloud failure preserves local archives. Existing live daily timer and script unchanged. Do not install until installer, rollback and retention tests are complete. Archive restore evidence is in ../control-panel/SYSTEM-CHECK.md. Keep rclone credentials and recovery keys outside repository.
