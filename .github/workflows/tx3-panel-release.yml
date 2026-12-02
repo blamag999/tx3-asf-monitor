@@ -1,9 +1,6 @@
 name: Publish TX3 Control Panel
 
 on:
-  push:
-    branches: [main]
-    paths: [control-panel/VERSION, recovery/VERSION]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +12,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main' && github.repository == 'blamag999/tx3-asf-monitor'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'blamag999/tx3-asf-monitor'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
