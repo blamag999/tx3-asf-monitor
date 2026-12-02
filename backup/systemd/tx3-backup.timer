@@ -1,0 +1,10 @@
+[Unit]
+Description=Monthly TX3 Backup
+
+[Timer]
+OnCalendar=*-*-01 03:00:00
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
