@@ -1,5 +1,10 @@
 #!/bin/sh
 set -eu
+case "${1:-}" in
+    "") [ "$#" -eq 0 ] || exit 2 ;;
+    --no-start) [ "$#" -eq 1 ] || exit 2 ;;
+    *) exit 2 ;;
+esac
 cd "$(dirname "$0")"
 name=tx3-asf-monitor
 install -d -m 755 "/opt/$name"
@@ -11,4 +16,6 @@ fi
 chmod 600 "/etc/$name/config.json"
 install -m 644 systemd/* /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now "$name.timer"
+if [ "$#" -eq 0 ]; then
+    systemctl enable --now "$name.timer"
+fi

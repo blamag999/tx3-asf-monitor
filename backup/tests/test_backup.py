@@ -1,5 +1,7 @@
 import fcntl
 import hashlib
+import io
+import json
 import os
 import shutil
 import subprocess
@@ -64,6 +66,7 @@ class BackupTest(unittest.TestCase):
         self.src = self.root / "source"
         self.src.mkdir()
         shutil.copytree(SOURCE / "systemd", self.src / "systemd")
+        shutil.copyfile(SOURCE / "registry.json", self.src / "registry.json")
         # Change only deployment addresses, the root gate and the fixed digest
         # in copies under the fixture. Commands and control flow stay intact.
         backup = (SOURCE / "backup.sh").read_text().replace(DIGEST, digest)
@@ -100,7 +103,7 @@ class BackupTest(unittest.TestCase):
 
     @staticmethod
     def names(directory):
-        return {p.name for p in directory.iterdir()}
+        return {p.name for p in directory.iterdir() if p.name != "status.json"}
 
     def seed(self):
         for month in range(1, 5):
@@ -151,6 +154,8 @@ class BackupTest(unittest.TestCase):
         self.seed()
         calls = self.run_script("backup.sh", "sync", TX3_PRUNE="0")
         self.assertNotIn("deletefile", calls)
+        status = json.loads((self.local / "status.json").read_text())
+        self.assertEqual(set(status["cloud"]), self.names(self.cloud))
         calls = self.run_script("backup.sh", "verify")
         for operation in ("copyto", "deletefile", "systemctl"):
             self.assertNotIn(operation, calls)
@@ -222,6 +227,74 @@ class BackupTest(unittest.TestCase):
                 for output in self.local.glob("tx3-*.tar.gz"):
                     if output.name != BASE:
                         output.unlink()
+
+    def test_registry_includes_panel_and_drop_ins(self):
+        paths = (
+            "etc/tx3-panel/panel-password",
+            "etc/tx3-panel-lan/certificate.pem",
+            "etc/systemd/system/tx3-panel.service.d/custom.conf",
+        )
+        for name in paths:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("synthetic configuration")
+        self.run_script("backup.sh", "backup")
+        snapshot, = (path for path in self.local.glob("*.tar.gz") if path.name != BASE)
+        with tarfile.open(snapshot, "r:gz") as data:
+            self.assertTrue(set(paths).issubset(data.getnames()))
+            manifest = json.load(data.extractfile(".tx3/manifest.json"))
+            self.assertEqual(manifest["archive"], snapshot.name)
+            self.assertIn("etc/tx3-panel", manifest["paths"])
+        self.stage_snapshot(snapshot, self.root / "staging")
+
+    def stage_snapshot(self, archive, destination, success=True):
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        result = subprocess.run(
+            ["python3", "-B", str(SOURCE.parent / "recovery" / "stage.py"), str(archive),
+             "--sha256", digest, "--stage", str(destination)],
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+        self.assertEqual(destination.exists(), success)
+
+    def test_stage_legacy_and_reject_unsafe_or_incomplete_archive(self):
+        legacy = self.root / "legacy.tar.gz"
+        registry = json.loads((SOURCE / "registry.json").read_text())
+        required = [path for entry in registry["services"].values() for path in entry["required"]]
+        for variant in ("valid", "missing", "traversal", "link", "special", "outside"):
+            with self.subTest(variant=variant):
+                with tarfile.open(legacy, "w:gz") as output:
+                    for path in required[:-1] if variant == "missing" else required:
+                        output.add(self.root / path, arcname=path)
+                    if variant in {"traversal", "link", "special", "outside"}:
+                        member = tarfile.TarInfo({
+                            "traversal": "opt/asf/config/../escape",
+                            "link": "etc/tx3-panel/link",
+                            "special": "etc/tx3-panel/fifo",
+                            "outside": "etc/shadow",
+                        }[variant])
+                        if variant == "link":
+                            member.type = tarfile.SYMTYPE
+                            member.linkname = "/etc"
+                        if variant == "special":
+                            member.type = tarfile.FIFOTYPE
+                        output.addfile(member, io.BytesIO())
+                self.stage_snapshot(legacy, self.root / variant, success=variant == "valid")
+
+
+    def test_installer_no_start(self):
+        calls = self.run_script("install.sh", "--no-start")
+        self.assertNotIn("systemctl start", calls)
+        self.assertEqual((self.root / "tx3-backup.timer").read_text(), "inactive")
+
+    def test_fresh_installer_no_start(self):
+        for path in V1_FILES:
+            (self.root / path).unlink()
+        (self.root / "opt/tx3-backup").rmdir()
+        calls = self.run_script("install.sh", "--fresh", "--no-start")
+        self.assertNotIn("systemctl start", calls)
+        self.assertNotIn("systemctl enable", calls)
+        self.assertTrue((self.root / "opt/tx3-backup/registry.json").is_file())
 
     def test_installer_success(self):
         self.run_script("install.sh")

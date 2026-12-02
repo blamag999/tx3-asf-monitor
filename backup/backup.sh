@@ -20,6 +20,7 @@ R=(rclone --config "$CONF" --tpslimit 1 --tpslimit-burst 1 --retries 3 --retries
 A=0
 M=0
 TMP=
+META=
 restore() {
     local rc=0
     if (( A )); then systemctl start asf.service && A=0 || rc=1; fi
@@ -31,20 +32,79 @@ cleanup() {
     trap - EXIT
     restore || rc=1
     if [[ -n "$TMP" ]]; then rm -f -- "$TMP"; fi
+    if [[ -n "$META" ]]; then rm -rf -- "$META"; fi
     exit "$rc"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 if [[ "$MODE" == backup ]]; then
-    required=(opt/asf/config opt/tx3-asf-monitor etc/tx3-asf-monitor var/lib/private/tx3-asf-monitor etc/systemd/system/asf.service etc/systemd/system/tx3-asf-monitor.service etc/systemd/system/tx3-asf-monitor.timer)
-    optional=(etc/ssh/sshd_config.d home/hung/.ssh/authorized_keys etc/systemd/resolved.conf.d etc/hostname etc/hosts opt/tx3-backup etc/systemd/system/tx3-backup.service etc/systemd/system/tx3-backup.timer)
+    registry=$(dirname -- "$0")/registry.json
+    paths=$(python3 - "$registry" <<'REGISTRY'
+import json
+import re
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    registry = json.load(source)
+if registry["schema"] != 1:
+    sys.exit("Unsupported backup registry schema")
+for service in registry["services"].values():
+    for policy in ("required", "optional"):
+        for path in service[policy]:
+            if not re.fullmatch(r"(?:[a-zA-Z0-9_@.-]+/)*[a-zA-Z0-9_@.-]+", path) or any(
+                component in {".", ".."} for component in path.split("/")
+            ):
+                sys.exit("Invalid backup registry path")
+            print(policy, path)
+REGISTRY
+    )
     files=()
-    for p in "${required[@]}"; do test -e "/$p"; files+=("$p"); done
-    for p in "${optional[@]}"; do if [[ -e "/$p" ]]; then files+=("$p"); fi; done
+    while read -r policy p; do
+        if [[ -e "/$p" ]]; then
+            files+=("$p")
+        elif [[ "$policy" == required ]]; then
+            echo "Missing required backup path: $p" >&2
+            exit 1
+        fi
+    done <<< "$paths"
+    (( ${#files[@]} > 0 ))
     FILE="$DIR/tx3-$(date +%Y-%m-%d_%H%M%S).tar.gz"
     [[ ! -e "$FILE" && ! -L "$FILE" ]]
     TMP=$(mktemp "$DIR/.archive.XXXXXX")
+    META=$(mktemp -d "$DIR/.metadata.XXXXXX")
+    mkdir "$META/.tx3"
+    cp -- "$registry" "$META/.tx3/registry.json"
+    python3 - "$META/.tx3/manifest.json" "$registry" "${FILE##*/}" "${files[@]}" <<'MANIFEST'
+import datetime
+import json
+import subprocess
+import sys
+
+destination, registry_file, archive, *paths = sys.argv[1:]
+with open(registry_file, encoding="utf-8") as source:
+    registry = json.load(source)
+units = {}
+for service in registry["services"].values():
+    for unit in service["units"]:
+        result = subprocess.run(
+            ["systemctl", "show", "--property=LoadState,UnitFileState,ActiveState,User,DynamicUser", unit],
+            capture_output=True, text=True, check=False,
+        )
+        units[unit] = dict(
+            line.split("=", 1) for line in result.stdout.splitlines() if "=" in line
+        )
+manifest = {
+    "schema": 1,
+    "archive": archive,
+    "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    "paths": paths,
+    "units": units,
+}
+with open(destination, "w", encoding="utf-8") as output:
+    json.dump(manifest, output, indent=2)
+    output.write("\n")
+MANIFEST
     monitor_state=$(systemctl show -p ActiveState --value tx3-asf-monitor.timer)
     asf_state=$(systemctl show -p ActiveState --value asf.service)
     for state in "$monitor_state" "$asf_state"; do
@@ -53,7 +113,8 @@ if [[ "$MODE" == backup ]]; then
     if [[ "$monitor_state" == active ]]; then M=1; systemctl stop tx3-asf-monitor.timer; fi
     systemctl stop tx3-asf-monitor.service
     if [[ "$asf_state" == active ]]; then A=1; systemctl stop asf.service; fi
-    tar -czf "$TMP" -C / "${files[@]}"
+    tar --exclude='__pycache__' --exclude='*.pyc' --exclude='*.log' \
+        --exclude='opt/asf/config/logs' -czf "$TMP" -C / "${files[@]}" -C "$META" .tx3
     tar -tzf "$TMP" >/dev/null
     mv -T -- "$TMP" "$FILE"
     TMP=
@@ -121,7 +182,27 @@ for n in "${remote_names[@]}"; do
     TMP=
 done
 echo "All local and cloud archives verified"
-if [[ "$MODE" == verify || "$PRUNE" == 0 ]]; then exit 0; fi
+publish_status() {
+    TMP=$(mktemp "$DIR/.status.XXXXXX")
+    python3 - "$TMP" "$@" <<'STATUS'
+import datetime
+import json
+import sys
+
+with open(sys.argv[1], "w", encoding="utf-8") as output:
+    json.dump({
+        "verified_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "cloud": sys.argv[2:],
+    }, output)
+    output.write("\n")
+STATUS
+    mv -T -- "$TMP" "$DIR/status.json"
+    TMP=
+}
+if [[ "$MODE" == verify || "$PRUNE" == 0 ]]; then
+    publish_status "${remote_names[@]}"
+    exit 0
+fi
 
 count=0
 for ((i=${#local_names[@]}-1; i>=0; i--)); do
@@ -131,12 +212,16 @@ for ((i=${#local_names[@]}-1; i>=0; i--)); do
     if (( count > 2 )); then rm -- "$DIR/$n"; fi
 done
 
+retained_cloud=("$BASE")
 count=0
 for n in "${remote_names[@]}"; do
     [[ "$n" == "$BASE" ]] && continue
     count=$((count+1))
     if (( count > 3 )) && [[ ! -e "$DIR/$n" && ! -L "$DIR/$n" ]]; then
         "${R[@]}" deletefile "$REMOTE$n"
+    else
+        retained_cloud+=("$n")
     fi
 done
+publish_status "${retained_cloud[@]}"
 echo "Retention complete"

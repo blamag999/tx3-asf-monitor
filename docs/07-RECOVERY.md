@@ -82,3 +82,25 @@ Chỉ phục hồi các file có thể đối chiếu, quyền/chủ sở hữu 
 - Không cần reboot định kỳ nếu dịch vụ và nhiệt độ bình thường.
 
 Tiếp: [08 — Nghiệm thu](08-ACCEPTANCE.md). Phương án một lệnh đã chốt được ghi tại [09 — Thiết kế phục hồi tự động](09-TX3-RECOVERY-DESIGN.md). Hướng dẫn trên vẫn là quy trình hiện hành.
+
+## Kiểm kê và kiểm chứng snapshot trong thư mục staging
+
+Chạy `sudo bash recovery/inventory.sh` trên TX3 để lấy một lượt thông tin về
+phiên bản gói, unit, timer và quyền file. Script chỉ in metadata. Danh sách
+`pending_inventory` trong `backup/registry.json` ghi các dịch vụ cần đối chiếu
+trước khi xác định dữ liệu phục hồi.
+
+Snapshot mới mang `.tx3/manifest.json` và `.tx3/registry.json`. Manifest ghi
+đường dẫn được chọn và trạng thái systemd tại thời điểm sao lưu. Archive cũ
+vẫn dùng được với quy trình xác minh và retention hiện hành.
+
+Có thể kiểm tra hoặc giải nén archive vào một thư mục staging mới bằng
+`python3 recovery/stage.py ARCHIVE --sha256 TRUSTED_DIGEST --stage NEW_DIRECTORY`.
+Lấy SHA-256 từ nguồn độc lập đã xác minh. Bỏ `--stage` để chỉ kiểm tra. Công cụ
+dùng registry từ bộ mã đang chạy, kiểm tra dữ liệu bắt buộc và từ chối symlink,
+hard link, file đặc biệt, đường dẫn vượt thư mục và file ngoài registry.
+File trong staging chỉ cấp quyền truy cập cho người chạy lệnh.
+
+Có thể dùng `--no-start` với installer Monitor và Panel, và
+`--fresh --no-start` với Backup trên thiết bị mới đã đặt baseline đúng SHA-256.
+Xem trạng thái nghiệm thu trong [08 — Acceptance](08-ACCEPTANCE.md).

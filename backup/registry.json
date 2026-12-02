@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "services": {
+    "asf": {
+      "source": "https://github.com/JustArchiNET/ArchiSteamFarm/releases",
+      "version_policy": "stable compatible Linux ARM64",
+      "units": ["asf.service"],
+      "required": ["opt/asf/config", "etc/systemd/system/asf.service"],
+      "optional": ["etc/systemd/system/asf.service.d"]
+    },
+    "monitor": {
+      "source": "https://github.com/blamag999/tx3-asf-monitor",
+      "version_policy": "retain installed code until its source commit can be verified",
+      "units": ["tx3-asf-monitor.service", "tx3-asf-monitor.timer"],
+      "required": ["opt/tx3-asf-monitor", "etc/tx3-asf-monitor", "var/lib/private/tx3-asf-monitor", "etc/systemd/system/tx3-asf-monitor.service", "etc/systemd/system/tx3-asf-monitor.timer"],
+      "optional": ["etc/systemd/system/tx3-asf-monitor.service.d", "etc/systemd/system/tx3-asf-monitor.timer.d"]
+    },
+    "panel": {
+      "source": "https://github.com/blamag999/tx3-asf-monitor/releases",
+      "version_policy": "signed Control Panel release",
+      "units": ["tx3-panel.service", "tx3-panel-helper.socket", "tx3-panel-helper@.service"],
+      "required": [],
+      "optional": ["etc/tx3-panel", "etc/tx3-panel-lan", "etc/tx3-panel-release.pub", "var/lib/tx3-panel-update/status.json", "etc/systemd/system/tx3-panel.service", "etc/systemd/system/tx3-panel-helper.socket", "etc/systemd/system/tx3-panel-helper@.service", "etc/systemd/system/tx3-panel.service.d", "etc/systemd/system/tx3-panel-helper.socket.d", "etc/systemd/system/tx3-panel-helper@.service.d"]
+    },
+    "backup": {
+      "source": "https://github.com/blamag999/tx3-asf-monitor",
+      "version_policy": "retain installed code until its source commit can be verified",
+      "units": ["tx3-backup.service", "tx3-backup.timer"],
+      "required": [],
+      "optional": ["opt/tx3-backup", "etc/systemd/system/tx3-backup.service", "etc/systemd/system/tx3-backup.timer", "etc/systemd/system/tx3-backup.service.d", "etc/systemd/system/tx3-backup.timer.d"]
+    },
+    "host": {
+      "source": "existing Armbian installation",
+      "units": [],
+      "required": [],
+      "optional": ["etc/ssh/sshd_config.d", "home/hung/.ssh/authorized_keys", "etc/systemd/resolved.conf.d", "etc/hostname", "etc/hosts"]
+    }
+  },
+  "pending_inventory": ["openvpn", "vnstat", "tailscale", "cron", "rc-local", "custom scripts"]
+}

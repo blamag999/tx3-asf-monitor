@@ -174,10 +174,7 @@ def validate(payload):
         return [RUN, "--quiet", "--wait", "--collect", "--unit=tx3-panel-journal-clean",
                 "--property=RuntimeMaxSec=80s", "/usr/bin/journalctl", "--vacuum-time=30d"], 90
     if action == "backup-inventory":
-        return [RUN, "--quiet", "--wait", "--pipe", "--collect", "--unit=tx3-panel-backup-list",
-                "--property=RuntimeMaxSec=30s", "/usr/bin/rclone", "--config",
-                "/home/hung/.config/rclone/rclone.conf", "--tpslimit", "1",
-                "lsf", "--files-only", "backupcrypt:"], 40
+        return [], 0
     if action == "backup":
         return [SYSTEMCTL, "start", "tx3-backup.service"], 1850
     if action in ("backup-sync", "backup-verify"):
@@ -201,12 +198,20 @@ def execute(payload):
             raise ValueError("unexpected response")
         return {"usage": usage[1].decode("ascii")}
     if action == "backup-inventory":
-        local = sorted(item.name for item in Path("/var/backups/tx3").iterdir()
+        backup_dir = Path("/var/backups/tx3")
+        local = sorted(item.name for item in backup_dir.glob("tx3-*.tar.gz")
                        if ARCHIVE.fullmatch(item.name) and item.is_file() and not item.is_symlink())
-        result = subprocess.run(command, env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout, check=True)
-        cloud = sorted(name for name in result.stdout.decode().splitlines() if ARCHIVE.fullmatch(name))
-        return {"local": local[-30:], "cloud": cloud[-30:]}
+        try:
+            with (backup_dir / "status.json").open(encoding="utf-8") as report:
+                status = json.loads(report.read(65536))
+        except FileNotFoundError:
+            return {"local": local[-30:], "cloud": [], "cloud_known": False}
+        cloud = status["cloud"]
+        if not isinstance(cloud, list) or not all(
+            isinstance(name, str) and ARCHIVE.fullmatch(name) for name in cloud
+        ):
+            raise ValueError("invalid cached backup inventory")
+        return {"local": local[-30:], "cloud": sorted(cloud)[-30:], "cloud_known": True}
     if action.startswith("package-"):
         result = subprocess.run(command, env={"LC_ALL": "C"}, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, timeout=timeout, check=True)

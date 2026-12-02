@@ -49,3 +49,11 @@ Dữ liệu dưới đây đã được người vận hành quan sát trên **T
 - Script backup/root service hiện tại chưa nằm trong repo, cần thu thập/kiểm chứng trên thiết bị trước khi công bố là bộ cài có thể tái tạo hoàn toàn.
 
 **Nguyên tắc:** một lệnh `systemctl is-active` là trạng thái service tại một thời điểm, không thay thế chứng cứ functional test. Không xem mục chưa kiểm chứng là PASS.
+
+## Recovery
+
+- Phần chuẩn bị gồm registry, metadata snapshot, kiểm tra và giải nén staging
+  cùng chế độ cài đặt không khởi động dịch vụ.
+- Kiểm kê trực tiếp còn chờ kết nối SSH tới TX3. Bản kê hiện dựa trên tài liệu
+  bàn giao và cần đối chiếu với cấu hình thực tế.
+- **FULL DEVICE RECOVERY UAT DEFERRED**. Chưa chạy phục hồi trên thiết bị hoặc ổ thử.

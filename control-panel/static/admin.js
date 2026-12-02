@@ -25,7 +25,7 @@ const adminCopy = {
     start:"Bắt đầu", stop:"Dừng", restart:"Khởi động lại", enable:"Bật tự khởi động", disable:"Tắt tự khởi động",
     install:"Cài", remove:"Gỡ", plan:"Xem thay đổi", absent:"Chưa cài", noChanges:"Không có thay đổi.",
     refused:"Kế hoạch vượt giới hạn cho phép.", runBackup:"Tạo bản sao lưu", sync:"Đồng bộ", verify:"Xác minh",
-    archiveList:"Danh sách bản sao", journal:"Dung lượng journal", clean:"Dọn dẹp", cleanConfirm:"Dọn journal lưu trữ quá 30 ngày", failed:"Unit lỗi",
+    archiveList:"Danh sách bản sao", backupRecovery:"Sao lưu & phục hồi", recoveryGuide:"Hướng dẫn phục hồi", cloudUnknown:"Chưa có kết quả xác minh", latestArchive:"Snapshot đã xác minh gần nhất", baseline:"Baseline", baselineMissing:"Thiếu baseline", journal:"Dung lượng journal", clean:"Dọn dẹp", cleanConfirm:"Dọn journal lưu trữ quá 30 ngày", failed:"Unit lỗi",
     working:"Đang thực hiện…", done:"Đã hoàn tất.", error:"Thao tác thất bại. Kiểm tra trạng thái trên TX3.",
     confirm:"Xác nhận thao tác: ", busy:"Đang có thao tác khác. Thử lại sau.", monitor:"Lịch Monitor",
     readOnly:"Thông tin chỉ đọc", available:"Chưa có dữ liệu", refresh:"Làm mới"
@@ -54,7 +54,7 @@ const adminCopy = {
     start:"Start", stop:"Stop", restart:"Restart", enable:"Enable", disable:"Disable",
     install:"Install", remove:"Remove", plan:"Review changes", absent:"Not installed", noChanges:"No changes.",
     refused:"The plan exceeds the allowed changes.", runBackup:"Create backup", sync:"Sync", verify:"Verify",
-    archiveList:"List archives", journal:"Journal disk usage", clean:"Clean up", cleanConfirm:"Remove archived journal files older than 30 days", failed:"Failed units",
+    archiveList:"List archives", backupRecovery:"Backup & recovery", recoveryGuide:"Recovery guide", cloudUnknown:"No verification result yet", latestArchive:"Latest verified snapshot", baseline:"Baseline", baselineMissing:"Baseline missing", journal:"Journal disk usage", clean:"Clean up", cleanConfirm:"Remove archived journal files older than 30 days", failed:"Failed units",
     working:"Working…", done:"Completed.", error:"The action failed. Check the host for details.",
     confirm:"Confirm action: ", busy:"Another action is running. Try again later.", monitor:"Monitor schedule",
     readOnly:"Read-only information", available:"Unavailable", refresh:"Refresh"
@@ -210,8 +210,17 @@ async function runAction(action, args, label, confirmAction = false, afterPlan =
       if (result.state === "running") continue;
       if (result.state !== "succeeded") throw new Error();
       if (result.local && result.cloud) {
-        report(area, label, "good", "Local\n" + (result.local.join("\n") || "—") +
-               "\nCloud\n" + (result.cloud.join("\n") || "—"));
+        const cloudKnown = result.cloud_known !== false;
+        const cloud = cloudKnown ? result.cloud.join("\n") || "—" : tr("cloudUnknown");
+        const latest = cloudKnown ? result.cloud.at(-1) || "—" : "—";
+        const baseline = "tx3-2026-12-02_030000.tar.gz";
+        const baselineReady = result.local.includes(baseline) && result.cloud.includes(baseline);
+        const baselineStatus = cloudKnown && !baselineReady ? tr("baselineMissing") :
+          tr("baseline") + " · " + (baselineReady ? "OK" : "—");
+        report(area, label, baselineReady ? "good" : "warn",
+          tr("latestArchive") + " · " + latest + "\n" + baselineStatus + "\nLocal (" + result.local.length + ")\n" +
+          (result.local.join("\n") || "—") + "\nCloud" +
+          (cloudKnown ? " (" + result.cloud.length + ")" : "") + "\n" + cloud);
       } else if (result.changes) {
         report(area, label, result.allowed ? "good" : "bad", (result.allowed ? "" : tr("refused") + "\n") +
                (result.changes.join("\n") || tr("noChanges")));
@@ -220,7 +229,7 @@ async function runAction(action, args, label, confirmAction = false, afterPlan =
       } else {
         report(area, label, "good", result.usage ? tr("journal") + " " + result.usage : tr("done"));
       }
-      await loadAdmin(true);
+      if (action !== "backup-inventory") await loadAdmin(true);
       return afterPlan && result.allowed ? result.changes : null;
     }
   } catch {

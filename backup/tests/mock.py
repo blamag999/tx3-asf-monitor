@@ -50,7 +50,12 @@ elif command == "systemctl":
     unit = values[-1] if values else operation
     state = root / unit
     if operation == "show":
-        print(state.read_text())
+        if "--value" in values:
+            print(state.read_text())
+        else:
+            print("LoadState=" + ("loaded" if state.exists() else "not-found"))
+            if state.exists():
+                print("ActiveState=" + state.read_text())
     elif operation == "is-enabled":
         print("enabled")
     elif operation == "is-active":
@@ -76,7 +81,7 @@ elif command == "install":
         sys.exit(1)
     os.execv("/usr/bin/install", ["install", *args])
 elif command == "tar":
-    if failure == "tar" and args[0] == "-czf":
+    if failure == "tar" and "-czf" in args:
         sys.exit(1)
     os.execv("/usr/bin/tar", ["tar", *args])
 else:

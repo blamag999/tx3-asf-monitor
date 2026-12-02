@@ -19,8 +19,10 @@ jobs_idle() {
     fi
 }
 jobs_idle
+no_start=0
 case "${1:-install}" in
     install) [[ $# -le 1 ]];;
+    --no-start) [[ $# == 1 ]] || exit 2; no_start=1 ;;
     uninstall)
         [[ $# == 2 && "$2" == --confirm ]] || { echo "Use uninstall --confirm" >&2; exit 2; }
         systemctl disable --now tx3-panel.service
@@ -104,6 +106,11 @@ mv -T -- "$stage" "$app"
 for unit in "${units[@]}"; do install -m 644 "systemd/$unit" "$unit_path/"; done
 systemd-analyze verify "${units[@]/#/$unit_path/}"
 systemctl daemon-reload
+if (( no_start )); then
+    rollback_needed=0
+    printf 'Control Panel files installed. Previous files: %s\n' "$old"
+    exit 0
+fi
 systemctl enable --now tx3-panel.service
 for attempt in {1..20}; do
     if curl --noproxy '*' -fsS --max-time 2 http://127.0.0.1:8780/ -o /dev/null 2>/dev/null; then
