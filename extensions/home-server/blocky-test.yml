@@ -1,0 +1,31 @@
+# Test only: loopback, alternate port; never changes host DNS.
+upstreams:
+  groups:
+    default:
+      - https://1.1.1.1/dns-query
+      - https://1.0.0.1/dns-query
+bootstrapDns:
+  - tcp+udp:1.1.1.1
+ports:
+  dns: "127.0.0.1:5353"
+  http: "127.0.0.1:4000"
+blocking:
+  denylists:
+    ads:
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt
+  clientGroupsBlock:
+    default:
+      - ads
+  loading:
+    refreshPeriod: 24h
+    strategy: failOnError
+caching:
+  maxItemsCount: 4096
+  prefetching: false
+queryLog:
+  type: none
+log:
+  level: warn
+  privacy: true
+prometheus:
+  enable: true
