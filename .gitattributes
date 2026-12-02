@@ -4,3 +4,5 @@
 *.service text eol=lf
 *.timer text eol=lf
 *.socket text eol=lf
+extensions/home-server/** text eol=lf
+control-panel/** text eol=lf
