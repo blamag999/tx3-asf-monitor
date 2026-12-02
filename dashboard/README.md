@@ -19,7 +19,7 @@ Google Apps Script Web App độc lập, **chỉ đọc**, nằm trong repo TX3.
 
 ## Thêm nguồn dữ liệu tương lai
 1. Thêm `NEW_SHEET_ID` vào Script Properties; thêm hàm `hubReadNew_(sheetId)` trong `New.gs`. Tuyệt đối không đọc token từ frontend.
-2. Thêm một mục `HUB_MODULES` trong Config.gs và một cặp trong ánh xạ reader. Nếu module không dùng Sheets, adapter sử dụng UrlFetchApp với credential trong Script Properties và chỉ trả JSON đã lọc.
+2. Thêm một mục `HUB_MODULES` trong Config.gs và một cặp trong ánh xạ reader. Với thiết kế hiện tại, chỉ hỗ trợ các module liệt kê tĩnh trong Config.gs, không nạp plugin từ ngoài. Nếu module không dùng Sheets, adapter sử dụng UrlFetchApp với credential trong Script Properties và chỉ trả JSON đã lọc.
 3. Trả object `{updatedAt: <milliseconds | null>, metrics: {cpu,ram,temp,...}, details: { ... }}`. Các trường không có phải là null, không bịa 0. Trạng thái stale dựa trên thời điểm lấy mẫu, không dựa vào thời điểm render.
 4. UI chỉ hiển thị metrics đã biết; nếu cần metrics mới, bổ sung tên và đơn vị trong `Hub.html`. Không tạo hệ thống plugin/registry phức tạp.
 

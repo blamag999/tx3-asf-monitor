@@ -2,6 +2,10 @@
 
 Giám sát TX3 Mini chạy Armbian và ArchiSteamFarm qua Google Sheets.
 
+## Dashboard chung
+
+- [Personal Monitoring Hub (TX3 + CR8806, Apps Script)](dashboard/README.md) — mã nguồn và hướng dẫn mở rộng nguồn dữ liệu.
+
 ## Tài liệu theo module
 
 - [Bắt đầu từ A–Z](docs/README.md)

@@ -24,7 +24,7 @@ function hubReadTx3_(sheetId) {
   const bots = Array.isArray(last.asf.bots) ? last.asf.bots : [];
   return {
     updatedAt: last.t * 1000,
-    metrics: { cpu: n(last.m.cpu), ram: n(last.m.ram), temp: n(last.m.temp) },
+    metrics: { cpu: n(last.m.cpu), ram: n(last.m.ram) !== null && n(last.m.ramTotal) > 0 ? Math.round(10000 * last.m.ram / last.m.ramTotal) / 100 : null, temp: n(last.m.temp) },
     details: { device: last.device, bots: bots.length, asfVersion: last.asf.Version || null,
       botList: bots.map(b => ({ name: b.BotName || '', remaining: n(b.remaining) })) }
   };
