@@ -1,0 +1,103 @@
+name: Publish TX3 Control Panel
+
+on:
+  push:
+    branches: [main]
+    paths: [control-panel/VERSION]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tx3-panel-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && github.repository == 'blamag999/tx3-asf-monitor'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out release commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Check release version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag=$(cat control-panel/VERSION)
+          if [[ ! "$tag" =~ ^panel-v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ ]]; then
+            echo "::error::Invalid control-panel/VERSION"
+            exit 1
+          fi
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Check all panel tags so an older manual run cannot move Latest backward.
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/panel-v" --jq '.[].ref')
+          latest=$(printf '%s\n' "$tags" | sed -nE 's!^refs/tags/(panel-v[0-9]+\.[0-9]+\.[0-9]+)$!\1!p' | sort -V | tail -n1)
+          if [[ -n "$latest" && "$tag" != "$latest" &&
+                $(printf '%s\n' "$latest" "$tag" | sort -V | tail -n1) != "$tag" ]]; then
+            echo "::error::Version $tag is older than existing tag $latest"
+            exit 1
+          fi
+          existing=$(git ls-remote --refs origin "refs/tags/$tag")
+          if [[ -n "$existing" ]]; then
+            git fetch --no-tags origin "refs/tags/$tag"
+            if [[ $(git rev-parse 'FETCH_HEAD^{commit}') != "$GITHUB_SHA" ]]; then
+              echo "::error::Existing tag $tag points to a different commit"
+              exit 1
+            fi
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run targeted panel tests
+        if: steps.version.outputs.publish == 'true'
+        run: python3 -B -m unittest discover -s control-panel/tests -v
+
+      - name: Package and sign
+        if: steps.version.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          SIGNING_KEY: ${{ secrets.TX3_PANEL_SIGNING_KEY }}
+          EXPECTED_FINGERPRINT: ${{ vars.TX3_PANEL_SIGNING_KEY_SHA256 }}
+        shell: bash
+        run: |
+          if [[ -z "$SIGNING_KEY" || ! "$EXPECTED_FINGERPRINT" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Configure TX3_PANEL_SIGNING_KEY and TX3_PANEL_SIGNING_KEY_SHA256."
+            exit 1
+          fi
+          umask 077
+          keydir=$(mktemp -d)
+          trap 'rm -rf -- "$keydir"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$keydir/private.pem"
+          openssl pkey -in "$keydir/private.pem" -pubout -out "$keydir/public.pem"
+          actual=$(openssl pkey -pubin -in "$keydir/public.pem" -outform DER | sha256sum)
+          if [[ "${actual%% *}" != "$EXPECTED_FINGERPRINT" ]]; then
+            echo "::error::Signing key does not match the TX3 public key fingerprint."
+            exit 1
+          fi
+          asset="$RUNNER_TEMP/tx3-control-$TAG.tar.gz"
+          git archive --format=tar.gz --output="$asset" "$GITHUB_SHA" control-panel/
+          openssl dgst -sha256 -sign "$keydir/private.pem" -out "$asset.sig" "$asset"
+          openssl dgst -sha256 -verify "$keydir/public.pem" -signature "$asset.sig" "$asset"
+
+      - name: Publish signed release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
+        run: |
+          asset="$RUNNER_TEMP/tx3-control-$TAG.tar.gz"
+          gh release create "$TAG" "$asset" "$asset.sig" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --latest --title "TX3 Control Panel ${TAG#panel-}" --generate-notes

@@ -98,6 +98,33 @@ Chép **chỉ khóa công khai** lên TX3. Trên TX3, cài khóa đó:
 sudo install -o root -g root -m 644 "$HOME/tx3-panel-release.pub" /etc/tx3-panel-release.pub
 ```
 
+### Tự động phát hành bằng GitHub Actions
+
+Workflow **Publish TX3 Control Panel** chạy khi `control-panel/VERSION` thay đổi
+trên `main`. GitHub tạo gói, ký, xác minh và phát hành Release tại đúng commit.
+Workflow không sửa Release đã tồn tại. Commit không đổi phiên bản sẽ không
+phát hành. Có thể chạy thủ công trên `main` qua **Actions → Publish TX3
+Control Panel → Run workflow**.
+
+Thiết lập một lần từ nơi quản lý khóa đã cài public key tương ứng trên TX3.
+Ví dụ, trên Termux đã đăng nhập GitHub CLI:
+
+```bash
+(
+  set -euo pipefail
+  repo=blamag999/tx3-asf-monitor
+  keys="$HOME/.tx3-release"
+  fingerprint=$(openssl pkey -pubin -in "$keys/tx3-panel-release.pub" -outform DER | sha256sum)
+  gh secret set TX3_PANEL_SIGNING_KEY --repo "$repo" < "$keys/private.pem"
+  gh variable set TX3_PANEL_SIGNING_KEY_SHA256 --repo "$repo" --body "${fingerprint%% *}"
+)
+```
+
+GitHub Secrets giữ khóa riêng để ký trên runner. Biến SHA-256 là dấu vân tay
+công khai của khóa TX3 tin cậy. Nếu không muốn lưu khóa riêng trong GitHub,
+dùng quy trình ký thủ công bên dưới. Không cần PAT để workflow xuất bản.
+Sau khi Release xuất hiện, TX3 vẫn chỉ cài khi owner bấm **Cài bản mới**.
+
 ### Tạo bản phát hành
 
 1. Cập nhật `control-panel/VERSION` thành một tag lớn hơn bản đã cài, ví dụ
