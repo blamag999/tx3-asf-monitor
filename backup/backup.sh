@@ -66,27 +66,33 @@ echo "All local archives verified"
 # Verify is read-only. Retention is deliberately opt-in until UAT.
 if [[ "$MODE" == verify || "${TX3_PRUNE:-0}" != 1 ]]; then exit 0; fi
 inventory=$("${R[@]}" lsf --files-only "$REMOTE")
-printf '%s\n' "$inventory" | grep -Fxq "$BASE"
+grep -Fxq "$BASE" <<< "$inventory"
 mapfile -t remote_names < <(printf '%s\n' "$inventory" | grep -E '^tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.tar\.gz$' | LC_ALL=C sort -ru)
-# Retain newest three cloud archives, plus baseline. Only delete cloud
-# candidates whose local bytes were verified in this run.
+mapfile -t sorted < <(printf '%s\n' "${local_names[@]}" | LC_ALL=C sort -ru)
+# Validate the three retained cloud archives before any deletion.
 count=0
 for n in "${remote_names[@]}"; do
     [[ "$n" == "$BASE" ]] && continue
     count=$((count+1))
-    (( count > 3 )) || continue
-    if [[ -f "$DIR/$n" ]]; then
-        "${R[@]}" cat "$REMOTE$n" | cmp - "$DIR/$n"
-        "${R[@]}" deletefile "$REMOTE$n"
-    fi
+    (( count <= 3 )) || break
+    "${R[@]}" cat "$REMOTE$n" | tar -tzf - >/dev/null
 done
-mapfile -t sorted < <(printf '%s\n' "${local_names[@]}" | LC_ALL=C sort -ru)
+# Remove older local copies only while their verified cloud copy exists.
 count=0
 for n in "${sorted[@]}"; do
     [[ "$n" == "$BASE" ]] && continue
     count=$((count+1))
     (( count > 2 )) || continue
-    # Never remove a local archive without a currently verified cloud copy.
     "${R[@]}" cat "$REMOTE$n" | cmp - "$DIR/$n"
     rm -- "$DIR/$n"
+done
+# Prune only cloud-only archives outside the retained set. Never remove
+# a remote archive still present locally (e.g. clock skew).
+count=0
+for n in "${remote_names[@]}"; do
+    [[ "$n" == "$BASE" ]] && continue
+    count=$((count+1))
+    (( count > 3 )) || continue
+    [[ ! -e "$DIR/$n" ]] || continue
+    "${R[@]}" deletefile "$REMOTE$n"
 done
