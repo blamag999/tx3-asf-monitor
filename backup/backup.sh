@@ -1,16 +1,18 @@
 #!/bin/bash
 set -Eeuo pipefail
 umask 077
-DIR=/var/backups/tx3
-CONF=/home/hung/.config/rclone/rclone.conf
+DIR=${TX3_BACKUP_DIR:-/var/backups/tx3}
+CONF=${TX3_RCLONE_CONF:-/home/hung/.config/rclone/rclone.conf}
 REMOTE=backupcrypt:
 BASE=tx3-2026-12-02_030000.tar.gz
 MODE=${1:-backup}
 case "$MODE" in backup|sync|verify) ;; *) exit 2;; esac
-exec 9>/run/lock/tx3-backup.lock
+exec 9>"${TX3_LOCK:-/run/lock/tx3-backup.lock}"
 flock -n 9 || exit 1
 test -r "$CONF"
 test -f "$DIR/$BASE"
+test ! -L "$DIR/$BASE"
+echo "bd2c440f8de3ae5db05dd93852e0b24454a104eca1d7186c9927139fca927841  $DIR/$BASE" | sha256sum -c -
 R=(rclone --config "$CONF" --tpslimit 1 --tpslimit-burst 1 --retries 3 --retries-sleep 60s --low-level-retries 5 --contimeout 15s --timeout 60s)
 A=0
 M=0
@@ -56,6 +58,7 @@ for p in "$DIR"/tx3-*.tar.gz; do
     [[ "$n" =~ ^tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.tar\.gz$ ]] || continue
     [[ -f "$p" && ! -L "$p" ]] || exit 1
     local_names+=("$n")
+    tar -tzf "$p" >/dev/null
     if [[ "$MODE" != verify ]]; then
         "${R[@]}" copyto --immutable "$p" "$REMOTE$n"
     fi
@@ -67,6 +70,8 @@ echo "All local archives verified"
 if [[ "$MODE" == verify || "${TX3_PRUNE:-0}" != 1 ]]; then exit 0; fi
 inventory=$("${R[@]}" lsf --files-only "$REMOTE")
 grep -Fxq "$BASE" <<< "$inventory"
+# Reject duplicate names (Drive permits them).
+[[ -z "$(printf '%s\n' "$inventory" | sort | uniq -d)" ]] || exit 1
 mapfile -t remote_names < <(printf '%s\n' "$inventory" | grep -E '^tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.tar\.gz$' | LC_ALL=C sort -ru)
 mapfile -t sorted < <(printf '%s\n' "${local_names[@]}" | LC_ALL=C sort -ru)
 # Validate the three retained cloud archives before any deletion.
