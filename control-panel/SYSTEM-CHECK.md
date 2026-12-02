@@ -82,3 +82,6 @@ Kiểm tra unit/log không chứa secrets trước khi gửi. Lấy nguyên văn
 
 ## 9. Backup recovery — 2026-12-02 10:30 +07
 Owner confirmed ASF/monitor active, backup timer enabled, default Drive client ID; remote listing recovered. Manual copy and rclone check --one-way --download returned 4 matching files, 0 differences, exit 0. Local/cloud recovery PASS; restore not tested. Proposed protected baseline: tx3-2026-12-02_030000.tar.gz; keep all four until V2 retention and restore are verified. Monthly timer and V2 script not yet installed.
+
+## 10. Baseline restore evidence — 2026-12-02
+Owner downloaded/decrypted baseline tx3-2026-12-02_030000.tar.gz from backupcrypt, SHA256 local/cloud identical bd2c440f8de3ae5db05dd93852e0b24454a104eca1d7186c9927139fca927841, cmp passed, temporary extraction passed, all seven required paths present. Archive restore PASS; bare-metal recovery not tested. Protect baseline on both local/cloud. V2 implementation and monthly timer remain pending.
