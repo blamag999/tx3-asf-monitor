@@ -47,6 +47,13 @@ def main():
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     now = int(time.time())
     values, counters = metrics.collect(state.get('counters', {}), cfg['interface'])
+    # Optional local extension; missing service is not a collector failure.
+    try:
+        with urllib.request.urlopen('http://127.0.0.1:4000/metrics', timeout=1) as response:
+            raw = response.read(262145)
+        values['dnsAvailable'] = 1 if len(raw) <= 262144 and b'# HELP ' in raw else 0
+    except (OSError, ValueError):
+        values['dnsAvailable'] = 0
     sample = dict(device=cfg['device'], id=uuid.uuid4().hex, at=now, metrics=values,
                   asf=asf.collect(cfg.get('ipc_password')))
     pending = [p for p in state.get('pending', []) if now - p['at'] < 86400]
