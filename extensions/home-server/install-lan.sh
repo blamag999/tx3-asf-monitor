@@ -49,6 +49,7 @@ stopped=1
 created=1
 install -d -m 755 "$dir" "$cfg"
 install -m 755 /opt/tx3-home-test/blocky "$dir/blocky"
+install -m 644 notify.py status.py lan_tools.py "$dir/"
 sed "s/127.0.0.1:5353/$tx:53/" blocky-test.yml > "$cfg/blocky.yml"
 chmod 644 "$cfg/blocky.yml"
 install -m 644 tx3-blocky.service "$unit"
