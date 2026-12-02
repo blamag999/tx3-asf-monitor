@@ -93,6 +93,9 @@ TX3_RCLONE_CONF=/etc/tx3-backup/rclone.conf /opt/tx3-backup/backup.sh verify
 
 systemd-analyze verify /etc/systemd/system/{asf.service,tx3-asf-monitor.service,tx3-asf-monitor.timer,tx3-panel.service,tx3-backup.timer}
 systemctl daemon-reload
+if [[ -f "$stage/opt/AdGuardHome/AdGuardHome.yaml" ]]; then
+    bash "$script_dir/restore-adguard.sh" "$stage"
+fi
 systemctl start asf.service tx3-panel.service
 systemctl is-active --quiet asf.service
 systemctl is-active --quiet tx3-panel.service

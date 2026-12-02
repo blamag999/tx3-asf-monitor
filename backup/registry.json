@@ -46,6 +46,7 @@
       "optional": [
         "etc/tx3-panel",
         "etc/tx3-panel-lan",
+        "etc/tx3-panel-adguard",
         "etc/tx3-panel-release.pub",
         "var/lib/tx3-panel-update/status.json",
         "etc/systemd/system/tx3-panel.service",

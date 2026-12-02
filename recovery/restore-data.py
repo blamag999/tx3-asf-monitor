@@ -17,8 +17,10 @@ DATA = {
     "var/lib/private/tx3-asf-monitor": (0o700, 0o600),
     "etc/tx3-panel": (0o700, 0o600),
     "etc/tx3-panel-lan": (0o750, 0o640),
+    "etc/tx3-panel-adguard": (0o750, 0o640),
 }
 PUBLIC_LAN = {"config.json", "server.key", "server.crt"}
+PANEL_ADGUARD = {"adguard.json"}
 UNITS = {
     "asf.service", "tx3-asf-monitor.timer", "tx3-asf-monitor.service",
     "tx3-panel.service", "tx3-panel-helper.socket", "tx3-panel-helper@.service",
@@ -64,7 +66,7 @@ def apply_data(stage, user, group):
             continue
         uid = pwd.getpwnam(user).pw_uid if name == "opt/asf/config" else 0
         gid = grp.getgrnam(group).gr_gid if uid else 0
-        if name == "etc/tx3-panel-lan":
+        if name in ("etc/tx3-panel-lan", "etc/tx3-panel-adguard"):
             gid = grp.getgrnam("tx3-panel").gr_gid
         for directory in [source, *(path for path in source.rglob("*") if path.is_dir())]:
             target = Path("/") / directory.relative_to(stage)
@@ -76,6 +78,8 @@ def apply_data(stage, user, group):
                 mode = file_mode
                 file_gid = gid
                 if name == "etc/tx3-panel-lan" and path.name not in PUBLIC_LAN:
+                    mode, file_gid = 0o600, 0
+                elif name == "etc/tx3-panel-adguard" and path.name not in PANEL_ADGUARD:
                     mode, file_gid = 0o600, 0
                 put(path, Path("/") / path.relative_to(stage), mode, uid, file_gid)
     for name in ("collector.py", "asf.py", "metrics.py"):
