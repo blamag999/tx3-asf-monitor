@@ -300,6 +300,8 @@ function render() {
 }
 
 function showNotice(key) {
+  const noticeNode = el("notice");
+  (csrf ? el("main") : el("login-feedback")).appendChild(noticeNode);
   notice = key;
   el("notice").textContent = key ? t(key) : "";
   el("notice").hidden = !key;
