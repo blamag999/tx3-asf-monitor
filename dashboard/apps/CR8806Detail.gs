@@ -57,7 +57,7 @@ function hubCr8806Detail_(sheetId) {
     for (let k = rawTrend.length - 1; k >= 0; k--) {
       if (!rawTrend[k].compacted) { lastHw = rawTrend[k]; break; }
     }
-    const newestTs = rawTrend[rawTrend.length - 1].ts;
+    const newestTs = lastHw.ts;
     const ageMin = Math.max(0, Math.round((nowSec - newestTs) / 60));
     latest = {
       iso: lastHw.iso,
@@ -79,7 +79,7 @@ function hubCr8806Detail_(sheetId) {
   const dailyList = [];
   const dLast = daily.getLastRow();
   if (dLast > 1) {
-    const start = Math.max(2, dLast - 29);
+    const start = Math.max(2, dLast - 61);
     const rows = daily.getRange(start, 1, dLast - start + 1, 6).getValues();
     for (let i = 0; i < rows.length; i++) {
       const dk = sheetDateText_(rows[i][0], 'yyyy-MM-dd');

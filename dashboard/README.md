@@ -30,3 +30,9 @@ Không sao chép file trong modules/cr8806/legacy hoặc monitor/apps/ingest và
 - Chưa chạy trên Google Apps Script thực tế. Cần xác minh schema V4 CR8806, metadata baseline, timezone, quyền truy cập, biểu đồ và navigation. Không tuyên bố đã nghiệm thu runtime.
 - Không thêm trigger/cache hay database mới; trang tổng quan đọc mẫu gần nhất, trang chi tiết đọc theo logic dashboard gốc. CR8806 không có lock chung với collector ở project khác, có thể đọc lệch thời điểm khi collector đang cập nhật; làm mới để đối chiếu.
 - Giữ hai dashboard cũ cho tới khi xác minh kết quả.
+
+## Personal Hub v2 — một trang
+
+Cập nhật từ v1: thay nội dung **Config.gs, Hub.html, TX3Detail.gs, CR8806Detail.gs**. Giữ nguyên Script Properties và deployment, chọn New version. Các file TX3Detail.html và CR8806Detail.html không còn được gọi; có thể xóa khỏi Apps Script sau khi xác nhận v2. TX3.gs và CR8806.gs cũ cũng không còn được gọi. Chỉ cần bốn file trên cho v2. Không xóa các collector hoặc dashboard gốc.
+
+Sidebar điều hướng trong trang; nền tối mặc định, nền sáng tùy chọn. TX3/ASF cập nhật 60 giây, router 5 phút, dừng polling khi tab ẩn. Lưu lượng eth0 vẫn được tính trong snapshot nhưng không hiển thị. Biểu đồ lưu lượng router theo ngày, không giả lập dữ liệu theo giờ. Các module tương lai đăng ký trong HUB_MODULES và bổ sung renderer trong Hub.html. Chưa kiểm thử browser/Apps Script thật. Các phần cảnh báo tổng hợp, liên kết quản trị và tiến độ ASF theo phần trăm trong mockup chưa có nguồn/cấu hình xác thực nên không hiển thị số liệu giả.
