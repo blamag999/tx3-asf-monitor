@@ -85,15 +85,20 @@
       ]
     },
     "homeServer": {
-      "source": "https://github.com/blamag999/tx3-asf-monitor",
-      "version_policy": "restore configuration only after verifying compatible binary and explicit LAN activation",
+      "source": "https://github.com/AdguardTeam/AdGuardHome",
+      "version_policy": "Restore compatible pinned ARM64 binary before enabling; preserve configuration secrets in protected backup",
       "units": [
-        "tx3-blocky.service"
+        "AdGuardHome.service",
+        "tx3-adguard-firewall.service"
       ],
       "required": [],
       "optional": [
-        "etc/tx3-home-server",
-        "etc/systemd/system/tx3-blocky.service"
+        "opt/AdGuardHome/AdGuardHome.yaml",
+        "opt/AdGuardHome/data/filters",
+        "etc/systemd/system/AdGuardHome.service",
+        "etc/systemd/system/AdGuardHome.service.d",
+        "etc/systemd/system/tx3-adguard-firewall.service",
+        "usr/local/sbin/tx3-adguard-firewall"
       ]
     }
   },
