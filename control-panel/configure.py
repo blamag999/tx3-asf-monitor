@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from access import LAN_DIR, LAN_PORT, PREFIX, lan_interface, protect, verifier
+from adguard import ADGUARD_DIR, ADGUARD_URL, CREDENTIALS_PATH
 
 PASSWORD = Path("/etc/tx3-panel/panel-password")
 
@@ -126,6 +127,21 @@ def enable_lan(address):
     print(f"Public LAN CA: {ca}")
 
 
+def configure_adguard(url):
+    username = input("AdGuard Home username: ").strip()
+    password = getpass.getpass("AdGuard Home password: ")
+    if not username or not password:
+        raise ValueError("Username and password are required")
+    panel_group = grp.getgrnam("tx3-panel").gr_gid
+    ADGUARD_DIR.mkdir(mode=0o750, exist_ok=True)
+    os.chown(ADGUARD_DIR, 0, panel_group)
+    ADGUARD_DIR.chmod(0o750)
+    payload = json.dumps({"url": url, "web_url": url, "username": username, "password": password}).encode("utf-8")
+    atomic_write(CREDENTIALS_PATH, payload, 0o640, panel_group)
+    subprocess.run(["/usr/bin/systemctl", "restart", "tx3-panel.service"], check=True)
+    print("AdGuard Home API credentials saved")
+
+
 def main():
     command = argparse.ArgumentParser()
     commands = command.add_subparsers(dest="mode", required=True)
@@ -133,6 +149,9 @@ def main():
     enable = commands.add_parser("lan")
     enable.add_argument("address")
     commands.add_parser("disable-lan")
+    adguard = commands.add_parser("adguard")
+    adguard.add_argument("--url", default=ADGUARD_URL)
+    commands.add_parser("disable-adguard")
     args = command.parse_args()
     if os.geteuid() != 0:
         command.error("Run using sudo")
@@ -142,10 +161,16 @@ def main():
             set_password()
         elif args.mode == "lan":
             enable_lan(args.address)
-        else:
+        elif args.mode == "disable-lan":
             (LAN_DIR / "config.json").unlink(missing_ok=True)
             subprocess.run(["/usr/bin/systemctl", "restart", "tx3-panel.service"], check=True)
             print("LAN HTTPS disabled")
+        elif args.mode == "adguard":
+            configure_adguard(args.url)
+        else:
+            CREDENTIALS_PATH.unlink(missing_ok=True)
+            subprocess.run(["/usr/bin/systemctl", "restart", "tx3-panel.service"], check=True)
+            print("AdGuard Home API credentials removed")
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         raise SystemExit(str(error)) from error
 

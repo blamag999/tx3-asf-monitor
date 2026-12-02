@@ -11,8 +11,8 @@ def main():
     state = Path("/run/tx3-home-status")
     state.mkdir(mode=0o700, exist_ok=True)
     previous = state / "services.json"
-    units = ("tx3-blocky.service", "tailscaled.service", "asf.service",
-             "tx3-asf-monitor.timer", "tx3-backup.timer")
+    units = ("AdGuardHome.service", "tx3-adguard-firewall.service", "tailscaled.service",
+             "asf.service", "tx3-asf-monitor.timer", "tx3-backup.timer")
     current = {u: subprocess.run(["systemctl","is-active",u], text=True,
                 capture_output=True, timeout=3).stdout.strip() for u in units}
     old = json.loads(previous.read_text()) if previous.exists() else {}

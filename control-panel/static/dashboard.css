@@ -214,3 +214,27 @@ meter::-moz-meter-bar { border-radius: 99px; background: var(--accent); }
 .service-table th { width: 23%; text-align: left; font-weight: 600; }
 .service-table td:nth-child(2) { width: 33%; }
 .service-table td:last-child { width: 44%; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* AdGuard Home summary card */
+.adguard-card { grid-column: 1 / -1; }
+.adguard-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; }
+.adguard-version { font-size: .8rem; font-variant-numeric: tabular-nums; }
+.adguard-link {
+  display: inline-flex; align-items: center; min-height: 36px; padding: .28rem .65rem;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--raised);
+  color: var(--accent); text-decoration: none; font-size: .85rem; font-weight: 650;
+}
+.adguard-link:hover, .adguard-link:active { border-color: var(--accent); }
+.adguard-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; margin-top: .65rem; }
+.adguard-stat {
+  display: flex; flex-direction: column; gap: .18rem; padding: .55rem .65rem;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--input); min-width: 0;
+}
+.adguard-stat > span { font-size: .8rem; }
+.adguard-value { font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-width: 880px) {
+  .adguard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .adguard-stats { grid-template-columns: 1fr; }
+}

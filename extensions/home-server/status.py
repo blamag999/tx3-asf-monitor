@@ -1,29 +1,40 @@
 #!/usr/bin/env python3
-"""Read local Blocky metrics, emit compact status; no network listener or disk writes."""
+"""Read local AdGuard Home service and endpoint status; no credentials or disk writes."""
 import json
-import re
-import urllib.request
+import socket
 import subprocess
 
-def collect():
-    result = {"blocky": "unknown", "metrics": {}}
+DNS_HOST = "192.168.31.11"
+DNS_PORT = 53
+WEB_PORT = 3003
+
+
+def unit_state(unit):
     try:
-        result["blocky"] = subprocess.run(
-            ["systemctl", "is-active", "tx3-blocky-test.service"],
-            capture_output=True, text=True, timeout=3).stdout.strip() or "unknown"
-        with urllib.request.urlopen("http://127.0.0.1:4000/metrics", timeout=3) as response:
-            data = response.read(262145)
-        if len(data) > 262144:
-            raise ValueError("metrics too large")
-        # Only unlabeled counters; never export client addresses or domains.
-        for line in data.decode().splitlines():
-            m = re.fullmatch(r"(blocky_[a-zA-Z0-9_]+) ([0-9]+(?:\.[0-9]+)?)", line)
-            if m and any(word in m[1] for word in ("total", "cache", "blocking")):
-                result["metrics"][m[1]] = float(m[2])
-        result["metricsAvailable"] = True
-    except (OSError, ValueError, subprocess.SubprocessError):
-        result["metricsAvailable"] = False
-    return result
+        return subprocess.run(
+            ["systemctl", "is-active", unit],
+            capture_output=True, text=True, timeout=3,
+        ).stdout.strip() or "unknown"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
+def tcp_open(host, port):
+    try:
+        with socket.create_connection((host, port), timeout=2):
+            return True
+    except OSError:
+        return False
+
+
+def collect():
+    return {
+        "adguard": unit_state("AdGuardHome.service"),
+        "firewall": unit_state("tx3-adguard-firewall.service"),
+        "dnsAvailable": tcp_open(DNS_HOST, DNS_PORT),
+        "webAvailable": tcp_open(DNS_HOST, WEB_PORT),
+    }
+
 
 if __name__ == "__main__":
     print(json.dumps(collect(), allow_nan=False))

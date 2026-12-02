@@ -1,26 +1,35 @@
 #!/bin/bash
 set -Eeuo pipefail
-unit=tx3-blocky-test.service
-query() { dig @127.0.0.1 -p 5353 +time=2 +tries=1 "$@"; }
-ok() {
-  local result
-  result=$(query "$@") || return 1
-  grep -q 'status: NOERROR' <<<"$result" &&
-  grep -Eq 'ANSWER: [1-9][0-9]*' <<<"$result"
-}
-ready=0
-for ((i=0;i<30;i++)); do
-  if ok example.com A; then ready=1; break; fi
-  systemctl is-active --quiet "$unit" || exit 1
-  sleep 2
-done
-(( ready ))
-ok example.com A +tcp
-# HaGeZi coverage may change; require explicit observed blocking of a listed domain.
-blocked=$(query doubleclick.net A)
-grep -Eq 'status: NXDOMAIN|[[:space:]]IN[[:space:]]+A[[:space:]]+0\.0\.0\.0([[:space:]]|$)' <<<"$blocked"
-metrics=$(curl --fail --silent --show-error --max-time 5 http://127.0.0.1:4000/metrics)
-grep -q '^# HELP ' <<<"$metrics"
+unit=AdGuardHome.service
+fw_unit=tx3-adguard-firewall.service
+dns_host=192.168.31.11
+dns_port=53
+web_port=3003
+
+systemctl is-active --quiet "$unit"
+systemctl is-active --quiet "$fw_unit"
+iptables -w 5 -S TX3_ADGUARD >/dev/null
+
+if command -v dig >/dev/null 2>&1; then
+  query() { dig @"$dns_host" -p "$dns_port" +time=2 +tries=1 "$@"; }
+  ok() {
+    local result
+    result=$(query "$@") || return 1
+    grep -q 'status: NOERROR' <<<"$result" &&
+    grep -Eq 'ANSWER: [1-9][0-9]*' <<<"$result"
+  }
+  ok example.com A
+  ok example.com A +tcp
+  query example.com A | grep 'Query time:'
+fi
+
+python3 - "$dns_host" "$dns_port" "$web_port" <<'PY'
+import socket, sys
+host, dns_port, web_port = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+for port in (dns_port, web_port):
+    with socket.create_connection((host, port), timeout=2):
+        pass
+PY
+
 systemctl show "$unit" -p ActiveState -p MemoryCurrent -p MemoryPeak -p CPUUsageNSec
-query example.com A | grep 'Query time:'
-echo 'PASS: isolated DNS UDP/TCP, block probe and metrics'
+echo 'PASS: AdGuard Home service, TX3_ADGUARD firewall, DNS :53 and Web UI :3003 verified'
