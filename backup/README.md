@@ -1,6 +1,6 @@
 # 06 — Sao lưu Google Drive mã hóa bằng Rclone Crypt
 
-**Backup V2** chạy ngày 1 hằng tháng lúc 03:00 theo giờ TX3, với `Persistent=true`. Local `/var/backups/tx3` giữ baseline và 2 bản mới nhất. Remote Rclone Crypt `backupcrypt:` giữ baseline và 3 bản mới nhất. Mã triển khai ở commit `db952733335c40f24d59f2cf90df3143048628dc`. Kiểm thử targeted PASS 10/10. Trạng thái thiết bị ghi tại [SYSTEM-CHECK.md](../control-panel/SYSTEM-CHECK.md#11-backup-v2--tx3-01).
+**Backup V2** chạy ngày 1 hằng tháng lúc 03:00 theo giờ TX3, với `Persistent=true`. Local `/var/backups/tx3` giữ baseline và 2 bản mới nhất. Remote Rclone Crypt `backupcrypt:` giữ baseline và 3 bản mới nhất. Mã triển khai ở commit `db952733335c40f24d59f2cf90df3143048628dc`. Kiểm thử targeted PASS 10/10 trên cloud và TX3. **TX3-01 đã nghiệm thu và đóng ngày 02/12/2026.** Kết quả thiết bị ghi tại [SYSTEM-CHECK.md](../control-panel/SYSTEM-CHECK.md#11-backup-v2--tx3-01).
 
 **Phạm vi:** sao lưu **cấu hình và state**, không phải image nguyên eMMC, không sao lưu nhị phân ASF, distro, kernel hay toàn bộ thư mục home. Sau lỗi eMMC phải cài lại OS/ASF và khôi phục file cần thiết.
 
@@ -22,26 +22,18 @@ rclone config
 
 Chọn `n` (new remote), tên `gdrive`, storage `drive`, dùng tài khoản Google của bạn, cấp scope **drive.file** như cấu hình hiện tại. Vì TX3 headless, nếu rclone không thể mở browser, thực hiện hướng dẫn `rclone authorize "drive"` **trên Windows với Rclone cài sẵn** rồi paste token lên TX3 thông qua terminal; không paste token lên chat/GitHub. **Chỉ dùng đúng lệnh authorize và chuỗi scope do phiên rclone config trên TX3 yêu cầu**; các bản Rclone có thể yêu cầu tham số bổ sung.
 
-Bản nghiệm thu đang dùng OAuth Client mặc định của Rclone; trong quá trình cấu hình từng gặp HTTP 403 `RATE_LIMIT_EXCEEDED` (quota dự án dùng chung), sau đó upload thành công khi hạ tốc độ request. Tạo OAuth Client riêng là **tùy chọn**, không cần làm khi đang ổn định.
-
-Tạo thư mục `TX3-Backup` trên Google Drive qua browser; kiểm quyền bằng:
+TX3 dùng OAuth Client ID riêng loại Desktop app ở chế độ Production, với scope `drive.file`. Khi đổi OAuth client, scope này có thể không thấy thư mục do client cũ tạo. Tạo và liệt kê thư mục bằng chính remote đã cấp quyền:
 
 ```bash
+rclone mkdir gdrive:TX3-Backup-V2
 rclone lsd gdrive:
 ```
 
-Nếu scope `drive.file` không thấy thư mục tạo qua browser, tạo thư mục thông qua chính remote:
-
-```bash
-rclone mkdir gdrive:TX3-Backup
-rclone lsd gdrive:
-```
-
-Nếu đã có thư mục, **không tự tạo thêm thư mục trùng tên**; sử dụng ID/root_folder_id nếu cần sau khi đối chiếu.
+TX3 đã chuyển sang thư mục `TX3-Backup-V2`. Khi chuyển kho, giữ kho cũ đến khi baseline và các archive cần giữ đều đã qua xác minh ở kho mới.
 
 ## 3. Thêm remote mã hóa `backupcrypt`
 
-Chạy `rclone config` → New remote → tên `backupcrypt` → loại `crypt` → remote gốc `gdrive:TX3-Backup`. Bật filename encryption và directory-name encryption theo lựa chọn trong phiên cài đặt. Sinh **mật khẩu crypt mạnh** và **salt riêng**, cất độc lập với file Rclone config; mất cả hai thì không thể khôi phục.
+Chạy `rclone config` → New remote → tên `backupcrypt` → loại `crypt` → remote gốc `gdrive:TX3-Backup-V2`. Bật filename encryption và directory-name encryption theo lựa chọn trong phiên cài đặt. Sinh **mật khẩu crypt mạnh** và **salt riêng**, cất độc lập với file Rclone config; mất cả hai thì không thể khôi phục.
 
 ```bash
 rclone lsd backupcrypt:
@@ -115,7 +107,7 @@ fi
 
 Chạy `python3 -B -m unittest discover -s backup/tests -v` tại gốc repo. Bộ test dùng archive tổng hợp và systemctl/Rclone giả lập cho các ca lỗi. Ca tích hợp Crypt dùng Rclone thật với kho tạm trên đĩa.
 
-Khi Drive trả quota/HTTP 403, giữ archive local và chạy lại `sync` sau khi API phục hồi. Dùng `verify` để xác minh độc lập. Client ID Drive mặc định và cấu hình Crypt hiện hữu được giữ. Luôn đối chiếu exit code của lệnh với log và inventory.
+Khi Drive trả quota/HTTP 403, giữ archive local và chạy lại `sync` sau khi API phục hồi. Dùng `verify` để xác minh độc lập. Lỗi quota trên dự án dùng chung đã được xử lý trên TX3 bằng OAuth client riêng. Kho mới vẫn dùng Rclone Crypt. Luôn đối chiếu exit code của lệnh với log và inventory.
 
 ## 7. Cất cấu hình giải mã trên Windows
 

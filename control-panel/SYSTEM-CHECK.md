@@ -89,6 +89,9 @@ Owner downloaded/decrypted baseline tx3-2026-12-02_030000.tar.gz from backupcryp
 ## 11. Backup V2 — TX3-01
 - Checkpoint nguồn `0a44b8db77f4737f443de761750c837db0cd5e81` khớp HEAD và `origin/main` khi bắt đầu. Commit triển khai Backup V2: `db952733335c40f24d59f2cf90df3143048628dc`.
 - Cloud PASS 10/10 với `python3 -B -m unittest discover -s backup/tests -v`. Sáu chu kỳ retention, baseline, quota/verify/inventory lỗi hoặc trùng tên, lock, khôi phục dịch vụ, rollback installer và Rclone Crypt trên kho tạm đều đã kiểm tra. Bash syntax và lịch systemd PASS; lịch cho ngày 1 lúc 03:00 (+07) trong ba tháng kế tiếp. Không dùng archive thật để thử xóa.
-- Giữ bằng chứng đã có: Drive verify 4/4 ở mục 9 và restore baseline 7/7 ở mục 10. Giữ Rclone Crypt và Drive Client ID mặc định.
-- Chưa triển khai trên TX3. SSH từ cloud đến máy trên LAN bị từ chối kết nối. Chưa xác nhận timer V2, ASF/Monitor, sync/verify V2, baseline hai kho, retention, danh sách unit hoặc trạng thái lỗi trên thiết bị.
-- Owner chạy [khối cài đặt và nghiệm thu](../backup/README.md#5-cài-đặt-và-nghiệm-thu-trên-tx3), ghi đường dẫn bản sao V1 và kết quả. TX3-01 còn mở. Checkpoint kế tiếp sau khi đạt tiêu chí là TX3-02 — Control Panel Core.
+- Owner cài V2 trên TX3 ngày 02/12/2026. Targeted tests trên thiết bị PASS 10/10. Cấu hình V1 đã lưu tại `/var/backups/tx3-v1-config.Ti84YK`.
+- Timer backup enabled và active, chạy ngày 1 hằng tháng lúc 03:00 (+07), `Persistent=yes`. Lần chạy kế tiếp được hệ thống báo là 01/01/2027 lúc 03:00 (+07). ASF và timer Monitor đều active.
+- Client Drive mặc định tiếp tục gặp HTTP 403 do quota. Owner dùng OAuth client riêng ở chế độ Production, giữ scope `drive.file` và Rclone Crypt, chuyển cấu hình chính sang kho `TX3-Backup-V2` sau kiểm tra chỉ đọc. Cấu hình Rclone cũ được sao lưu trên TX3.
+- Sync với retention bật và verify sau đồng bộ đều PASS trên cấu hình chính. Baseline `tx3-2026-12-02_030000.tar.gz` khớp SHA-256 và nội dung giữa hai kho. Local giữ baseline cùng các bản `004550`, `005047`. Cloud giữ thêm bản `003208`. Dùng lại bằng chứng restore baseline 7/7 ở mục 10.
+- Journal xác nhận trạng thái failed còn lưu từ lỗi quota ngày 02/12 lúc 03:00 (+07). Owner reset trạng thái sau khi sync/verify PASS. Kết quả cuối: service `Type=oneshot`, `ActiveState=inactive`, `Result=success`. Danh sách unit backup chỉ có service static và timer enabled.
+- **TX3-01 DONE** theo kết quả owner gửi từ TX3. Lượt chạy tự động đầu tiên theo lịch tháng vẫn ở tương lai. Checkpoint kế tiếp là **TX3-02 — Control Panel Core**.

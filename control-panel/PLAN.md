@@ -2,7 +2,7 @@
 Ngày lập: 2026-12-02. Trạng thái: PLANNED, chưa triển khai. Thiết bị mục tiêu đầu tiên: Tanix TX3 Mini S905W, Armbian Bookworm ARM64.
 
 ## 1. Quyết định và phạm vi
-- Đã chốt: backup ngày 1 mỗi tháng lúc 03:00 (giờ địa phương); giữ khả năng backup thủ công khi thay đổi cấu hình. Lịch V2 đã qua kiểm tra; chờ cài trên TX3.
+- Đã chốt: backup ngày 1 mỗi tháng lúc 03:00 (giờ địa phương); giữ khả năng backup thủ công khi thay đổi cấu hình. Lịch V2 đã được cài và nghiệm thu trên TX3.
 - Đã chốt: giữ baseline cố định và 2 bản gần nhất local, baseline và 3 bản gần nhất cloud; mã hóa Rclone Crypt, kiểm tra toàn vẹn trước khi prune, upload bù khi lỗi.
 - Control Panel là giao diện quản trị Armbian tổng quát, ASF/Monitor/Backup là module bổ sung. Google Dashboard lịch sử và ASF UI tiếp tục độc lập.
 - Ưu tiên native, không Docker, không Node runtime, Python stdlib + HTML/CSS/JS thuần, không CDN/database mới. Tiếng Việt/Anh, responsive desktop/mobile, một bộ cài. Mục tiêu RAM backend dưới 30 MiB khi hoạt động, đo thực tế; socket activation và idle exit là phương án cần xác minh.
@@ -41,8 +41,8 @@ Ngày lập: 2026-12-02. Trạng thái: PLANNED, chưa triển khai. Thiết b�
 | ID | Công việc | Trạng thái | Gate |
 |---|---|---|---|
 | TX3-00 | Kiểm kê hệ thống theo SYSTEM-CHECK.md | IN PROGRESS (Tailscale PASS) | Có output thực tế, không secrets |
-| TX3-01 | Backup V2, installer, lịch tháng, baseline/retention | Mã và test PASS; chờ cài và nghiệm thu trên TX3 | Timer, ASF/Monitor, sync/verify, baseline, retention và trạng thái lỗi thực tế |
-| TX3-02 | Core backend, auth, privileged helper, job/audit | PENDING | Unauthorized/CSRF/injection bị chặn; không root web |
+| TX3-01 | Backup V2, installer, lịch tháng, baseline/retention | DONE — nghiệm thu trên TX3 | Timer, ASF/Monitor, sync/verify, baseline, retention và trạng thái lỗi thực tế |
+| TX3-02 | Core backend, auth, privileged helper, job/audit | CHECKPOINT KẾ TIẾP | Unauthorized/CSRF/injection bị chặn; không root web |
 | TX3-03 | Dashboard tài nguyên responsive | PENDING | Số đo đối chiếu Linux; desktop/mobile |
 | TX3-04 | Quản lý systemd | PENDING | Active/enabled đúng; protected units không bị tắt |
 | TX3-05 | Cấu hình Armbian/mạng/phần cứng/lưu trữ | PENDING | Capability detection; rollback mạng; unsupported ẩn/disable |
@@ -66,4 +66,6 @@ Có thể song song phần UI và backend sau khi TX3-00 xác định capability
 
 2026-12-02: Tailscale baseline và owner UAT 4/4 PASS, xem SYSTEM-CHECK.md mục 6 (commit e071b8c). TX3-00 còn kiểm kê OS/capabilities, network backend/firewall, units/timers và script backup thực tế. Tiếp theo hoàn tất các mục còn thiếu, rồi TX3-01 (lịch tháng, retention/verify/restore) và TX3-02. Không đổi timer hoặc triển khai panel lên thiết bị trước gate tương ứng. Không lặp lại Tailscale UAT nếu cấu hình không đổi.
 
-2026-12-02: TX3-01 hoàn tất mã Backup V2 và installer tại commit `db952733335c40f24d59f2cf90df3143048628dc`, targeted tests PASS 10/10. Cloud không có đường SSH vào TX3. Retention đã bật mặc định trong mã V2; thiết bị chưa áp dụng. Tái sử dụng bằng chứng Drive verify 4/4 và restore baseline 7/7. Giữ TX3-01 mở đến khi owner chạy [cài đặt và nghiệm thu](../backup/README.md#5-cài-đặt-và-nghiệm-thu-trên-tx3). Checkpoint kế tiếp sau nghiệm thu là **TX3-02 — Control Panel Core**.
+2026-12-02: **TX3-01 DONE**. Owner triển khai Backup V2 từ commit `db952733335c40f24d59f2cf90df3143048628dc`. Targeted tests PASS 10/10 trên cloud và TX3. Timer tháng, sync/verify, baseline, retention và trạng thái service thực tế đều PASS. TX3 dùng Rclone Crypt với OAuth client riêng và scope `drive.file` sau lỗi quota của client mặc định. [Bằng chứng nghiệm thu](SYSTEM-CHECK.md#11-backup-v2--tx3-01).
+
+**Checkpoint kế tiếp: TX3-02 — Control Panel Core.**
