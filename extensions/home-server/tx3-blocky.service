@@ -6,7 +6,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 DynamicUser=yes
+ExecStartPre=+/bin/bash /opt/tx3-home-server/firewall.sh start
 ExecStart=/opt/tx3-home-server/blocky --config /etc/tx3-home-server/blocky.yml
+ExecStopPost=+/bin/bash /opt/tx3-home-server/firewall.sh stop
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes
