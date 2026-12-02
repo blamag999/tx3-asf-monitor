@@ -1,7 +1,8 @@
 [Unit]
 Description=TX3 Control Panel Core
 Requires=tx3-panel-helper.socket
-After=tx3-panel-helper.socket
+Wants=network-online.target
+After=tx3-panel-helper.socket network-online.target
 
 [Service]
 User=tx3-panel

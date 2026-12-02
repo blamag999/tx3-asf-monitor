@@ -1,11 +1,11 @@
 # TX3 Control Panel Core
 
-Control Panel cung cấp giao diện quản trị và API JSON cho quản trị viên qua SSH tunnel. Backend dùng Python
+Control Panel cung cấp giao diện quản trị và API JSON cho quản trị viên qua SSH tunnel hoặc HTTPS nội bộ sau khi cấu hình. Backend dùng Python
 stdlib và chạy dưới user riêng `tx3-panel`. Core đã nghiệm thu trên TX3 ngày 02/12/2026. [Kết quả nghiệm thu](SYSTEM-CHECK.md#12-control-panel-core--tx3-02). Dashboard hiển thị CPU, RAM/swap/ZRAM, lưu trữ, phần cứng, nhiệt độ, Mạng/Tailscale và dịch vụ bằng tiếng Việt hoặc tiếng Anh.
 
 ## Quyền truy cập
 
-- HTTP chỉ bind `127.0.0.1:8780`. Dùng đúng địa chỉ này ở đầu client của tunnel.
+- HTTP qua SSH tunnel bind `127.0.0.1:8780`. HTTPS LAN tùy chọn bind IPv4 LAN đã cấu hình ở cổng `9443` và chỉ nhận kết nối từ cùng subnet.
 - Đăng nhập bằng khóa riêng của panel. Session tồn tại tối đa 30 phút và dùng
   cookie HttpOnly, SameSite=Strict. Các POST kiểm tra Host và Origin. POST sau
   khi đăng nhập cũng yêu cầu token CSRF.
@@ -40,6 +40,32 @@ Khi cần kiểm tra khóa đăng nhập, đọc `/etc/tx3-panel/panel-password`
 SSH riêng với `sudo`. Giữ khóa ngoài lịch sử lệnh và chat. Trên thiết bị client
 mở tunnel với `ssh -N -L 127.0.0.1:8780:127.0.0.1:8780 tx3`. Dùng tên SSH đã
 thiết lập cho TX3 nếu khác `tx3`.
+
+## HTTPS nội bộ và khóa truy cập
+
+Sau khi cập nhật lên `panel-v1.1.2` hoặc mới hơn, SSH vào TX3 một lần.
+Đặt cụm mật khẩu riêng tối thiểu 12 ký tự. Lệnh hỏi và xác nhận ngay trong
+terminal. Panel lưu bản băm PBKDF2 và khởi động lại, làm hết hạn các phiên cũ.
+Nếu quên khóa, owner có thể chạy lại lệnh qua SSH.
+
+```bash
+sudo /usr/bin/python3 -B /opt/tx3-panel/configure.py password
+```
+
+Bật HTTPS với IPv4 đang gán cho TX3. Ví dụ với địa chỉ LAN
+`192.168.31.11`:
+
+```bash
+sudo /usr/bin/python3 -B /opt/tx3-panel/configure.py lan 192.168.31.11
+sudo cat /etc/tx3-panel-lan/ca.crt > "$HOME/tx3-panel-lan-ca.crt"
+```
+
+Cài chứng chỉ công khai `tx3-panel-lan-ca.crt` vào kho CA trên thiết bị
+truy cập, rồi mở `https://192.168.31.11:9443/`. Trên Samsung, tìm **Cài
+chứng chỉ CA** trong **Bảo mật và quyền riêng tư**. Chỉ chép tệp CA công
+khai. Khóa ký CA nằm trên TX3. Nếu IP LAN đổi, chạy lại lệnh `lan` với
+IP mới để cấp lại chứng chỉ máy chủ bằng cùng CA. Nếu muốn tắt HTTPS LAN,
+chạy `sudo /usr/bin/python3 -B /opt/tx3-panel/configure.py disable-lan`.
 
 ## Dashboard
 

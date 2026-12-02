@@ -1,10 +1,10 @@
-"""Loopback HTTP API for an administrator connected through an SSH tunnel."""
-import hmac
+"""Loopback HTTP and optional LAN HTTPS control panel."""
 import json
 import logging
 import os
 import re
 import secrets
+import selectors
 import socket
 import time
 from collections import OrderedDict
@@ -14,6 +14,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from access import lan_listener, verifier
 from admin import ARCHIVE, inventory, validate
 from resources import Resources
 from update import update_info
@@ -83,7 +84,11 @@ def run_job(job_id, path, payload):
 class Panel(HTTPServer):
     def __init__(self, address, password, helper_path):
         super().__init__(address, Handler)
-        self.password = password
+        self.check_password = verifier(password)
+        self.host = HOST
+        self.origin = ORIGIN
+        self.secure = False
+        self.panel = self
         self.helper_path = helper_path
         self.sessions = OrderedDict()
         self.jobs = OrderedDict()
@@ -131,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(status, {"error": HTTPStatus(status).phrase})
 
     def valid_host(self):
-        return self.headers.get_all("Host") == [HOST]
+        return self.headers.get_all("Host") == [self.server.host]
 
     def session(self):
         try:
@@ -139,10 +144,12 @@ class Handler(BaseHTTPRequestHandler):
             token = cookie["tx3_session"].value
         except (CookieError, KeyError):
             return None, None
-        entry = self.server.sessions.get(token)
+        entry = self.server.panel.sessions.get(token)
         if entry and entry[0] > time.monotonic():
-            return token, entry[1]
-        self.server.sessions.pop(token, None)
+            if entry[2] == self.server.origin:
+                return token, entry[1]
+            return None, None
+        self.server.panel.sessions.pop(token, None)
         return None, None
 
     def body(self):
@@ -184,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.session()[0]:
             return self.reject(401)
         if self.path == "/api/resources":
-            return self.reply(200, self.server.resource_snapshot())
+            return self.reply(200, self.server.panel.resource_snapshot())
         if self.path == "/api/updates":
             return self.reply(200, update_info())
         if self.path == "/api/admin":
@@ -192,14 +199,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/session":
             return self.reply(200, {"csrf": self.session()[1]})
         match = re.fullmatch(r"/api/jobs/([0-9a-f]{32})", self.path)
-        entry = self.server.jobs.get(match[1]) if match else None
+        entry = self.server.panel.jobs.get(match[1]) if match else None
         if entry is None or entry[0] != self.session()[0]:
             return self.reject(404)
         future = entry[1]
         self.reply(200, future.result() if future.done() else {"state": "running"})
 
     def do_POST(self):
-        if not self.valid_host() or self.headers.get_all("Origin") != [ORIGIN]:
+        if not self.valid_host() or self.headers.get_all("Origin") != [self.server.origin]:
             return self.reject(403)
         if self.path == "/api/login":
             return self.login()
@@ -209,9 +216,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get_all("X-CSRF-Token") != [csrf]:
             return self.reject(403)
         if self.path == "/api/logout":
-            del self.server.sessions[token]
+            del self.server.panel.sessions[token]
             logging.info("session ended")
-            return self.reply(200, {}, "tx3_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")
+            return self.reply(200, {}, self.cookie("", 0))
         if self.path != "/api/jobs":
             return self.reject(404)
         try:
@@ -219,40 +226,62 @@ class Handler(BaseHTTPRequestHandler):
             validate(data)
         except (ValueError, TimeoutError):
             return self.reject(400)
-        jobs = self.server.jobs
+        jobs = self.server.panel.jobs
         if jobs and not next(reversed(jobs.values()))[1].done():
             return self.reject(409)
         if len(jobs) >= 32:
             jobs.popitem(last=False)
         job_id = secrets.token_hex(16)
         logging.info("job=%s action=%s state=accepted", job_id, data["action"])
-        jobs[job_id] = (token, self.server.executor.submit(run_job, job_id, self.server.helper_path, data))
+        jobs[job_id] = (token, self.server.panel.executor.submit(run_job, job_id, self.server.panel.helper_path, data))
         self.reply(202, {"id": job_id})
+
+    def cookie(self, token, max_age):
+        secure = "; Secure" if self.server.secure else ""
+        return f"tx3_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
 
     def login(self):
         now = time.monotonic()
-        if now < self.server.next_login:
+        if now < self.server.panel.next_login:
             return self.reject(429)
-        self.server.next_login = now + 1
+        self.server.panel.next_login = now + 1
         try:
             data = self.body()
         except (ValueError, TimeoutError):
             return self.reject(400)
         password = data.get("password")
         if (set(data) != {"password"} or not isinstance(password, str) or
-                not hmac.compare_digest(password.encode("utf-8", errors="replace"), self.server.password)):
+                not self.server.panel.check_password(password.encode("utf-8", errors="replace"))):
             logging.info("login denied")
             return self.reject(401)
         old, _ = self.session()
-        self.server.sessions.pop(old, None)
-        sessions = self.server.sessions
+        self.server.panel.sessions.pop(old, None)
+        sessions = self.server.panel.sessions
         if len(sessions) >= 16:
             sessions.popitem(last=False)
         token, csrf = secrets.token_hex(32), secrets.token_hex(32)
-        sessions[token] = (now + SESSION_SECONDS, csrf)
+        sessions[token] = (now + SESSION_SECONDS, csrf, self.server.origin)
         logging.info("login accepted")
-        self.reply(200, {"csrf": csrf},
-                   f"tx3_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_SECONDS}")
+        self.reply(200, {"csrf": csrf}, self.cookie(token, SESSION_SECONDS))
+
+
+def serve(panel):
+    try:
+        lan = lan_listener(panel)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        logging.error("LAN HTTPS unavailable: %s", error)
+        lan = None
+    if lan is None:
+        panel.serve_forever()
+        return
+    logging.info("LAN HTTPS listening on %s", lan.origin)
+    with lan, selectors.DefaultSelector() as selector:
+        for listener in (panel, lan):
+            listener.timeout = 0
+            selector.register(listener, selectors.EVENT_READ)
+        while True:
+            for event, _ in selector.select():
+                event.fileobj.handle_request()
 
 
 if __name__ == "__main__":
@@ -260,8 +289,6 @@ if __name__ == "__main__":
         raise SystemExit("Run the panel as an unprivileged user")
     credential = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "panel-password"
     password = credential.read_bytes().rstrip(b"\n")
-    if len(password) < 32:
-        raise SystemExit("Expected a panel password of at least 32 bytes")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     with Panel(("127.0.0.1", 8780), password, "/run/tx3-panel-helper.sock") as panel:
-        panel.serve_forever()
+        serve(panel)

@@ -1,0 +1,141 @@
+"""Local owner configuration. Secrets are read from the terminal."""
+import argparse
+import getpass
+import grp
+import http.client
+import ipaddress
+import json
+import os
+import ssl
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+from access import LAN_DIR, LAN_PORT, lan_interface, protect
+
+PASSWORD = Path("/etc/tx3-panel/panel-password")
+
+
+def atomic_write(path, contents, mode, group=0):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as source:
+        pending = Path(source.name)
+        try:
+            source.write(contents)
+            source.flush()
+            os.fchown(source.fileno(), 0, group)
+            os.fchmod(source.fileno(), mode)
+            os.replace(pending, path)
+        finally:
+            pending.unlink(missing_ok=True)
+
+
+def set_password():
+    password = getpass.getpass("New Control Panel passphrase: ")
+    if password != getpass.getpass("Confirm passphrase: "):
+        raise ValueError("Passphrases differ")
+    previous = PASSWORD.read_bytes()
+    atomic_write(PASSWORD, protect(password) + b"\n", 0o600)
+    try:
+        subprocess.run(["/usr/bin/systemctl", "restart", "tx3-panel.service"], check=True)
+    except subprocess.CalledProcessError:
+        atomic_write(PASSWORD, previous, 0o600)
+        subprocess.run(["/usr/bin/systemctl", "restart", "tx3-panel.service"], check=True)
+        raise
+    print("Passphrase updated")
+
+
+def discover(address):
+    address = str(ipaddress.IPv4Address(address))
+    devices = json.loads(subprocess.check_output(["/usr/sbin/ip", "-j", "-4", "address", "show", "up"]))
+    interfaces = [
+        f"{address}/{info['prefixlen']}" for device in devices for info in device.get("addr_info", [])
+        if info.get("scope") == "global" and info.get("local") == address
+    ]
+    if len(interfaces) != 1:
+        raise ValueError("IPv4 address must be active on exactly one TX3 LAN interface")
+    return lan_interface(interfaces[0])
+
+
+def check_https(address, ca):
+    context = ssl.create_default_context(cafile=str(ca))
+    for _ in range(20):
+        connection = http.client.HTTPSConnection(address, LAN_PORT, context=context, timeout=2)
+        try:
+            connection.request("GET", "/api/session")
+            if connection.getresponse().status == 401:
+                return
+        except (OSError, http.client.HTTPException):
+            time.sleep(0.5)
+        finally:
+            connection.close()
+    raise ValueError("HTTPS did not pass its readiness check; see journalctl -u tx3-panel.service")
+
+
+def enable_lan(address):
+    interface = discover(address)
+    panel_group = grp.getgrnam("tx3-panel").gr_gid
+    LAN_DIR.mkdir(mode=0o750, exist_ok=True)
+    os.chown(LAN_DIR, 0, panel_group)
+    LAN_DIR.chmod(0o750)
+    openssl = "/usr/bin/openssl"
+    with tempfile.TemporaryDirectory(dir=LAN_DIR) as directory:
+        stage = Path(directory)
+        command = lambda *options: subprocess.run([openssl, *options], cwd=stage, check=True,
+                                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        ca = LAN_DIR / "ca.crt"
+        ca_key = LAN_DIR / "ca.key"
+        if ca.exists() != ca_key.exists():
+            raise ValueError("LAN CA files are incomplete")
+        if not ca.exists():
+            command("req", "-x509", "-newkey", "rsa:3072", "-nodes", "-sha256", "-days", "3650",
+                    "-keyout", "ca.key", "-out", "ca.crt", "-subj", "/CN=TX3 Control Panel LAN CA",
+                    "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0",
+                    "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+            atomic_write(ca_key, (stage / "ca.key").read_bytes(), 0o600)
+            atomic_write(ca, (stage / "ca.crt").read_bytes(), 0o644)
+        command("req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", "server.key",
+                "-out", "server.csr", "-subj", f"/CN={interface.ip}")
+        (stage / "extensions").write_text(
+            "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n"
+            f"extendedKeyUsage=serverAuth\nsubjectAltName=IP:{interface.ip}\n"
+        )
+        command("x509", "-req", "-in", "server.csr", "-CA", str(ca), "-CAkey", str(ca_key),
+                "-CAserial", str(LAN_DIR / "ca.srl"), "-CAcreateserial", "-days", "397",
+                "-sha256", "-extfile", "extensions", "-out", "server.crt")
+        command("verify", "-CAfile", str(ca), "-verify_ip", str(interface.ip), "server.crt")
+        atomic_write(LAN_DIR / "server.key", (stage / "server.key").read_bytes(), 0o640, panel_group)
+        atomic_write(LAN_DIR / "server.crt", (stage / "server.crt").read_bytes(), 0o640, panel_group)
+        atomic_write(LAN_DIR / "config.json", json.dumps({"interface": str(interface)}).encode(), 0o640, panel_group)
+    subprocess.run(["/usr/bin/systemctl", "restart", "tx3-panel.service"], check=True)
+    check_https(str(interface.ip), ca)
+    print(f"LAN URL: https://{interface.ip}:{LAN_PORT}/")
+    print(f"Public LAN CA: {ca}")
+
+
+def main():
+    command = argparse.ArgumentParser()
+    commands = command.add_subparsers(dest="mode", required=True)
+    commands.add_parser("password")
+    enable = commands.add_parser("lan")
+    enable.add_argument("address")
+    commands.add_parser("disable-lan")
+    args = command.parse_args()
+    if os.geteuid() != 0:
+        command.error("Run using sudo")
+    os.umask(0o077)
+    try:
+        if args.mode == "password":
+            set_password()
+        elif args.mode == "lan":
+            enable_lan(args.address)
+        else:
+            (LAN_DIR / "config.json").unlink(missing_ok=True)
+            subprocess.run(["/usr/bin/systemctl", "restart", "tx3-panel.service"], check=True)
+            print("LAN HTTPS disabled")
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise SystemExit(str(error)) from error
+
+
+if __name__ == "__main__":
+    main()
