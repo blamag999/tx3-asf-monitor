@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xiaomi CR8806 Cloud Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+      --bg: #f3f6fb;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --line: #e2e8f0;
+      --line-soft: #edf2f7;
+      --text: #0f172a;
+      --muted: #64748b;
+      --quiet: #94a3b8;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+      --blue: #2563eb;
+      --blue-bg: rgba(37, 99, 235, 0.10);
+      --teal: #0d9488;
+      --teal-bg: rgba(13, 148, 136, 0.10);
+      --teal-line: rgba(13, 148, 136, 0.28);
+      --violet: #7c3aed;
+      --violet-bg: rgba(124, 58, 237, 0.10);
+      --orange: #ea580c;
+      --amber: #d97706;
+      --amber-bg: rgba(217, 119, 6, 0.11);
+      --amber-line: rgba(217, 119, 6, 0.30);
+      --red: #dc2626;
+      --red-bg: rgba(220, 38, 38, 0.10);
+      --red-line: rgba(220, 38, 38, 0.28);
+      --chart-text: #475569;
+      --chart-grid: rgba(148, 163, 184, 0.22);
+      --radius: 12px;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0b1120;
+      --surface: #111a2e;
+      --surface-2: #162238;
+      --line: #23324a;
+      --line-soft: #1b283d;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --quiet: #64748b;
+      --shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+      --blue: #60a5fa;
+      --blue-bg: rgba(96, 165, 250, 0.14);
+      --teal: #2dd4bf;
+      --teal-bg: rgba(45, 212, 191, 0.13);
+      --teal-line: rgba(45, 212, 191, 0.32);
+      --violet: #a78bfa;
+      --violet-bg: rgba(167, 139, 250, 0.14);
+      --orange: #fb923c;
+      --amber: #fbbf24;
+      --amber-bg: rgba(251, 191, 36, 0.14);
+      --amber-line: rgba(251, 191, 36, 0.34);
+      --red: #f87171;
+      --red-bg: rgba(248, 113, 113, 0.14);
+      --red-line: rgba(248, 113, 113, 0.32);
+      --chart-text: #cbd5e1;
+      --chart-grid: rgba(148, 163, 184, 0.14);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(64rem 24rem at 90% -8%, var(--blue-bg), transparent),
+        radial-gradient(52rem 22rem at 8% -6%, var(--teal-bg), transparent),
+        var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    a { color: var(--blue); }
+    a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 2px;
+    }
+
+    .skip {
+      position: absolute;
+      top: -100px;
+      left: 16px;
+      background: var(--text);
+      color: var(--bg);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+      z-index: 10;
+    }
+    .skip:focus { top: 10px; }
+
+    .wrap {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 18px clamp(14px, 3vw, 28px) 36px;
+    }
+
+    /* Header */
+    .hd {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px 16px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .hd-title {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(19px, 2.2vw, 23px);
+      font-weight: 750;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+
+    .eyebrow {
+      color: var(--blue);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .header-status {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+      line-height: 1.3;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+
+    .badge.on {
+      background: var(--teal-bg);
+      border-color: var(--teal-line);
+      color: var(--teal);
+    }
+
+    .badge.off {
+      background: var(--red-bg);
+      border-color: var(--red-line);
+      color: var(--red);
+    }
+
+    .badge.warn {
+      background: var(--amber-bg);
+      border-color: var(--amber-line);
+      color: var(--amber);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .badge.on .dot::after {
+      content: "";
+      position: absolute;
+      inset: -3px;
+      border-radius: 50%;
+      border: 2px solid currentColor;
+      opacity: 0.45;
+      animation: pulse 2s ease-out infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.8); opacity: 0.65; }
+      100% { transform: scale(1.85); opacity: 0; }
+    }
+
+    .status-item {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-label {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .status-value {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .theme-btn {
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      min-height: 32px;
+      padding: 0 10px;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .theme-btn:hover {
+      border-color: var(--blue);
+      background: var(--surface-2);
+    }
+
+    /* Layout */
+    .dashboard-layout {
+      display: grid;
+      gap: 12px;
+    }
+
+    .grid-5 {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    .card {
+      min-width: 0;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    /* KPI Cards */
+    .kpi-card {
+      border-top: 3px solid var(--accent, var(--blue));
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.15s ease;
+    }
+
+    .kpi-card:hover { transform: translateY(-1px); }
+
+    .kpi-card:nth-child(1) { --accent: var(--blue); --accent-bg: var(--blue-bg); }
+    .kpi-card:nth-child(2) { --accent: var(--violet); --accent-bg: var(--violet-bg); }
+    .kpi-card:nth-child(3) { --accent: var(--orange); --accent-bg: var(--amber-bg); }
+    .kpi-card:nth-child(4) { --accent: var(--teal); --accent-bg: var(--teal-bg); }
+    .kpi-card:nth-child(5) { --accent: var(--blue); --accent-bg: var(--blue-bg); }
+
+    .kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .kpi-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .kpi-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--accent-bg);
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .kpi-icon svg {
+      width: 14px;
+      height: 14px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .kpi-val {
+      font-size: clamp(20px, 2.2vw, 27px);
+      font-weight: 750;
+      line-height: 1.2;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      margin-top: 6px;
+      overflow-wrap: anywhere;
+    }
+
+    .kpi-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 4px;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+
+    .meter {
+      height: 6px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--line-soft);
+      margin-top: 10px;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0;
+      background: var(--accent, var(--blue));
+      border-radius: 999px;
+      transition: width 0.35s ease, background-color 0.25s ease;
+    }
+
+    /* Connected Devices */
+    .device-card {
+      padding: 12px 16px;
+    }
+
+    .device-layout {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .device-total {
+      font-size: 28px;
+      font-weight: 780;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .device-main {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .device-bar {
+      display: flex;
+      overflow: hidden;
+      width: 100%;
+      height: 12px;
+      border-radius: 999px;
+      background: var(--line-soft);
+      margin: 4px 0 9px;
+      gap: 2px;
+    }
+
+    .device-segment {
+      height: 100%;
+      min-width: 0;
+      border-radius: 2px;
+    }
+
+    .device-legend {
+      display: flex;
+      gap: 6px 16px;
+      flex-wrap: wrap;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .device-legend li {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      flex: none;
+      border-radius: 3px;
+    }
+
+    #device-note {
+      font-size: 11.5px;
+      margin: 6px 0 0;
+    }
+
+    /* System Alert */
+    .warning-line {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      border: 1px solid var(--amber-line);
+      border-radius: 10px;
+      background: var(--amber-bg);
+      color: var(--amber);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 9px 14px;
+    }
+
+    .warning-line.active { display: flex; }
+
+    /* Traffic Details */
+    .traffic-details {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 0 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .traffic-details summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      min-height: 46px;
+      font-size: 14.5px;
+      font-weight: 700;
+      list-style: none;
+      user-select: none;
+    }
+
+    .traffic-details summary::-webkit-details-marker { display: none; }
+    .traffic-details summary::after {
+      content: '▾';
+      font-size: 16px;
+      color: var(--blue);
+    }
+    .traffic-details[open] summary::after { content: '▴'; }
+
+    .summary-left {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .traffic-detail-content {
+      border-top: 1px solid var(--line);
+      padding: 14px 0 16px;
+    }
+
+    .traffic-detail-content .grid-2 {
+      margin-bottom: 14px;
+    }
+
+    .chart-panel {
+      background: var(--surface-2);
+      box-shadow: none;
+    }
+
+    .card-hd {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
+    }
+
+    .card h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .month-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    #traffic-month {
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 4px 8px;
+      cursor: pointer;
+    }
+
+    .chart-box {
+      position: relative;
+      height: 236px;
+      min-height: 180px;
+      margin-top: 8px;
+    }
+
+    .chart-box canvas {
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    .chart-empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+
+    .chart-empty[hidden] { display: none; }
+
+    .chart-fallback {
+      padding: 20px;
+      color: var(--amber);
+      border: 1px dashed var(--line);
+      border-radius: 10px;
+    }
+
+    /* Monthly Summary Bars */
+    .month-summary-row {
+      border-bottom: 1px solid var(--line-soft);
+      padding: 9px 0;
+    }
+    .month-summary-row:last-child { border-bottom: 0; padding-bottom: 0; }
+
+    .month-summary-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+    }
+
+    .month-summary-head strong {
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .month-summary-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--line-soft);
+      display: flex;
+      overflow: hidden;
+      margin: 6px 0;
+    }
+
+    .month-summary-track span {
+      display: block;
+      height: 100%;
+    }
+
+    .month-summary-breakdown {
+      color: var(--muted);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Table */
+    .table-region {
+      max-width: 100%;
+      max-height: 270px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overscroll-behavior-inline: contain;
+    }
+
+    table {
+      width: 100%;
+      min-width: 420px;
+      border-collapse: collapse;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th, td {
+      padding: 8px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--line-soft);
+      white-space: nowrap;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+      border-bottom: 1px solid var(--line);
+      z-index: 1;
+    }
+
+    td:last-child {
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    tbody tr:hover td {
+      background: var(--surface-2);
+    }
+
+    .year-total td {
+      font-weight: 700;
+      border-top: 2px solid var(--line);
+      background: var(--surface-2);
+    }
+
+    .footnote {
+      color: var(--quiet);
+      font-size: 11.5px;
+      margin: 2px 0 0;
+      line-height: 1.4;
+    }
+
+    @media (max-width: 1050px) {
+      .grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 720px) {
+      .wrap { padding: 14px 12px 28px; }
+      .hd { align-items: flex-start; }
+      .header-status { justify-content: flex-start; }
+      .grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .grid-5 .kpi-card { padding: 12px; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .device-layout { flex-direction: column; align-items: flex-start; gap: 10px; }
+      .traffic-details { padding: 0 12px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .badge.on .dot::after { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to dashboard</a>
+  <div class="wrap">
+    <header class="hd">
+      <div class="hd-title">
+        <h1>CR8806 Dashboard</h1>
+        <span class="eyebrow">Network Monitor</span>
+      </div>
+      <div class="header-status" aria-label="Router status">
+        <span id="status-badge" class="badge off" role="status" aria-live="polite"><span class="dot"></span><span id="status-text">Checking connection…</span></span>
+        <span class="status-item"><span class="status-label">Ping</span><span class="status-value" id="kpi-ping">—</span></span>
+        <span class="status-item"><span class="status-label">Uptime</span><span class="status-value" id="kpi-uptime">—</span></span>
+        <button id="theme-toggle" class="theme-btn" type="button" aria-label="Toggle light and dark theme"></button>
+      </div>
+    </header>
+
+    <main id="main" class="dashboard-layout">
+      <section class="grid-5" aria-label="Router health and traffic summary">
+        <article class="card kpi-card">
+          <div>
+            <div class="kpi-top">
+              <div class="kpi-label">CPU</div>
+              <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg></span>
+            </div>
+            <div class="kpi-val" id="kpi-cpu">—</div>
+          </div>
+          <div class="meter" role="progressbar" id="meter-cpu" aria-label="CPU usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="meter-fill" id="fill-cpu"></div></div>
+        </article>
+
+        <article class="card kpi-card">
+          <div>
+            <div class="kpi-top">
+              <div class="kpi-label">RAM</div>
+              <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10v4M10 10v4M14 10v4M18 10v4"/></svg></span>
+            </div>
+            <div class="kpi-val" id="kpi-ram">—</div>
+          </div>
+          <div class="meter" role="progressbar" id="meter-ram" aria-label="RAM usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="meter-fill" id="fill-ram"></div></div>
+        </article>
+
+        <article class="card kpi-card">
+          <div>
+            <div class="kpi-top">
+              <div class="kpi-label">Temperature</div>
+              <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg></span>
+            </div>
+            <div class="kpi-val" id="kpi-temp">—</div>
+            <div class="kpi-sub" id="kpi-temp-sub">Most recent reading (°C)</div>
+          </div>
+          <div class="meter" role="progressbar" id="meter-temp" aria-label="Temperature level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="meter-fill" id="fill-temp"></div></div>
+        </article>
+
+        <article class="card kpi-card">
+          <div>
+            <div class="kpi-top">
+              <div class="kpi-label">Today</div>
+              <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20V10M18 20V4M6 20v-4"/></svg></span>
+            </div>
+            <div class="kpi-val" id="kpi-today">— GB</div>
+            <div class="kpi-sub" id="kpi-today-sub">Awaiting data</div>
+          </div>
+        </article>
+
+        <article class="card kpi-card">
+          <div>
+            <div class="kpi-top">
+              <div class="kpi-label">This month</div>
+              <span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span>
+            </div>
+            <div class="kpi-val" id="kpi-month">— GB</div>
+            <div class="kpi-sub" id="kpi-month-sub">Awaiting data</div>
+            <div class="kpi-sub" id="kpi-month-forecast"></div>
+          </div>
+        </article>
+      </section>
+
+      <section class="card device-card" aria-label="Connected devices by connection type">
+        <div class="device-layout">
+          <div>
+            <div class="device-total" id="clients-total">—</div>
+            <div class="kpi-sub">Connected devices</div>
+          </div>
+          <div class="device-main">
+            <div class="device-bar" id="device-bar" role="img" aria-label="Connection distribution unavailable"></div>
+            <ul class="device-legend" id="device-legend"><li>Waiting for connection data</li></ul>
+            <p class="kpi-sub" id="device-note">Grouped by connection type, not device model.</p>
+          </div>
+        </div>
+      </section>
+
+      <div id="system-alert" class="warning-line" role="status" aria-live="polite"></div>
+
+      <details class="traffic-details" id="traffic-details" open>
+        <summary>
+          <span class="summary-left">
+            <span>Traffic details</span>
+            <span class="kpi-sub">Daily / Monthly charts &amp; summary table</span>
+          </span>
+        </summary>
+        <div class="traffic-detail-content">
+          <section class="grid-2" aria-label="Traffic charts">
+            <article class="card chart-panel">
+              <div class="card-hd">
+                <h3 id="daily-chart-title">Daily traffic</h3>
+                <label class="month-label" for="traffic-month">Month <select id="traffic-month" aria-label="Select traffic month"></select></label>
+              </div>
+              <div class="kpi-sub" id="traffic-coverage"></div>
+              <div class="chart-box">
+                <canvas id="chart-daily" role="img" aria-label="Daily download and upload in GB, with missing dates shown as gaps."></canvas>
+                <div class="chart-empty" id="traffic-empty" hidden>No traffic data for this month</div>
+              </div>
+            </article>
+            <article class="card chart-panel">
+              <div class="card-hd"><h3>Monthly summary</h3></div>
+              <div class="kpi-sub">Recent months · current month in progress</div>
+              <div id="monthly-summary" aria-label="Recent monthly traffic totals"></div>
+            </article>
+          </section>
+          <div class="table-region" role="region" aria-label="Monthly traffic data" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Month</th>
+                  <th scope="col">Download (GB)</th>
+                  <th scope="col">Upload (GB)</th>
+                  <th scope="col">Total (GB)</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-monthly"><tr><td colspan="4">No data yet</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <p class="footnote">* Estimated or needs review · Reporting status uses the latest sample (within 45 minutes), not a direct internet reachability check. Missing traffic samples are not treated as zero.</p>
+    </main>
+  </div>
+
+  <script>
+    var DATA = <?!= initialData ?>;
+
+    var THEME_KEY = 'cr8806_dashboard_theme';
+    var onThemeChange = null;
+
+    function getPreferredTheme() {
+      var saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'dark' || saved === 'light') return saved;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function applyTheme(theme) {
+      document.documentElement.dataset.theme = theme;
+      localStorage.setItem(THEME_KEY, theme);
+      document.getElementById('theme-toggle').textContent = theme === 'dark' ? '☀️ Light' : '🌙 Dark';
+      if (typeof onThemeChange === 'function') onThemeChange();
+    }
+
+    document.getElementById('theme-toggle').addEventListener('click', function() {
+      applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+    });
+
+    function cssVar(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    function fmtUptime(s) {
+      s = Number(s) || 0;
+      var d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+      return (d > 0 ? d + 'd ' : '') + h + 'h ' + m + 'm';
+    }
+
+    function renderTrafficChart(id, labels, entries, daily) {
+      var textColor = cssVar('--chart-text');
+      var gridColor = cssVar('--chart-grid');
+      var downColor = '#3b82f6';
+      var upColor = '#10b981';
+
+      function dataset(label, key, color) {
+        return {
+          label: label,
+          data: entries.map(function(entry) { return entry ? entry[key] : null; }),
+          backgroundColor: color,
+          maxBarThickness: daily ? (entries.filter(Boolean).length <= 3 ? 30 : (entries.filter(Boolean).length <= 15 ? 22 : 14)) : 44,
+          borderRadius: daily ? 4 : 0,
+          borderSkipped: false
+        };
+      }
+      return new Chart(document.getElementById(id), {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [
+            dataset('Download (GB)', 'rx_gb', downColor),
+            dataset('Upload (GB)', 'tx_gb', upColor)
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: daily ? true : false },
+          scales: {
+            x: {
+              stacked: true,
+              ticks: {
+                color: textColor,
+                autoSkip: !daily,
+                maxTicksLimit: 7,
+                maxRotation: 0,
+                minRotation: 0,
+                font: { size: daily ? 11 : 12 },
+                callback: function(value, index) {
+                  if (!daily) return this.getLabelForValue(value);
+                  var day = index + 1;
+                  return [1, 7, 14, 21, 28].indexOf(day) >= 0 ||
+                    index === entries.length - 1 ? String(day) : '';
+                }
+              },
+              grid: { display: false }
+            },
+            y: {
+              stacked: true,
+              beginAtZero: true,
+              grace: daily ? '16%' : '0%',
+              ticks: { color: textColor, maxTicksLimit: 6 },
+              grid: { color: gridColor },
+              border: { display: false }
+            }
+          },
+          plugins: {
+            legend: {
+              position: 'top',
+              align: 'start',
+              labels: { color: textColor, boxWidth: 10, boxHeight: 10, padding: 12 }
+            },
+            tooltip: {
+              filter: function(item) { return !daily || !!entries[item.dataIndex]; },
+              callbacks: {
+                title: function(items) {
+                  if (!daily || !items.length) return items.length ? items[0].label : '';
+                  var entry = entries[items[0].dataIndex];
+                  return entry ? entry.date.slice(8) + '/' + entry.date.slice(5, 7) +
+                    '/' + entry.date.slice(0, 4) +
+                    (entry.approximate || entry.needs_review ? ' *' : '') : '';
+                },
+                footer: function(items) {
+                  var entry = items.length && entries[items[0].dataIndex];
+                  return entry ? 'Total: ' + entry.total_gb.toFixed(2) + ' GB' : '';
+                }
+              }
+            }
+          }
+        },
+        plugins: daily ? [{
+          id: 'sparseTotals',
+          afterDatasetsDraw: function(chart) {
+            if (entries.filter(Boolean).length > 3) return;
+            var down = chart.getDatasetMeta(0).data;
+            var up = chart.getDatasetMeta(1).data;
+            var ctx = chart.ctx;
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillStyle = textColor;
+            ctx.font = '600 11px system-ui,sans-serif';
+            entries.forEach(function(entry, i) {
+              if (!entry || !down[i] || !up[i]) return;
+              var value = Number(entry.total_gb);
+              if (!Number.isFinite(value)) return;
+              var y = Math.min(down[i].y, up[i].y);
+              ctx.fillText(value.toFixed(2) + ' GB', down[i].x,
+                Math.max(chart.chartArea.top + 13, y - 6));
+            });
+            ctx.restore();
+          }
+        }] : []
+      });
+    }
+
+    function trafficDaysByMonth(today, daily, selectedMonth) {
+      var byDate = Object.create(null);
+      daily.forEach(function(entry) { byDate[entry.date] = entry; });
+      var year = Number(selectedMonth.slice(0, 4)), month = Number(selectedMonth.slice(5, 7));
+      var count = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      var labels = [], entries = [], missing = 0;
+      for (var day = 1; day <= count; day++) {
+        var date = selectedMonth + '-' + String(day).padStart(2, '0');
+        if (date > today) break;
+        var entry = byDate[date] || null;
+        labels.push(String(day).padStart(2, '0') + '/' + selectedMonth.slice(5, 7) +
+          (entry && (entry.approximate || entry.needs_review) ? '*' : ''));
+        entries.push(entry);
+        if (!entry) missing++;
+      }
+      return { labels: labels, entries: entries, missing: missing };
+    }
+
+    function renderMonthlySummary(monthly, currentMonth) {
+      var root = document.getElementById('monthly-summary');
+      root.textContent = '';
+      if (!monthly.length) {
+        root.textContent = 'No monthly data yet';
+        return;
+      }
+      var recent = monthly.slice().sort(function(a, b) {
+        return b.month.localeCompare(a.month);
+      }).slice(0, 3);
+      var max = Math.max.apply(null, recent.map(function(m) {
+        return Number(m.total_gb) || 0;
+      })) || 1;
+      recent.forEach(function(m) {
+        var row = document.createElement('div');
+        row.className = 'month-summary-row';
+        var header = document.createElement('div');
+        header.className = 'month-summary-head';
+        var name = document.createElement('span');
+        name.textContent = m.month + (m.month === currentMonth ? ' · In progress' : '');
+        var total = document.createElement('strong');
+        total.textContent = m.total_gb.toFixed(2) + ' GB';
+        header.appendChild(name); header.appendChild(total);
+        var track = document.createElement('div');
+        track.className = 'month-summary-track';
+        track.setAttribute('role', 'img');
+        track.setAttribute('aria-label', 'Download ' + m.rx_gb.toFixed(2) +
+          ' GB; Upload ' + m.tx_gb.toFixed(2) + ' GB');
+        ['rx_gb', 'tx_gb'].forEach(function(key, i) {
+          var bar = document.createElement('span');
+          bar.style.width = Math.max(0, Number(m[key]) / max * 100) + '%';
+          bar.style.background = i ? '#10b981' : '#3b82f6';
+          track.appendChild(bar);
+        });
+        var detail = document.createElement('div');
+        detail.className = 'month-summary-breakdown';
+        detail.textContent = '↓ ' + m.rx_gb.toFixed(2) + ' GB   ↑ ' + m.tx_gb.toFixed(2) + ' GB';
+        row.appendChild(header); row.appendChild(track); row.appendChild(detail);
+        root.appendChild(row);
+      });
+    }
+
+    function trafficForecast(today, daily) {
+      var month = today.slice(0, 7);
+      var complete = daily.filter(function(entry) {
+        return entry.date.slice(0, 7) === month && entry.date < today && !entry.approximate && !entry.needs_review;
+      });
+      if (complete.length < 3) return null;
+      var sum = complete.reduce(function(total, entry) { return total + entry.total_gb; }, 0);
+      var average = sum / complete.length;
+      var days = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).getUTCDate();
+      return { average: average, projected: average * days, count: complete.length };
+    }
+
+    function updatePercent(id, value, baseColor) {
+      var number = Number(value), valid = value !== null && value !== '' && Number.isFinite(number) && number >= 0;
+      document.getElementById('kpi-' + id).textContent = valid ? number.toFixed(0) + '%' : '—';
+      var meter = document.getElementById('meter-' + id);
+      var fill = document.getElementById('fill-' + id);
+      var pct = valid ? Math.min(100, number) : 0;
+      fill.style.width = pct + '%';
+      fill.style.background = pct >= 90 ? 'var(--red)' : pct >= 75 ? 'var(--amber)' : baseColor;
+      meter.setAttribute('aria-valuenow', valid ? String(pct) : '0');
+      meter.setAttribute('aria-valuetext', valid ? number.toFixed(0) + ' percent' : 'No data');
+    }
+
+    function renderClientDistribution(latest) {
+      var value = latest.clients;
+      var total = Number(value);
+      var knownTotal = value !== null && value !== '' && Number.isSafeInteger(total) && total >= 0 ? total : null;
+      document.getElementById('clients-total').textContent = knownTotal === null ? '—' : String(knownTotal);
+      var raw = typeof latest.clients_band === 'string' ? latest.clients_band.trim() : '';
+      var match = /^(\d+)\/(\d+)\/(\d+)\/(\d+)$/.exec(raw);
+      var bar = document.getElementById('device-bar');
+      var legend = document.getElementById('device-legend');
+      var note = document.getElementById('device-note');
+      bar.textContent = '';
+      legend.textContent = '';
+      if (!match) {
+        bar.setAttribute('aria-label', 'Connection breakdown unavailable');
+        var empty = document.createElement('li');
+        empty.textContent = 'Connection breakdown unavailable';
+        legend.appendChild(empty);
+        note.textContent = 'No reliable connection-type data was received.';
+        return;
+      }
+      var counts = match.slice(1).map(Number);
+      if (!counts.every(Number.isSafeInteger)) {
+        bar.setAttribute('aria-label', 'Connection breakdown invalid');
+        var invalid = document.createElement('li');
+        invalid.textContent = 'Invalid connection counts';
+        legend.appendChild(invalid);
+        note.textContent = 'Connection-type measurements could not be verified.';
+        return;
+      }
+      var measured = counts.reduce(function(a, b) { return a + b; }, 0);
+      var missing = knownTotal !== null ? Math.max(0, knownTotal - measured) : 0;
+      var exceeds = knownTotal !== null && measured > knownTotal;
+      var types = ['Wi-Fi 2.4 GHz', 'Wi-Fi 5 GHz', 'Wired (LAN)', 'Unknown'];
+      var colors = ['#38bdf8', '#8b5cf6', '#10b981', '#f59e0b'];
+      if (missing > 0) {
+        types.push('Unclassified');
+        colors.push('#94a3b8');
+        counts.push(missing);
+      }
+      var denominator = exceeds || knownTotal === null ? measured : knownTotal;
+      var descriptions = [];
+      types.forEach(function(name, i) {
+        var pct = denominator ? counts[i] / denominator * 100 : 0;
+        var description = name + ': ' + counts[i] + ' (' + pct.toFixed(1) + '%)';
+        descriptions.push(description);
+        if (counts[i] > 0) {
+          var segment = document.createElement('span');
+          segment.className = 'device-segment';
+          segment.style.flex = String(counts[i]);
+          segment.style.backgroundColor = colors[i];
+          segment.title = description;
+          bar.appendChild(segment);
+        }
+        var item = document.createElement('li');
+        var swatch = document.createElement('span');
+        swatch.className = 'swatch';
+        swatch.style.backgroundColor = colors[i];
+        swatch.setAttribute('aria-hidden', 'true');
+        item.appendChild(swatch);
+        item.appendChild(document.createTextNode(description));
+        legend.appendChild(item);
+      });
+      bar.setAttribute('aria-label', 'Client connections: ' + descriptions.join(', '));
+      if (exceeds) {
+        note.textContent = 'Warning: connection groups total ' + measured +
+          ', exceeding the reported ' + knownTotal + ' clients. Percentages use the group total; verify collector data.';
+      } else if (missing > 0) {
+        note.textContent = missing + ' of ' + knownTotal +
+          ' reported clients lack connection-type classification. This difference is displayed separately from Unknown.';
+      } else if (knownTotal === null) {
+        note.textContent = 'Overall client count unavailable; percentages use classified-group totals.';
+      } else {
+        note.textContent = 'Groups indicate connection type, not device model.';
+      }
+    }
+
+    function showSystemWarnings(data) {
+      var events = [], rows = (data.rawTrend || []).filter(function(x) { return !x.compacted; })
+        .slice().sort(function(a, b) { return a.ts - b.ts; });
+      var reboots = 0, gaps = 0;
+      for (var j = 1; j < rows.length; j++) {
+        var prev = rows[j - 1], cur = rows[j];
+        if ((cur.boot_id && prev.boot_id && cur.boot_id !== prev.boot_id) ||
+            (Number.isFinite(cur.uptime) && Number.isFinite(prev.uptime) && cur.uptime < prev.uptime)) reboots++;
+        if (cur.ts - prev.ts > 900) gaps++;
+      }
+      if (reboots) events.push(reboots + ' observed reboot' + (reboots === 1 ? '' : 's'));
+      if (gaps) events.push(gaps + ' reporting gap' + (gaps === 1 ? '' : 's') + ' over 15 min');
+      var unverified = Number(data.unverifiedCount) || 0;
+      if (unverified) events.push(unverified + ' unverified sample' + (unverified === 1 ? '' : 's'));
+      var alert = document.getElementById('system-alert');
+      alert.textContent = events.length ? '⚠ Attention · ' + events.join(' · ') : '';
+      alert.className = events.length ? 'warning-line active' : 'warning-line';
+    }
+
+    applyTheme(getPreferredTheme());
+
+    (function render() {
+      var l = DATA.latest;
+      var badge = document.getElementById('status-badge');
+      var statusText = document.getElementById('status-text');
+      if (l) {
+        statusText.textContent = (l.online ? 'ONLINE' : 'OFFLINE') + ' · Last seen ' + l.age_min + 'm ago (' + l.iso + ')';
+        badge.className = 'badge ' + (l.online ? 'on' : 'off');
+        updatePercent('cpu', l.cpu, 'var(--blue)');
+        updatePercent('ram', l.ram_pct, 'var(--violet)');
+        var temp = Number(l.temp_c);
+        var hasTemp = l.temp_c !== '' && l.temp_c != null && Number.isFinite(temp);
+        document.getElementById('kpi-temp').textContent = hasTemp ? temp.toFixed(1) + '°C' : '—';
+        if (hasTemp) {
+          var tPct = Math.min(100, Math.max(0, (temp / 90) * 100));
+          var tFill = document.getElementById('fill-temp');
+          tFill.style.width = tPct + '%';
+          tFill.style.background = temp >= 75 ? 'var(--red)' : temp >= 60 ? 'var(--amber)' : 'var(--orange)';
+          document.getElementById('meter-temp').setAttribute('aria-valuenow', String(Math.round(tPct)));
+          document.getElementById('kpi-temp-sub').textContent = temp >= 75 ? 'High temperature' : temp >= 60 ? 'Warm' : 'Normal operating range';
+        }
+        document.getElementById('kpi-uptime').textContent = fmtUptime(l.uptime);
+        document.getElementById('kpi-ping').textContent = typeof l.ping_ms === 'number' && Number.isFinite(l.ping_ms) ? l.ping_ms + ' ms' : 'Unavailable';
+        renderClientDistribution(l);
+      } else {
+        statusText.textContent = 'WAITING FOR FIRST SYNC';
+        badge.className = 'badge warn';
+      }
+
+      var today = DATA.today || new Date().toISOString().slice(0, 10);
+      var month = today.slice(0, 7);
+      var mList = DATA.monthlyList || [];
+      if (mList.length > 0) {
+        var curM = mList.find(function(entry) { return entry.month === month; });
+        if (curM) {
+          document.getElementById('kpi-month').textContent = curM.total_gb.toFixed(2) + ' GB';
+          document.getElementById('kpi-month-sub').textContent = curM.month + ' · ↓ ' + curM.rx_gb.toFixed(2) + ' GB · ↑ ' + curM.tx_gb.toFixed(2) + ' GB';
+        }
+        var tbody = document.getElementById('tbl-monthly');
+        tbody.textContent = '';
+        var totals = Object.create(null);
+        mList.forEach(function(m) {
+          var y = m.month.slice(0, 4);
+          if (!totals[y]) totals[y] = { rx: 0, tx: 0, total: 0, count: 0 };
+          totals[y].rx += m.rx_gb;
+          totals[y].tx += m.tx_gb;
+          totals[y].total += m.total_gb;
+          totals[y].count++;
+        });
+        for (var i = mList.length - 1; i >= 0; i--) {
+          var m = mList[i], yr = m.month.slice(0, 4);
+          var row = tbody.insertRow();
+          row.insertCell().textContent = m.month + (m.month === month ? ' *' : '');
+          row.insertCell().textContent = m.rx_gb.toFixed(2) + ' GB';
+          row.insertCell().textContent = m.tx_gb.toFixed(2) + ' GB';
+          row.insertCell().textContent = m.total_gb.toFixed(2) + ' GB';
+          if (i === 0 || mList[i - 1].month.slice(0, 4) !== yr) {
+            var t = totals[yr], sumRow = tbody.insertRow();
+            sumRow.className = 'year-total';
+            sumRow.insertCell().textContent = 'Total ' + yr + ' (' + t.count + ' recorded months)';
+            sumRow.insertCell().textContent = t.rx.toFixed(2) + ' GB';
+            sumRow.insertCell().textContent = t.tx.toFixed(2) + ' GB';
+            sumRow.insertCell().textContent = t.total.toFixed(2) + ' GB';
+          }
+        }
+      }
+
+      renderMonthlySummary(mList, month);
+      var dList = DATA.dailyList || [];
+      var curD = dList.find(function(entry) { return entry.date === today; });
+      if (curD) {
+        document.getElementById('kpi-today').textContent = curD.total_gb.toFixed(2) + ' GB' + (curD.approximate ? ' *' : '');
+        document.getElementById('kpi-today-sub').textContent = curD.date + ' · ↓ ' + curD.rx_gb.toFixed(2) + ' GB · ↑ ' + curD.tx_gb.toFixed(2) + ' GB' + (curD.approximate ? ' (baseline)' : '');
+      }
+
+      var forecast = trafficForecast(today, dList);
+      if (forecast) {
+        document.getElementById('kpi-month-forecast').textContent = forecast.average.toFixed(2) +
+          ' GB/day · Projected: ' + forecast.projected.toFixed(2) + ' GB (' + forecast.count + ' past days)';
+      }
+
+      var monthPicker = document.getElementById('traffic-month');
+      var months = Object.create(null);
+      months[month] = true;
+      dList.forEach(function(entry) { if (entry.date) months[entry.date.slice(0, 7)] = true; });
+      Object.keys(months).sort().reverse().forEach(function(value) {
+        var opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = value;
+        monthPicker.appendChild(opt);
+      });
+      monthPicker.value = month;
+
+      var days = trafficDaysByMonth(today, dList, month);
+      function updateCoverage() {
+        document.getElementById('daily-chart-title').textContent = 'Daily traffic · ' + monthPicker.value;
+        document.getElementById('traffic-coverage').textContent = days.missing +
+          ' of ' + days.entries.length + ' elapsed days without data · * Estimated or needs review';
+      }
+      updateCoverage();
+      showSystemWarnings(DATA);
+
+      var trafficPanel = document.getElementById('traffic-details');
+      var chartsReady = false, dailyChart = null;
+
+      function drawDailyChart() {
+        if (dailyChart) { dailyChart.destroy(); dailyChart = null; }
+        var hasData = days.entries.some(Boolean);
+        document.getElementById('chart-daily').style.display = hasData ? '' : 'none';
+        document.getElementById('traffic-empty').hidden = hasData;
+        if (hasData) dailyChart = renderTrafficChart('chart-daily', days.labels, days.entries, true);
+      }
+
+      function showTrafficCharts() {
+        if (!trafficPanel.open || chartsReady) return;
+        if (typeof Chart === 'undefined') {
+          document.querySelectorAll('.chart-box').forEach(function(box) {
+            box.textContent = 'Charts unavailable. Check your network and reload.';
+            box.className += ' chart-fallback';
+          });
+          chartsReady = true;
+          return;
+        }
+        requestAnimationFrame(function() {
+          if (!trafficPanel.open || chartsReady) return;
+          drawDailyChart();
+          chartsReady = true;
+        });
+      }
+
+      onThemeChange = function() {
+        if (chartsReady && trafficPanel.open && typeof Chart !== 'undefined') {
+          drawDailyChart();
+        }
+      };
+
+      monthPicker.addEventListener('change', function() {
+        days = trafficDaysByMonth(today, dList, monthPicker.value);
+        updateCoverage();
+        if (chartsReady) drawDailyChart();
+      });
+
+      trafficPanel.addEventListener('toggle', showTrafficCharts);
+      showTrafficCharts();
+    })();
+  </script>
+</body>
+</html>
