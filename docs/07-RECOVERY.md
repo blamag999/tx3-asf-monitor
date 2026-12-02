@@ -62,7 +62,7 @@ Chỉ phục hồi các file có thể đối chiếu, quyền/chủ sở hữu 
 3. Cài ASF ARM64 từ nguồn **chính thức** theo [03](../asf/README.md); chưa bật bot/ASF cho tới khi khôi phục đúng config đã kiểm.
 4. Cài Rclone trên TX3, chép `rclone.conf` từ backup an toàn vào `~/.config/rclone/rclone.conf` (chmod 600), kiểm `rclone lsl backupcrypt:`.
 5. Tải bản archive mã hóa qua remote; giải nén vào folder cách ly và **đọc nội dung trước khi chép vào vị trí hệ thống** như mục 3.
-6. Dừng dịch vụ liên quan, phục hồi `/opt/asf/config`, `/etc/tx3-asf-monitor/config.json`, mã nguồn monitor/unit nếu đúng phiên bản, SSH hardening và DNS từng phần, bảo toàn file nhạy cảm và permissions.
+6. Dừng dịch vụ liên quan, phục hồi `/opt/asf/config`, `/etc/tx3-asf-monitor/config.json`, mã nguồn monitor/unit nếu đúng phiên bản, SSH hardening và DNS từng phần, bảo toàn file nhạy cảm và permissions. Với AdGuard Home, dùng quy trình ở mục 7; không chép binary hoặc credential từ nguồn chưa xác minh.
 7. Cài lại Tailscale và đăng nhập vào tailnet; nếu muốn nhận lại IP/hostname cũ, thực hiện quản lý thiết bị qua Tailscale.
 8. Kiểm monitor trên Sheets, kiểm ASF UI và Steam Guard; nếu có dữ liệu queue cũ phải hiểu giới hạn 24h mới khôi phục.
 9. Cài lại script/unit backup từ bản đã kiểm tra, khôi phục `rclone.conf`, **chạy thủ công thành công rồi mới bật timer**.
@@ -119,3 +119,28 @@ Installer Backup bật `tx3-backup-queue.timer` khi nâng cấp. Yêu cầu do
 gom trong 15 phút và giữ lại khi backup gặp lỗi hoặc lock đang bận. Lịch
 backup định kỳ hằng tháng vẫn sử dụng timer riêng. Installer Monitor và Panel
 gửi yêu cầu sau khi cài thành công nếu timer hàng đợi đang chạy.
+
+## 7. Backup và phục hồi AdGuard Home
+
+Registry bắt buộc snapshot có `AdGuardHome.yaml`, thư mục `data/filters`, unit
+AdGuard, unit/script firewall và ghi nhận mọi drop-in hiện có. Backup dừng riêng
+`AdGuardHome.service` để YAML/bộ lọc nhất quán, giữ firewall đang áp dụng, rồi
+khôi phục đúng trạng thái chạy trước đó. File cấu hình và bộ lọc chỉ nằm trong
+archive Crypt, được tạo với `umask 077`; không đưa credential vào Git hoặc log.
+Blocky không thuộc registry và không được phục hồi.
+
+Sau khi tải snapshot và kiểm SHA-256 bằng `recover.sh`, giải nén cách ly:
+
+```bash
+sudo bash recovery/recover.sh --rclone-conf /etc/tx3-backup/rclone.conf --stage-only
+sudo bash recovery/restore-adguard.sh /duong-dan/staging-da-xac-minh
+```
+
+`restore-adguard.sh` chỉ chạy trên Armbian ARM64, tải asset chính thức
+`AdGuardHome_linux_arm64.tar.gz` phiên bản `v1.0.1`, kiểm SHA-256 đã ghim trước
+khi giải nén, và từ chối link/path nguy hiểm. Script đặt YAML và filters quyền
+root-only, cài lại unit/drop-in/firewall từ snapshot, kiểm unit, rồi khởi động
+`tx3-adguard-firewall.service` trước `AdGuardHome.service`. Nếu bất kỳ bước nào
+lỗi, file cũ và trạng thái chạy trước đó được rollback. Sau restore phải kiểm
+DNS TCP/UDP, UI nội bộ, negative-client và reboot theo
+[AdGuard Home UAT](ADGUARD-HOME-UAT.md); script không merge hoặc deploy.
