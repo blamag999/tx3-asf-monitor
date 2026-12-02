@@ -9,6 +9,7 @@ StandardError=journal
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
+ReadWritePaths=/etc/tx3-panel
 ProtectHome=yes
 RestrictAddressFamilies=AF_UNIX
 RuntimeMaxSec=1910

@@ -12,6 +12,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import access
+import configure
 import helper
 import server
 
@@ -71,6 +73,53 @@ class CoreTest(unittest.TestCase):
                                       **(auth | {"Host": "example.org"}))[0], 403)
         self.assertEqual(self.request("POST", "/api/logout", **auth)[0], 200)
         self.assertEqual(self.request("GET", "/api/session", **auth)[0], 401)
+
+    def test_password_change_saves_hash_and_invalidates_all_sessions(self):
+        action = {"current": PASSWORD, "new": "newpass8"}
+        self.assertEqual(self.request("POST", "/api/password", action, Origin=server.ORIGIN)[0], 401)
+        first = self.login()
+        self.panel.next_login = 0
+        second = self.login()
+        self.assertEqual(self.request("POST", "/api/password", action, **(
+            first | {"X-CSRF-Token": "wrong"}
+        ))[0], 403)
+        self.assertEqual(self.request("POST", "/api/password", action | {"new": "short"}, **first)[0], 400)
+        self.assertEqual(self.request("POST", "/api/password", action, **first)[0], 429)
+        self.panel.next_password_change = 0
+
+        def handle():
+            for _ in range(2):
+                with self.backing.accept()[0] as connection:
+                    helper.handle(connection, os.getuid())
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "panel-password"
+            path.write_bytes(PASSWORD.encode() + b"\n")
+            with patch.object(configure, "PASSWORD", path), patch.object(configure.os, "fchown"):
+                worker = threading.Thread(target=handle, daemon=True)
+                worker.start()
+                self.assertEqual(self.request("POST", "/api/password", action | {"current": "wrong"}, **first)[0], 403)
+                self.assertEqual(path.read_bytes(), PASSWORD.encode() + b"\n")
+                self.panel.next_password_change = 0
+                status, _, cookie = self.request("POST", "/api/password", action, **first)
+                self.assertEqual(status, 200)
+                self.assertIn("Max-Age=0", cookie)
+                worker.join(2)
+                self.assertFalse(worker.is_alive())
+            stored = path.read_bytes().strip()
+            self.assertNotIn(b"newpass8", stored)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertTrue(access.verifier(stored)(b"newpass8"))
+            with server.Panel(("127.0.0.1", 0), stored, "/unused") as restarted:
+                self.assertTrue(restarted.check_password(b"newpass8"))
+                self.assertFalse(restarted.check_password(PASSWORD.encode()))
+
+        for session in (first, second):
+            self.assertEqual(self.request("GET", "/api/session", **session)[0], 401)
+        self.panel.next_login = 0
+        self.assertEqual(self.request("POST", "/api/login", {"password": PASSWORD}, Origin=server.ORIGIN)[0], 401)
+        self.panel.next_login = 0
+        self.assertEqual(self.request("POST", "/api/login", {"password": "newpass8"}, Origin=server.ORIGIN)[0], 200)
 
     def test_resources_require_session(self):
         self.assertEqual(self.request("GET", "/api/resources")[0], 401)

@@ -148,3 +148,7 @@ meter::-moz-meter-bar { border-radius: 99px; background: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   .switch-track::after { transition: none; }
 }
+
+.admin-grid .password-form { grid-template-columns: minmax(0, 1fr); }
+.password-form button { justify-self: start; }
+#notice.success { background: var(--good-bg); color: var(--good-fg); }

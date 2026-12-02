@@ -14,6 +14,10 @@ const adminCopy = {
     softwareNote:"Công cụ tùy chọn. Xem thay đổi trước khi cài.",
     backupNote:"Kiểm tra hoặc chạy sao lưu ngoài lịch.", maintenanceNote:"Dọn journal lưu trữ theo chính sách 30 ngày.",
     storageDetails:"Thiết bị lưu trữ", interfaces:"Interface", unknown:"Chưa rõ", success:"Thành công", failure:"Thất bại",
+    changePassword:"Đổi mật khẩu", passwordNote:"Ít nhất 8 ký tự. Mọi phiên sẽ đăng xuất sau khi đổi.",
+    currentPassword:"Khóa hoặc mật khẩu hiện tại", newPassword:"Mật khẩu mới", confirmPassword:"Nhập lại mật khẩu mới",
+    differentPassword:"Hai mật khẩu mới không khớp.", invalidPassword:"Dùng mật khẩu khác, tối thiểu 8 ký tự.",
+    incorrectPassword:"Khóa hoặc mật khẩu hiện tại không đúng.",
     title:"Cài đặt", system:"Hệ thống", services:"Dịch vụ", network:"Mạng và Tailscale",
     storage:"Lưu trữ và phần cứng", software:"Phần mềm", backup:"Sao lưu", maintenance:"Bảo trì",
     hostname:"Tên máy", timezone:"Múi giờ (ví dụ Asia/Ho_Chi_Minh)", save:"Lưu",
@@ -39,6 +43,10 @@ const adminCopy = {
     softwareNote:"Optional tools. Review changes before installing.",
     backupNote:"Verify or run backups outside the schedule.", maintenanceNote:"Clean archived journal files using the 30-day policy.",
     storageDetails:"Storage devices", interfaces:"Interfaces", unknown:"Unknown", success:"Success", failure:"Failed",
+    changePassword:"Change password", passwordNote:"Use at least 8 characters. Changing it signs out all sessions.",
+    currentPassword:"Current access key or password", newPassword:"New password", confirmPassword:"Repeat new password",
+    differentPassword:"The new passwords do not match.", invalidPassword:"Choose a different password of at least 8 characters.",
+    incorrectPassword:"The current access key or password is incorrect.",
     title:"Settings", system:"System", services:"Services", network:"Network and Tailscale",
     storage:"Storage and hardware", software:"Software", backup:"Backup", maintenance:"Maintenance",
     hostname:"Hostname", timezone:"Time zone (e.g. Asia/Ho_Chi_Minh)", save:"Save",
@@ -391,6 +399,52 @@ function switchSection(settings) {
   if (csrf && (adminOpen || !admin)) loadAdmin();
 }
 
+el("change-password-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button");
+  const label = tr("changePassword");
+  if (button.disabled || !csrf) return;
+  const current = el("current-password").value;
+  const next = el("new-password").value;
+  if (next !== el("confirm-password").value) {
+    return report("password", label, "bad", tr("differentPassword"));
+  }
+  const session = csrf;
+  button.disabled = true;
+  report("password", label, "warn", tr("working"));
+  try {
+    const response = await fetch("/api/password", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-CSRF-Token": session},
+      body: JSON.stringify({current, new: next})
+    });
+    if (csrf !== session) return;
+    if (response.status === 401) {
+      setSession(null);
+      showNotice("expired");
+      return;
+    }
+    if (response.ok) {
+      setSession(null);
+      showNotice("passwordChanged");
+      el("password").focus();
+      return;
+    }
+    const details = {400: "invalidPassword", 403: "incorrectPassword", 409: "busy", 429: "retry"};
+    const message = details[response.status];
+    report("password", label, "bad", message ? (tr(message) || t(message)) : tr("error"));
+    if (response.status === 403) {
+      el("current-password").value = "";
+      el("current-password").focus();
+    }
+  } catch {
+    if (csrf === session) report("password", label, "bad", tr("error"));
+  } finally {
+    button.disabled = false;
+  }
+});
+
 el("settings-tab").addEventListener("click", () => switchSection(true));
 el("overview-tab").addEventListener("click", () => switchSection(false));
 el("reload-admin").addEventListener("click", () => loadAdmin());
@@ -404,6 +458,7 @@ document.addEventListener("panel-session", () => {
     for (const area of outcomes.keys()) renderResult(area, null);
     outcomes.clear();
     pending.clear();
+    el("change-password-form").reset();
   }
   switchSection(false);
 });

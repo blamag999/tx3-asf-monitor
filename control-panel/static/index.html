@@ -121,6 +121,20 @@
         <div id="admin-system"></div>
         <div class="action-result" id="result-system" role="status" aria-live="polite" hidden></div>
       </article>
+      <article class="card admin-card" id="card-password">
+        <h2 data-admin="changePassword">Đổi mật khẩu</h2>
+        <p class="card-note" data-admin="passwordNote">Dùng ít nhất 8 ký tự. Mọi phiên sẽ đăng xuất sau khi đổi.</p>
+        <form id="change-password-form" class="password-form">
+          <label for="current-password" data-admin="currentPassword">Khóa hoặc mật khẩu hiện tại</label>
+          <input id="current-password" type="password" autocomplete="current-password" required>
+          <label for="new-password" data-admin="newPassword">Mật khẩu mới</label>
+          <input id="new-password" type="password" autocomplete="new-password" minlength="8" required>
+          <label for="confirm-password" data-admin="confirmPassword">Nhập lại mật khẩu mới</label>
+          <input id="confirm-password" type="password" autocomplete="new-password" minlength="8" required>
+          <button type="submit" data-admin="changePassword">Đổi mật khẩu</button>
+        </form>
+        <div class="action-result" id="result-password" role="status" aria-live="polite" hidden></div>
+      </article>
       <article class="card admin-card" id="card-services">
         <h2 data-admin="services">Dịch vụ</h2>
         <p class="card-note" data-admin="servicesNote"></p>

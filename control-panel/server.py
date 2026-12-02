@@ -14,7 +14,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from access import lan_listener, verifier
+from access import lan_listener, protect, verifier
 from admin import ARCHIVE, inventory, validate
 from resources import Resources
 from update import update_info
@@ -70,6 +70,19 @@ def admin_result(path, payload):
     return data
 
 
+def store_password(path, current, credential):
+    request = {"action": "password-change", "current": current, "credential": credential.decode("ascii")}
+    with socket.socket(socket.AF_UNIX) as connection:
+        connection.settimeout(8)
+        connection.connect(path)
+        connection.sendall(json.dumps(request, ensure_ascii=False).encode("utf-8") + b"\n")
+        with connection.makefile("rb") as reply:
+            result = json.loads(reply.readline(128))
+    if result not in ({"changed": True}, {"changed": False}):
+        raise ValueError("Invalid helper reply")
+    return result["changed"]
+
+
 def run_job(job_id, path, payload):
     action = payload["action"]
     try:
@@ -94,6 +107,7 @@ class Panel(HTTPServer):
         self.jobs = OrderedDict()
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.next_login = 0
+        self.next_password_change = 0
         self.resources = Resources()
         self.snapshot = None
         self.sampled_at = 0
@@ -215,6 +229,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reject(401)
         if self.headers.get_all("X-CSRF-Token") != [csrf]:
             return self.reject(403)
+        if self.path == "/api/password":
+            return self.change_password()
         if self.path == "/api/logout":
             del self.server.panel.sessions[token]
             logging.info("session ended")
@@ -235,6 +251,33 @@ class Handler(BaseHTTPRequestHandler):
         logging.info("job=%s action=%s state=accepted", job_id, data["action"])
         jobs[job_id] = (token, self.server.panel.executor.submit(run_job, job_id, self.server.panel.helper_path, data))
         self.reply(202, {"id": job_id})
+
+    def change_password(self):
+        panel = self.server.panel
+        now = time.monotonic()
+        if now < panel.next_password_change:
+            return self.reject(429)
+        panel.next_password_change = now + 2
+        if panel.jobs and not next(reversed(panel.jobs.values()))[1].done():
+            return self.reject(409)
+        try:
+            data = self.body()
+            if set(data) != {"current", "new"} or not all(isinstance(value, str) for value in data.values()):
+                return self.reject(400)
+            if len(data["current"].encode("utf-8")) > 128 or data["current"] == data["new"]:
+                return self.reject(400)
+            credential = protect(data["new"])
+        except (ValueError, TimeoutError):
+            return self.reject(400)
+        try:
+            if not store_password(panel.helper_path, data["current"], credential):
+                return self.reject(403)
+        except (OSError, ValueError):
+            return self.reject(503)
+        panel.check_password = verifier(credential)
+        panel.sessions.clear()
+        logging.info("panel password changed")
+        self.reply(200, {}, self.cookie("", 0))
 
     def cookie(self, token, max_age):
         secure = "; Secure" if self.server.secure else ""

@@ -1,5 +1,6 @@
 """Local owner configuration. Secrets are read from the terminal."""
 import argparse
+import fcntl
 import getpass
 import grp
 import http.client
@@ -12,7 +13,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from access import LAN_DIR, LAN_PORT, lan_interface, protect
+from access import LAN_DIR, LAN_PORT, PREFIX, lan_interface, protect, verifier
 
 PASSWORD = Path("/etc/tx3-panel/panel-password")
 
@@ -30,12 +31,24 @@ def atomic_write(path, contents, mode, group=0):
             pending.unlink(missing_ok=True)
 
 
+def replace_password(current, credential):
+    if not credential.startswith(PREFIX):
+        raise ValueError("Expected a password hash")
+    verifier(credential)
+    with PASSWORD.with_name(".password.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        previous = PASSWORD.read_bytes()
+        if current is not None and not verifier(previous.rstrip(b"\n"))(current):
+            return None
+        atomic_write(PASSWORD, credential + b"\n", 0o600)
+    return previous
+
+
 def set_password():
     password = getpass.getpass("New Control Panel passphrase: ")
     if password != getpass.getpass("Confirm passphrase: "):
         raise ValueError("Passphrases differ")
-    previous = PASSWORD.read_bytes()
-    atomic_write(PASSWORD, protect(password) + b"\n", 0o600)
+    previous = replace_password(None, protect(password))
     try:
         subprocess.run(["/usr/bin/systemctl", "restart", "tx3-panel.service"], check=True)
     except subprocess.CalledProcessError:

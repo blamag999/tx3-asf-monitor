@@ -11,7 +11,8 @@ const translations = {
     activating: "Đang khởi động", deactivating: "Đang dừng",
     invalid: "Khóa đăng nhập không đúng.", retry: "Đợi một giây rồi thử lại.",
     connection: "Không đọc được dữ liệu. Kiểm tra kết nối và thử lại.",
-    expired: "Phiên đã hết hạn. Vui lòng đăng nhập lại."
+    expired: "Phiên đã hết hạn. Vui lòng đăng nhập lại.",
+    passwordChanged: "Đã đổi mật khẩu. Đăng nhập lại bằng mật khẩu mới."
   },
   en: {
     login: "Sign in", logout: "Sign out", password: "Control Panel password",
@@ -23,7 +24,8 @@ const translations = {
     activating: "Starting", deactivating: "Stopping",
     invalid: "The sign-in password is incorrect.", retry: "Wait a second and retry.",
     connection: "Could not read data. Check the connection and try again.",
-    expired: "Session expired. Sign in again."
+    expired: "Session expired. Sign in again.",
+    passwordChanged: "Password changed. Sign in with your new password."
   }
 };
 
@@ -109,6 +111,7 @@ function showNotice(key) {
   notice = key;
   el("notice").textContent = key ? t(key) : "";
   el("notice").hidden = !key;
+  el("notice").classList.toggle("success", key === "passwordChanged");
 }
 
 function applyTheme() {

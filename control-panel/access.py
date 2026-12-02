@@ -17,8 +17,8 @@ ITERATIONS = 600000
 
 def protect(password):
     value = password.encode("utf-8")
-    if not 12 <= len(password) or len(value) > 128 or not password.strip():
-        raise ValueError("Use at least 12 characters and at most 128 UTF-8 bytes")
+    if len(password) < 8 or len(value) > 128 or not password.strip():
+        raise ValueError("Use at least 8 characters and at most 128 UTF-8 bytes")
     salt = secrets.token_bytes(16)
     digest = hashlib.pbkdf2_hmac("sha256", value, salt, ITERATIONS)
     return PREFIX + salt.hex().encode() + b":" + digest.hex().encode()

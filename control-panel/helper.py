@@ -6,8 +6,21 @@ import struct
 import subprocess
 
 from admin import decode, execute
+from configure import replace_password
 
 ACTION = b"journal-usage\n"
+
+
+def dispatch(payload):
+    if payload.get("action") != "password-change":
+        return execute(payload)
+    if set(payload) != {"action", "current", "credential"}:
+        raise ValueError("Invalid password change")
+    current, credential = payload["current"], payload["credential"]
+    if not isinstance(current, str) or not isinstance(credential, str):
+        raise ValueError("Invalid password fields")
+    previous = replace_password(current.encode("utf-8"), credential.encode("ascii"))
+    return {"changed": previous is not None}
 
 
 def handle(connection, allowed_uid):
@@ -23,7 +36,7 @@ def handle(connection, allowed_uid):
     try:
         if len(line) > 1024 or not line.endswith(b"\n"):
             raise ValueError("invalid request")
-        result = execute({"action": "journal-usage"} if legacy else decode(line))
+        result = dispatch({"action": "journal-usage"} if legacy else decode(line))
         reply = result["usage"].encode() if legacy else json.dumps(result).encode()
     except (ValueError, OSError, subprocess.SubprocessError):
         reply = b"denied" if not line.startswith(b"{") and not legacy else b"unavailable"

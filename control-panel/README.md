@@ -44,13 +44,19 @@ thiết lập cho TX3 nếu khác `tx3`.
 ## HTTPS nội bộ và khóa truy cập
 
 Sau khi cập nhật lên `panel-v1.1.2` hoặc mới hơn, SSH vào TX3 một lần.
-Đặt cụm mật khẩu riêng tối thiểu 12 ký tự. Lệnh hỏi và xác nhận ngay trong
+Đặt cụm mật khẩu riêng tối thiểu 8 ký tự. Lệnh hỏi và xác nhận ngay trong
 terminal. Panel lưu bản băm PBKDF2 và khởi động lại, làm hết hạn các phiên cũ.
 Nếu quên khóa, owner có thể chạy lại lệnh qua SSH.
 
 ```bash
 sudo /usr/bin/python3 -B /opt/tx3-panel/configure.py password
 ```
+
+Từ `panel-v1.1.3`, bạn có thể đăng nhập bằng khóa hiện tại và mở
+**Cài đặt → Đổi mật khẩu**. Nhập khóa hiện tại và xác nhận mật khẩu
+mới (tối thiểu 8 ký tự). Panel sẽ đăng xuất các phiên hiện có sau
+khi lưu và yêu cầu đăng nhập lại. Lệnh trên vẫn dùng để đặt lại
+mật khẩu nếu bạn quên.
 
 Bật HTTPS với IPv4 đang gán cho TX3. Ví dụ với địa chỉ LAN
 `192.168.31.11`:
