@@ -1,4 +1,5 @@
 const METRICS = 'cpu load mhz temp ram ramTotal zram zramTotal disk diskTotal uptime rx tx asfMem'.split(' ');
+const AGH_METRICS = 'aghRunning aghProtection aghQueries aghBlocked aghPercent aghLatency'.split(' ');
 function check_(value) { if (!value) throw Error('invalid'); }
 function keys_(o, keys) {
   check_(o && typeof o === 'object' && !Array.isArray(o));
@@ -13,7 +14,10 @@ function label_(x) {
 function sample_(s, e, now) {
   keys_(s,['device','id','at','metrics','asf']);
   check_(s.device === e.device && s.id === e.id && count_(s.at) && s.at >= now-90000 && s.at <= now+300);
-  keys_(s.metrics,Object.hasOwnProperty.call(s.metrics,'dnsAvailable') ? METRICS.concat('dnsAvailable') : METRICS);
+  const optional=['dnsAvailable',...AGH_METRICS].filter(k=>Object.hasOwnProperty.call(s.metrics,k));
+  keys_(s.metrics,METRICS.concat(optional));
+  AGH_METRICS.filter(k=>optional.includes(k)).forEach(k=>check_(nullable_(s.metrics[k],n=>
+    Number.isFinite(n)&&n>=0&&(['aghRunning','aghProtection'].includes(k)?[0,1].includes(n):['aghQueries','aghBlocked'].includes(k)?count_(n):k==='aghPercent'?n<=100:true))));
   if(Object.hasOwnProperty.call(s.metrics,'dnsAvailable'))check_([0,1].includes(s.metrics.dnsAvailable));
   METRICS.forEach(k => check_(nullable_(s.metrics[k], n => Number.isFinite(n) && (k==='temp'||n>=0))));
   keys_(s.asf,['Version','ProcessStartTime','bots']);

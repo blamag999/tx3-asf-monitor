@@ -32,5 +32,5 @@ function snapshot(device,days){
     if(!latest||latest.t<t){latest={t,m};index=i+2;}
   });
   if(latest)latest.asf=JSON.parse(h.getRange(index,5).getValue());
-  return {devices,device,latest,net,points:points.sort((a,b)=>a[0]-b[0]),since,now};
+  return {adguardEnabled:PropertiesService.getScriptProperties().getProperty('ADGUARD_ENABLED')==='true',devices,device,latest,net,points:points.sort((a,b)=>a[0]-b[0]),since,now};
 }
