@@ -1,9 +1,9 @@
 """Read-only AdGuard Home API summary with server-side credentials."""
 import base64
+import ipaddress
 import json
 import os
 import subprocess
-import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -15,15 +15,50 @@ ADGUARD_DNS = "192.168.31.11:53"
 ADGUARD_UNIT = "AdGuardHome.service"
 FIREWALL_UNIT = "tx3-adguard-firewall.service"
 MAX_RESPONSE_BYTES = 262144
+MAX_CONFIG_BYTES = 16384
+MAX_SAFE_INTEGER = (1 << 53) - 1
+
+
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
 
 
 def _valid_http_url(value):
     if not isinstance(value, str):
         return None
-    parsed = urllib.parse.urlsplit(value.strip())
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+    url = value.strip()
+    if not url or any(ord(char) <= 32 or ord(char) >= 127 for char in url):
         return None
-    return value.strip().rstrip("/")
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        if (parsed.scheme not in ("http", "https") or not parsed.hostname or
+                parsed.username is not None or parsed.password is not None or
+                parsed.query or parsed.fragment or parsed.port == 0):
+            return None
+    except ValueError:
+        return None
+    return url.rstrip("/")
+
+
+def _local_api(url):
+    try:
+        address = ipaddress.ip_address(urllib.parse.urlsplit(url).hostname)
+        if address.is_loopback:
+            return True
+        if address.is_unspecified or address.is_multicast or address.is_link_local or getattr(address, "scope_id", None):
+            return False
+        # A LAN-bound API is supported only if the kernel routes the literal address
+        # to this host. Do not resolve DNS or send credentials to remote peers.
+        route = subprocess.run(
+            ["/usr/sbin/ip", "-j", "route", "get", str(address)], check=True,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=1,
+        )
+        entries = json.loads(route.stdout)
+        return bool(entries and entries[0].get("type") == "local")
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        return False
 
 
 def load_config():
@@ -34,12 +69,12 @@ def load_config():
     candidates.append(CREDENTIALS_PATH)
     for path in candidates:
         try:
-            raw = path.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        try:
-            data = json.loads(raw)
-        except ValueError:
+            with path.open("rb") as source:
+                raw = source.read(MAX_CONFIG_BYTES + 1)
+            if len(raw) > MAX_CONFIG_BYTES:
+                continue
+            data = json.loads(raw.decode("utf-8"))
+        except (OSError, ValueError, RecursionError):
             continue
         if not isinstance(data, dict):
             continue
@@ -53,6 +88,12 @@ def load_config():
             continue
         return {"url": url, "web_url": web_url, "username": username, "password": password}
     return None
+
+
+def _count(value):
+    if type(value) in (int, float) and 0 <= value <= MAX_SAFE_INTEGER:
+        if int(value) == value:
+            return int(value)
 
 
 def unit_state(unit):
@@ -103,31 +144,34 @@ def fetch_summary(config=None, timeout=2.0):
     if config is None:
         return summary
     summary["configured"] = True
-    summary["web_url"] = config["web_url"]
-    token = base64.b64encode(f"{config['username']}:{config['password']}".encode("utf-8")).decode("ascii")
-    auth_header = f"Basic {token}"
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    url = _valid_http_url(config["url"])
+    web_url = _valid_http_url(config["web_url"])
+    if web_url:
+        summary["web_url"] = web_url
+    if not url or not _local_api(url):
+        return summary
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirects())
     try:
-        status = _get_json(opener, f"{config['url']}/control/status", auth_header, timeout)
-        stats = _get_json(opener, f"{config['url']}/control/stats", auth_header, timeout)
-        if isinstance(status.get("running"), bool):
-            summary["running"] = status["running"]
-        if isinstance(status.get("protection_enabled"), bool):
-            summary["protection_enabled"] = status["protection_enabled"]
-        if isinstance(status.get("version"), str):
-            summary["version"] = status["version"]
-        queries = stats.get("num_dns_queries")
-        blocked = stats.get("num_blocked_filtering")
-        if isinstance(queries, (int, float)) and not isinstance(queries, bool) and queries >= 0:
-            summary["queries"] = int(queries)
-        if isinstance(blocked, (int, float)) and not isinstance(blocked, bool) and blocked >= 0:
-            summary["blocked"] = int(blocked)
-        if summary["queries"] is not None and summary["blocked"] is not None:
-            summary["blocked_percent"] = round(100 * summary["blocked"] / summary["queries"], 1) if summary["queries"] > 0 else 0.0
+        token = base64.b64encode(f"{config['username']}:{config['password']}".encode("utf-8")).decode("ascii")
+        auth_header = f"Basic {token}"
+        status = _get_json(opener, f"{url}/control/status", auth_header, timeout)
+        stats = _get_json(opener, f"{url}/control/stats", auth_header, timeout)
+        queries = _count(stats.get("num_dns_queries"))
+        blocked = _count(stats.get("num_blocked_filtering"))
+        percent = None
+        if queries is not None and blocked is not None and blocked <= queries:
+            percent = round(100 * blocked / queries, 1) if queries else 0.0
         avg_time = stats.get("avg_processing_time")
-        if isinstance(avg_time, (int, float)) and not isinstance(avg_time, bool) and avg_time >= 0:
-            summary["latency_ms"] = round(avg_time * 1000, 2)
-        summary["api_ok"] = True
-    except (OSError, ValueError, urllib.error.URLError, TimeoutError):
-        summary["api_ok"] = False
+        latency = None
+        if type(avg_time) in (int, float) and 0 <= avg_time <= MAX_SAFE_INTEGER:
+            latency = round(avg_time * 1000, 2)
+        summary.update(
+            running=status.get("running") if type(status.get("running")) is bool else None,
+            protection_enabled=status.get("protection_enabled") if type(status.get("protection_enabled")) is bool else None,
+            version=status.get("version") if isinstance(status.get("version"), str) and len(status["version"]) <= 128 else None,
+            queries=queries, blocked=blocked, blocked_percent=percent, latency_ms=latency,
+            api_ok=True,
+        )
+    except (OSError, ValueError, RecursionError):
+        pass
     return summary

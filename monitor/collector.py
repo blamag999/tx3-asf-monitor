@@ -3,6 +3,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -36,6 +37,55 @@ def envelope(sample, secret, timestamp):
     return dict(device=device, ts=timestamp, id=uid, payload=payload, sig=sig)
 
 
+AGH_FIELDS = {
+    'aghRunning': 'running', 'aghProtection': 'protection_enabled',
+    'aghQueries': 'queries', 'aghBlocked': 'blocked',
+    'aghPercent': 'blocked_percent', 'aghLatency': 'latency_ms',
+}
+
+
+def valid_agh_metric(key, value):
+    if value is None:
+        return True
+    if key in ('aghRunning', 'aghProtection'):
+        return type(value) is int and value in (0, 1)
+    if key in ('aghQueries', 'aghBlocked'):
+        return (type(value) in (int, float) and 0 <= value <= asf.MAX_SAFE_INTEGER
+                and int(value) == value)
+    # Keep the Apps Script numeric bounds, accounting for Python's unbounded integers.
+    return (type(value) in (float, int) and 0 <= value <= sys.float_info.max
+            and math.isfinite(value) and (key != 'aghPercent' or value <= 100))
+
+
+def adguard_metrics():
+    try:
+        sys.path.insert(0, '/opt/tx3-panel')
+        import adguard
+        summary = adguard.fetch_summary(timeout=1.0)
+        if summary.get('api_ok') is not True:
+            return {}
+        values = {}
+        for key, source in AGH_FIELDS.items():
+            value = summary.get(source)
+            if key in ('aghRunning', 'aghProtection') and type(value) is bool:
+                value = int(value)
+            if valid_agh_metric(key, value):
+                values[key] = value
+        return values
+    except Exception:
+        return {}
+
+
+def repair_pending_adguard(sample):
+    # Previously queued invalid optional values could block every later upload.
+    # Leave accepted samples untouched so retries remain idempotent.
+    values = sample['metrics']
+    for key in AGH_FIELDS:
+        if key in values and not valid_agh_metric(key, values[key]):
+            del values[key]
+
+
+
 def main():
     os.umask(0o077)
     cfg = json.loads(CONFIG.read_text())
@@ -56,19 +106,12 @@ def main():
         values['dnsAvailable'] = 0
     # Opt-in only; a failed optional probe never blocks core telemetry.
     if cfg.get('adguard_enabled') is True or Path('/etc/systemd/system/tx3-asf-monitor.service.d/adguard.conf').is_file():
-        try:
-            sys.path.insert(0, '/opt/tx3-panel')
-            import adguard
-            summary = adguard.fetch_summary(timeout=1.0)
-            values.update(aghRunning=int(summary['running']) if summary['running'] is not None else None,
-                          aghProtection=int(summary['protection_enabled']) if summary['protection_enabled'] is not None else None,
-                          aghQueries=summary['queries'], aghBlocked=summary['blocked'],
-                          aghPercent=summary['blocked_percent'], aghLatency=summary['latency_ms'])
-        except Exception:
-            pass
+        values.update(adguard_metrics())
     sample = dict(device=cfg['device'], id=uuid.uuid4().hex, at=now, metrics=values,
                   asf=asf.collect(cfg.get('ipc_password')))
     pending = [p for p in state.get('pending', []) if now - p['at'] < 86400]
+    for item in pending:
+        repair_pending_adguard(item)
     pending.append(sample)
     state = dict(counters=counters, pending=pending[-288:])
     persist(state)

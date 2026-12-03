@@ -8,6 +8,8 @@ DynamicUser=yes
 StateDirectory=tx3-asf-monitor
 StateDirectoryMode=0700
 LoadCredential=config.json:/etc/tx3-asf-monitor/config.json
+# Optional AdGuard drop-in overrides this fallback when its source exists.
+SetCredential=adguard-api:{}
 ExecStart=/usr/bin/python3 -B /opt/tx3-asf-monitor/collector.py
 TimeoutStartSec=4min
 UMask=0077

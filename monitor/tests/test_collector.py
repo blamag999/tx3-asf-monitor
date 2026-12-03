@@ -1,8 +1,11 @@
 import json
+import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import asf
+import collector
 import metrics
 
 
@@ -35,3 +38,32 @@ class CollectorTests(unittest.TestCase):
         self.assertIsNone(asf.bot({})['remaining'])
         with patch.object(asf,'fetch',return_value=None):
             self.assertIsNone(asf.collect('')['bots'])
+
+    def test_asf_projection_fits_array_string_and_cell_bounds(self):
+        game = dict(AppID=7, GameName='X' * 512, CardsRemaining=3, HoursPlayed=2)
+        self.assertIsNone(asf.games([game] * (asf.MAX_GAMES_PER_ARRAY + 1)))
+        self.assertIsNone(asf.bot({'CardsFarmer': {'TimeRemaining': '1' * 33}})['TimeRemaining'])
+        record = {'CardsFarmer': {'GamesToFarm': [game] * 100, 'CurrentGamesFarming': []}}
+        with patch.object(asf, 'fetch', side_effect=[{'Version': '1' * 33 + '.0.1'}, {'test': record}]):
+            self.assertEqual(asf.collect(''), {'Version': None, 'ProcessStartTime': None, 'bots': None})
+
+    def test_optional_failures_and_pending_repair_leave_core_values(self):
+        probe = SimpleNamespace(fetch_summary=lambda **_: {'api_ok': True, 'running': True,
+                                'queries': float('inf'), 'blocked_percent': 101, 'latency_ms': float('nan')})
+        with patch.dict(sys.modules, {'adguard': probe}):
+            values = collector.adguard_metrics()
+        self.assertEqual(values['aghRunning'], 1)
+        self.assertNotIn('aghQueries', values)
+        self.assertNotIn('aghPercent', values)
+        self.assertNotIn('aghLatency', values)
+        probe.fetch_summary = lambda **_: {'api_ok': False}
+        with patch.dict(sys.modules, {'adguard': probe}):
+            self.assertEqual(collector.adguard_metrics(), {})
+        probe.fetch_summary = lambda **_: json.loads('malformed')
+        with patch.dict(sys.modules, {'adguard': probe}):
+            self.assertEqual(collector.adguard_metrics(), {})
+        item = {'device': 'fixture', 'id': 'fixture', 'metrics': {'cpu': 20,
+                'aghQueries': 2.0, 'aghLatency': float('inf'), 'aghPercent': 105}}
+        collector.repair_pending_adguard(item)
+        collector.envelope(item, 'a' * 64, 1)
+        self.assertEqual(item['metrics'], {'cpu': 20, 'aghQueries': 2.0})

@@ -1,4 +1,5 @@
 import http.client
+import io
 import json
 import os
 import socket
@@ -8,6 +9,7 @@ import threading
 import time
 import unittest
 from contextlib import closing
+from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
 
@@ -64,7 +66,7 @@ class CoreTest(unittest.TestCase):
                                       Origin=server.ORIGIN)[0], 401)
         self.assertEqual(self.request("POST", "/api/login", {"password": PASSWORD},
                                       Origin=server.ORIGIN)[0], 429)
-        self.panel.next_login = 0
+        self.panel.login_attempts.clear()
         auth = self.login()
         self.assertEqual(self.request("GET", "/api/session", **auth)[0], 200)
         self.assertEqual(self.request("POST", "/api/jobs", {"action": server.ACTION},
@@ -74,11 +76,54 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/logout", **auth)[0], 200)
         self.assertEqual(self.request("GET", "/api/session", **auth)[0], 401)
 
+    def test_backoff_proxy_scope_and_bounded_delay(self):
+        self.panel.proxy_host = "node.example.ts.net:9443"
+        proxy_headers = {
+            "Host": self.panel.proxy_host, "Origin": f"https://{self.panel.proxy_host}",
+            "X-Forwarded-Proto": "https", "Tailscale-User-Login": "owner@example.test",
+        }
+        source = ("serve", "owner@example.test")
+        self.assertEqual(self.request("POST", "/api/login", {"password": "wrong"}, **proxy_headers)[0], 401)
+        first = self.panel.login_attempts[source]
+        self.assertEqual(first[0], 1)
+        self.assertEqual(self.request("POST", "/api/login", {"password": PASSWORD}, **proxy_headers)[0], 429)
+        self.assertEqual(self.panel.login_attempts[source], first)
+        self.login()
+        other_headers = proxy_headers | {"Tailscale-User-Login": "second@example.test"}
+        status, result, cookie = self.request("POST", "/api/login", {"password": PASSWORD}, **other_headers)
+        self.assertEqual(status, 200)
+        self.assertIn("Secure", cookie)
+        auth = {"Cookie": cookie.split(";")[0], "X-CSRF-Token": result["csrf"]}
+        self.assertEqual(self.request("GET", "/api/session", **auth)[0], 401)
+        self.assertEqual(self.request("GET", "/api/session", **(auth | other_headers))[0], 200)
+        for delay in (2, 4, 8, 8):
+            self.panel.login_attempts[source] = self.panel.login_attempts[source][0], time.monotonic() - 1
+            self.assertEqual(self.request("POST", "/api/login", {"password": "wrong"}, **proxy_headers)[0], 401)
+            self.assertEqual(self.panel.login_attempts[source][0], delay)
+
+    def test_json_body_bounds(self):
+        handler = object.__new__(server.Handler)
+        for lengths, raw, extra in [
+            (["2", "2"], b"{}", {}), (["1025"], b"{}", {}),
+            (["3"], b"{}", {}), (["2"], b"{}", {"Transfer-Encoding": "chunked"}),
+            (["2"], b"[]", {}), (["2"], bytes([255, 255]), {}),
+        ]:
+            with self.subTest(lengths=lengths, extra=extra):
+                handler.headers = Message()
+                for length in lengths:
+                    handler.headers.add_header("Content-Length", length)
+                handler.headers["Content-Type"] = "application/json"
+                for key, value in extra.items():
+                    handler.headers[key] = value
+                handler.rfile = io.BytesIO(raw)
+                with self.assertRaises(ValueError):
+                    handler.body()
+
     def test_password_change_saves_hash_and_invalidates_all_sessions(self):
         action = {"current": PASSWORD, "new": "newpass8"}
         self.assertEqual(self.request("POST", "/api/password", action, Origin=server.ORIGIN)[0], 401)
         first = self.login()
-        self.panel.next_login = 0
+        self.panel.login_attempts.clear()
         second = self.login()
         self.assertEqual(self.request("POST", "/api/password", action, **(
             first | {"X-CSRF-Token": "wrong"}
@@ -116,9 +161,9 @@ class CoreTest(unittest.TestCase):
 
         for session in (first, second):
             self.assertEqual(self.request("GET", "/api/session", **session)[0], 401)
-        self.panel.next_login = 0
+        self.panel.login_attempts.clear()
         self.assertEqual(self.request("POST", "/api/login", {"password": PASSWORD}, Origin=server.ORIGIN)[0], 401)
-        self.panel.next_login = 0
+        self.panel.login_attempts.clear()
         self.assertEqual(self.request("POST", "/api/login", {"password": "newpass8"}, Origin=server.ORIGIN)[0], 200)
 
     def test_resources_require_session(self):
@@ -145,7 +190,7 @@ class CoreTest(unittest.TestCase):
                 self.assertEqual(request.readline(), helper.ACTION)
             self.assertEqual(self.request("POST", "/api/jobs", action, **auth)[0], 409)
             self.assertEqual(self.request("GET", url, **auth)[1], {"state": "running"})
-            self.panel.next_login = 0
+            self.panel.login_attempts.clear()
             self.assertEqual(self.request("GET", url, **self.login())[0], 404)
             connection.sendall(b"12M\n")
         for _ in range(50):
