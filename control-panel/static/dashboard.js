@@ -143,11 +143,11 @@ function renderActivity(services, activity) {
     const row = document.createElement("tr");
     const service = document.createElement("th");
     service.scope = "row";
-    service.textContent = serviceNames[unit] || unit;
+    service.textContent = serviceNames[unit] || (unit === "AdGuardHome.service" ? "AdGuard Home" : unit);
     const status = document.createElement("td");
     const label = document.createElement("span");
     label.className = "badge " + tone;
-    label.textContent = t(state) || state || t("unknown");
+    label.textContent = state === "active" && unit.endsWith(".timer") ? (language === "vi" ? "Đã lập lịch" : "Scheduled") : t(state) || state || t("unknown");
     status.append(label);
     const schedule = document.createElement("td");
     if (date) schedule.append(date);
@@ -166,6 +166,7 @@ function renderAdguard(adguard) {
   const noteEl = el("adguard-note");
   const webUiEl = el("adguard-webui");
   if (!adguard) {
+    webUiEl.hidden = true;
     statusEl.className = "badge neutral";
     statusEl.textContent = t("unknown");
     protectionEl.hidden = true;
@@ -174,7 +175,7 @@ function renderAdguard(adguard) {
     el("adguard-queries").textContent = "—";
     el("adguard-blocked").textContent = "—";
     el("adguard-latency").textContent = "—";
-    el("adguard-dns").textContent = "192.168.31.11:53";
+    el("adguard-dns").textContent = "—";
     return;
   }
   const state = adguard.running === true ? "active" : adguard.running === false ? "inactive" : (adguard.service || "unknown");
@@ -195,8 +196,9 @@ function renderAdguard(adguard) {
   } else {
     versionEl.hidden = true;
   }
-  if (adguard.web_url) webUiEl.href = adguard.web_url;
-  el("adguard-dns").textContent = adguard.dns || "192.168.31.11:53";
+  webUiEl.hidden = true;
+  try { const url = new URL(adguard.web_url); if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) { webUiEl.href = url.href; webUiEl.hidden = false; } } catch {}
+  el("adguard-dns").textContent = adguard.dns || "—";
   if (!adguard.configured) {
     noteEl.hidden = false;
     noteEl.textContent = t("adguardUnconfigured");
@@ -264,6 +266,20 @@ function renderAsf(data, service) {
   }
 }
 
+const trendSamples = {cpu:[], temperature:[]};
+function sampleTrend(key, value) {
+  const list = trendSamples[key];
+  list.push(Number.isFinite(value) ? value : null);
+  if (list.length > 120) list.shift();
+  const points = list.map((v,i) => v === null ? null : [i*240/119, 52-Math.max(0,Math.min(100,v))*0.5]);
+  const segments = []; let segment = [];
+  for (const p of points) { if (p) segment.push(p); else if (segment.length) { segments.push(segment); segment=[]; } }
+  if (segment.length) segments.push(segment);
+  const line = segments.map(s => s.map((p,i)=>(i?"L":"M")+p.join(" ")).join(" ")).join(" ");
+  const area = segments.filter(s=>s.length>1).map(s=>"M"+s[0][0]+" 54 "+s.map(p=>"L"+p.join(" ")).join(" ")+" L"+s.at(-1)[0]+" 54 Z").join(" ");
+  el(key+"-trend").querySelector(".trend-line").setAttribute("d",line);
+  el(key+"-trend").querySelector(".trend-area").setAttribute("d",area);
+}
 function render() {
   if (!current) return;
   const {cpu, ram, swap, zram, thermal, disk, addresses, services, uptime, hostname, activity, adguard} = current;
@@ -288,6 +304,8 @@ function render() {
   const tail = addresses.filter(link => link.interface.startsWith("tailscale"));
   el("tailscale-ip").textContent = (tail.find(link => !link.address.includes(":")) || tail[0])?.address || "—";
   renderActivity(services, activity);
+  const backup = activity?.backup;
+  rows("system-summary", [["Hostname",hostname || "—"],["IP LAN",primary?.address || "—"],["Tailscale",el("tailscale-ip").textContent],[language==="vi"?"Sao lưu gần nhất":"Last backup",backup ? (t(backup.state)||t("unknown"))+" · "+(timestamp(backup.at)?.textContent||"—") : "—"]]);
   renderAdguard(adguard);
   renderAsf(current.asf, services["asf.service"]);
   el("cpu-meter").value = Number.isFinite(cpu.percent) ? cpu.percent : 0;
@@ -340,7 +358,7 @@ function setSession(token) {
   el("dashboard").hidden = !csrf;
   el("logout").hidden = !csrf;
   el("login").hidden = !!csrf;
-  if (!csrf) current = null;
+  if (!csrf) { current = null; for (const key of Object.keys(trendSamples)) { trendSamples[key].length = 0; sampleTrend(key, null); trendSamples[key].length = 0; } }
   document.dispatchEvent(new Event("panel-session"));
 }
 
@@ -355,6 +373,8 @@ async function refresh() {
       showNotice("expired");
     } else if (response.ok && csrf) {
       current = await response.json();
+      sampleTrend("cpu", current.cpu?.percent);
+      sampleTrend("temperature", (current.thermal?.find(z=>/cpu|soc/i.test(z.label)) || current.thermal?.[0])?.celsius);
       render();
       showNotice(null);
     } else {

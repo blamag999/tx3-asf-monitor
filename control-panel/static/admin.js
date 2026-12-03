@@ -1,7 +1,7 @@
 "use strict";
 
 const adminCopy = {
-  vi: {
+  vi: { maintenanceGroup:"Bảo trì & Sao lưu",
     rollback:"Quay lại", updates:"Cập nhật", rollbackVersion:"Bản có thể quay lại",
     check:"Kiểm tra GitHub", apply:"Cài bản mới", installedVersion:"Phiên bản đang dùng",
     latestVersion:"Bản ổn định mới nhất trên GitHub", releasePage:"Trang phát hành GitHub",
@@ -37,7 +37,7 @@ const adminCopy = {
     confirm:"Xác nhận thao tác: ", busy:"Đang có thao tác khác. Thử lại sau.", monitor:"Lịch Monitor",
     readOnly:"Thông tin chỉ đọc", available:"Chưa có dữ liệu", refresh:"Làm mới"
   },
-  en: {
+  en: { maintenanceGroup:"Maintenance & Backup",
     rollback:"Rollback", updates:"Updates", rollbackVersion:"Rollback version",
     check:"Check GitHub", apply:"Install update", installedVersion:"Installed version",
     latestVersion:"Latest stable on GitHub", releasePage:"GitHub releases",
@@ -331,7 +331,7 @@ async function loadUpdates(remote = false) {
   } finally {
     if (updateRequest === request) {
       updateRequest = null;
-      renderUpdates(restoreFocus && adminOpen && selectedPage === "updates");
+      renderUpdates(restoreFocus && adminOpen && selectedPage === "maintenance");
     }
   }
 }
@@ -339,7 +339,7 @@ async function loadUpdates(remote = false) {
 function renderAdmin() {
   const focused = document.activeElement?.id;
   el("settings-label").textContent = tr("title");
-  el("settings-title").textContent = tr(selectedPage);
+  el("settings-title").textContent = tr(selectedPage === "maintenance" ? "maintenanceGroup" : selectedPage);
   document.querySelectorAll("[data-admin]").forEach(heading => {
     heading.textContent = tr(heading.dataset.admin);
   });
@@ -540,17 +540,18 @@ function switchSection(settings) {
     button.setAttribute("aria-pressed", String(active));
   });
   document.querySelectorAll(".admin-grid > article").forEach(card => {
-    card.hidden = card.id !== "card-" + selectedPage;
+    card.hidden = selectedPage === "maintenance" ? !["card-backup","card-maintenance","card-updates"].includes(card.id) : card.id !== "card-" + selectedPage;
   });
-  el("settings-title").textContent = tr(selectedPage);
+  el("settings-title").textContent = tr(selectedPage === "maintenance" ? "maintenanceGroup" : selectedPage);
   document.body.classList.toggle("authenticated", !!csrf);
   el("overview-tab").setAttribute("aria-pressed", String(!adminOpen));
   el("settings-tab").setAttribute("aria-pressed", String(adminOpen));
   el("settings-tab").setAttribute("aria-expanded", String(adminOpen));
-  el("settings-nav").hidden = !adminOpen;
+  el("settings-nav").hidden = !csrf;
   el("reload-admin").hidden = selectedPage === "updates";
   if (csrf && adminOpen && selectedPage === "updates") {
     if (!updateState) loadUpdates();
+    loadAdmin();
   } else if (csrf && (adminOpen || !admin)) loadAdmin();
 }
 
