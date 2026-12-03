@@ -23,7 +23,10 @@ get() {
     mv -T -- "$dest.partial" "$dest"
 }
 release="https://github.com/blamag999/tx3-asf-monitor/releases/download/$suite_tag"
-suite="tx3-control-$suite_tag.tar.gz"
+case "$suite_tag" in
+    panel-v1.2.2) suite="tx3-control-$suite_tag.tar.gz" ;;
+    *) suite="tx3-suite-$suite_tag.tar.gz" ;;
+esac
 get "$sources/release.pub" "$release/tx3-release.pub"
 actual=$(openssl pkey -pubin -in "$sources/release.pub" -outform DER | sha256sum)
 [[ ${actual%% *} == "$fingerprint" ]] || { echo "Unexpected release signing key" >&2; exit 1; }
@@ -43,8 +46,10 @@ with tarfile.open(sys.argv[2], "r:gz") as archive:
     archive.extractall(sys.argv[1], filter="data")
 PY
 [[ $(cat "$bundle/control-panel/VERSION") == "$suite_tag" ]]
-bundle_suite="$bundle/control-panel/suite"
-if [[ -d "$bundle/tx3-suite" ]]; then bundle_suite="$bundle/tx3-suite"; fi
+bundle_suite="$bundle"
+if [[ $suite_tag == panel-v1.2.2 ]]; then
+    bundle_suite="$bundle/control-panel/suite"
+fi
 [[ $(cat "$bundle_suite/control-panel/VERSION") == "$suite_tag" ]]
 trusted_home="$bundle_suite/extensions/home-server"
 if [[ ! -f "$trusted_home/firewall.sh" ]]; then

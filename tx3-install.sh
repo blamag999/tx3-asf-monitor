@@ -24,6 +24,8 @@ TARGET_USER=
 LAN_IP=
 ROUTER_IP=
 RCLONE_CONF=
+PASSWORD_REGISTRY=
+SNAPSHOT_SHA256=
 SNAPSHOT=
 WITH_HOME_TOOLS=0
 DRY_RUN=0
@@ -45,7 +47,9 @@ Options:
   --lan-ip IP               TX3 LAN IPv4 address (auto-detected if omitted)
   --router-ip IP            LAN gateway/router IPv4 for AdGuard firewall (auto-detected)
   --rclone-conf FILE        Path to rclone.conf for backup/restore
+  --password-registry FILE  Protected password history from the verified recovery bundle
   --snapshot NAME           Specific backup snapshot for restore
+  --sha256 DIGEST           Trusted SHA-256 for the named snapshot
   --with-home-server-tools  Install optional Home Server LAN/WOL tools
   --dry-run                 Validate environment and print planned actions
   --confirm                 Required for uninstall
@@ -63,6 +67,8 @@ while (( $# )); do
         --lan-ip) LAN_IP=${2:?Missing --lan-ip}; shift 2 ;;
         --router-ip) ROUTER_IP=${2:?Missing --router-ip}; shift 2 ;;
         --rclone-conf) RCLONE_CONF=${2:?Missing --rclone-conf}; shift 2 ;;
+        --password-registry) PASSWORD_REGISTRY=${2:?Missing --password-registry}; shift 2 ;;
+        --sha256) SNAPSHOT_SHA256=${2:?Missing --sha256}; shift 2 ;;
         --snapshot) SNAPSHOT=${2:?Missing --snapshot}; shift 2 ;;
         --with-home-server-tools) WITH_HOME_TOOLS=1; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
@@ -107,7 +113,12 @@ detect_network() {
 health_check() {
     local failures=0
     local services=(asf.service AdGuardHome.service tx3-adguard-firewall.service tailscaled.service tx3-panel.service tx3-panel-helper.socket vnstat.service)
-    local timers=(tx3-asf-monitor.timer tx3-backup.timer tx3-maintenance.timer)
+    local timers=(tx3-asf-monitor.timer tx3-maintenance.timer)
+    if [[ -r /etc/tx3-backup/passwords.json ]]; then
+        timers+=(tx3-backup.timer)
+    elif [[ -f /opt/tx3-backup/backup.sh ]]; then
+        echo "Backup staged. Initialize and verify backup credentials before enabling its timers."
+    fi
     echo "=== TX3 Health Check ==="
     for svc in "${services[@]}"; do
         local state
@@ -318,26 +329,18 @@ if [[ "$MODE" == uninstall ]]; then
 fi
 
 if [[ "$MODE" == restore ]]; then
-    if [[ -z "$RCLONE_CONF" ]]; then
-        user_home=$(getent passwd "$TARGET_USER" | cut -d: -f6)
-        for candidate in /etc/tx3-backup/rclone.conf "${user_home:-/root}/.config/rclone/rclone.conf"; do
-            if [[ -r "$candidate" ]]; then
-                RCLONE_CONF=$candidate
-                break
-            fi
-        done
-    fi
-    if [[ -z "$RCLONE_CONF" || ! -r "$RCLONE_CONF" ]]; then
-        cat <<'GDRIVE' >&2
-Missing rclone.conf for Google Drive restore.
-On a fresh machine:
-  1. Run: rclone config (create Google Drive remote e.g. 'backupdrive')
-  2. Re-run: sudo bash tx3-install.sh restore --rclone-conf ~/.config/rclone/rclone.conf
-GDRIVE
+    RCLONE_CONF=${RCLONE_CONF:-/etc/tx3-backup/rclone.conf}
+    if [[ ! -r "$RCLONE_CONF" ]]; then
+        echo "Supply the protected root-owned rclone configuration with --rclone-conf." >&2
         exit 1
+    fi
+    if [[ -z "$PASSWORD_REGISTRY" && -r /etc/tx3-backup/passwords.json ]]; then
+        PASSWORD_REGISTRY=/etc/tx3-backup/passwords.json
     fi
     args=(--rclone-conf "$RCLONE_CONF")
     [[ -z "$SNAPSHOT" ]] || args+=(--snapshot "$SNAPSHOT")
+    [[ -z "$SNAPSHOT_SHA256" ]] || args+=(--sha256 "$SNAPSHOT_SHA256")
+    [[ -z "$PASSWORD_REGISTRY" ]] || args+=(--password-registry "$PASSWORD_REGISTRY")
     bash "$SCRIPT_DIR/recovery/recover.sh" "${args[@]}"
     write_manifest
     log_cmd "succeeded" 0 "Restore completed"
@@ -359,7 +362,6 @@ if [[ -f "$SCRIPT_DIR/backup/install.sh" ]]; then
         bash "$SCRIPT_DIR/backup/install.sh"
     else
         bash "$SCRIPT_DIR/backup/install.sh" --fresh --no-start
-        systemctl enable --now tx3-backup.timer tx3-backup-queue.timer || true
     fi
 fi
 if [[ -f "$SCRIPT_DIR/control-panel/install.sh" ]]; then

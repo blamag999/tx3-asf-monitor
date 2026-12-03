@@ -29,7 +29,10 @@ if [[ -z ${TX3_BACKUP_PYTHON:-} ]]; then
 fi
 aes_python=${TX3_BACKUP_PYTHON:-$(bash aes-install.sh --path)}
 "$aes_python" -I -c 'import pyzipper'
-if (( ! no_start )); then
+if (( ! fresh )); then
+    conf=${TX3_RCLONE_CONF:-/etc/tx3-backup/rclone.conf}
+    [[ -f $conf && ! -L $conf && -O $conf && $(stat -c '%a' "$conf") == 600 ]] ||
+        { echo "Migrate rclone to a root-owned mode 600 configuration before upgrading backup" >&2; exit 1; }
     "$aes_python" aes_archive.py check /etc/tx3-backup/passwords.json ||
         { echo "Initialize or restore the encrypted backup registry before enabling backup" >&2; exit 1; }
 fi
