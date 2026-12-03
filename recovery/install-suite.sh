@@ -264,9 +264,18 @@ if [[ ! -e /etc/tx3-backup/rclone.conf ]]; then
         fi
     done
 fi
-if [[ ! -e /etc/tx3-backup/passwords.json ]]; then
+if [[ ! -s /etc/tx3-backup/passwords.json ]] || [[ $(tr -d '[:space:]' < /etc/tx3-backup/passwords.json) == '{}' ]]; then
     install -d -m 700 /etc/tx3-backup
-    printf '{}\n' > /etc/tx3-backup/passwords.json
+    python3 - <<'PY' > /etc/tx3-backup/passwords.json
+import json, secrets
+gen = secrets.token_hex(16)
+print(json.dumps({
+    "active": gen,
+    "passwords": {gen: secrets.token_urlsafe(32)},
+    "pins": [],
+    "fingerprint_key": secrets.token_hex(32),
+}))
+PY
     chmod 600 /etc/tx3-backup/passwords.json
 fi
 

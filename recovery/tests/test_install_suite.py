@@ -152,3 +152,13 @@ esac
         self.assertEqual((self.root / "opt/tx3-panel/VERSION").read_text(), "panel-v1.5.1\n")
         self.assertEqual((self.root / "opt/tx3-backup/backup.sh").read_text(), "keep local backup\n")
         self.assertNotIn("tx3-backup", (self.root / "calls").read_text())
+
+    def test_preflight_initializes_valid_backup_registry(self):
+        self.write("etc/tx3-backup/passwords.json", "{}\n")
+        self.assertEqual(self.install(0).returncode, 0)
+        aes_archive = Path(__file__).resolve().parents[2] / "backup/aes_archive.py"
+        check = subprocess.run(
+            ["python3", str(aes_archive), "check", str(self.root / "etc/tx3-backup/passwords.json")],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(check.returncode, 0, check.stderr)
