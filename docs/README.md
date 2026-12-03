@@ -25,7 +25,7 @@
 
 - Lệnh nhãn **Windows PowerShell** chạy trên PC; lệnh nhãn **TX3 SSH** chạy sau khi kết nối bằng SSH. Không dán lệnh Linux vào PowerShell.
 - Ký hiệu `<...>` là phần phải thay bằng giá trị của bạn; không nhập nguyên dấu ngoặc.
-- Tài khoản minh họa `hung`, hostname `tx3-asf`, IPv4 LAN `192.168.31.11` là **cấu hình thực tế tại thời điểm nghiệm thu**, không phải giá trị chung cho người khác.
+- Tài khoản minh họa `operator`, hostname `tx3-example`, IPv4 LAN `192.168.50.10` là **giá trị minh họa**, thay bằng thông tin thiết bị của bạn; không commit thông tin thật.
 - Đối với microSD/eMMC, chọn **đúng model/SOC/DTB** trước khi ghi. Sai image có thể không boot.
 - Không commit `rclone.conf`, `config.json` thật, `bot` Steam, file backup, recovery code, Google OAuth token, API token, hoặc nhật ký chứa thông tin đăng nhập.
 - Quy trình cài Armbian từ image phù hợp và chuyển sang eMMC dưới đây là **hướng dẫn chung**, không phải bản ghi chính xác từng thao tác đã thực hiện trên hộp hiện tại; cần kiểm chứng tương thích trước khi ghi eMMC.

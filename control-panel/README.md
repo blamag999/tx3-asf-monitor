@@ -59,15 +59,15 @@ khi lưu và yêu cầu đăng nhập lại. Lệnh trên vẫn dùng để đ�
 mật khẩu nếu bạn quên.
 
 Bật HTTPS với IPv4 đang gán cho TX3. Ví dụ với địa chỉ LAN
-`192.168.31.11`:
+`192.168.50.10`:
 
 ```bash
-sudo /usr/bin/python3 -B /opt/tx3-panel/configure.py lan 192.168.31.11
+sudo /usr/bin/python3 -B /opt/tx3-panel/configure.py lan 192.168.50.10
 sudo cat /etc/tx3-panel-lan/ca.crt > "$HOME/tx3-panel-lan-ca.crt"
 ```
 
 Cài chứng chỉ công khai `tx3-panel-lan-ca.crt` vào kho CA trên thiết bị
-truy cập, rồi mở `https://192.168.31.11:9443/`. Trên Samsung, tìm **Cài
+truy cập, rồi mở `https://192.168.50.10:9443/`. Trên Samsung, tìm **Cài
 chứng chỉ CA** trong **Bảo mật và quyền riêng tư**. Chỉ chép tệp CA công
 khai. Khóa ký CA nằm trên TX3. Nếu IP LAN đổi, chạy lại lệnh `lan` với
 IP mới để cấp lại chứng chỉ máy chủ bằng cùng CA. Nếu muốn tắt HTTPS LAN,
@@ -98,7 +98,7 @@ Các thay đổi đang chờ kiểm chứng trên TX3 gồm rollback cấu hình
 mount/unmount, thay governor, locale, reboot/shutdown và chỉnh chu kỳ
 Monitor. Tác vụ quản lý SSH/firewall, tìm kiếm toàn bộ kho APT, tải archive
 qua web và các thay đổi sâu của Tailscale cũng chưa có trong bản này.
-Kiểm tra smoke qua S25 và desktop, hệ thống dịch vụ, thao tác backup verify,
+Kiểm tra smoke qua Android và desktop, hệ thống dịch vụ, thao tác backup verify,
 mô phỏng APT, đo RAM lúc chạy và lặp lại cài đặt trước khi nghiệm thu release.
 
 Để gỡ ứng dụng và unit panel, dùng `sudo bash control-panel/install.sh
@@ -131,8 +131,7 @@ sudo install -o root -g root -m 644 "$HOME/tx3-panel-release.pub" /etc/tx3-panel
 
 ### Tự động phát hành bằng GitHub Actions
 
-Workflow **Publish TX3 Control Panel** chạy khi `control-panel/VERSION` thay đổi
-trên `main`. GitHub tạo gói, ký, xác minh và phát hành Release tại đúng commit.
+Workflow **Publish TX3 Control Panel** chỉ chạy khi owner chọn Run workflow trên `main`. `run_tests` mặc định false; chỉ bật khi yêu cầu kiểm thử. GitHub tạo gói, ký, xác minh và phát hành Release tại đúng commit.
 Workflow không sửa Release đã tồn tại. Commit không đổi phiên bản sẽ không
 phát hành. Có thể chạy thủ công trên `main` qua **Actions → Publish TX3
 Control Panel → Run workflow**.

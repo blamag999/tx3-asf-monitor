@@ -29,12 +29,12 @@ timedatectl status
 
 ## 2. Tạo tài khoản quản trị
 
-Ở bản cài lần đầu, dùng tài khoản người dùng do Armbian yêu cầu. Ví dụ `hung`. Nếu chưa có:
+Ở bản cài lần đầu, dùng tài khoản người dùng do Armbian yêu cầu. Ví dụ `operator`. Nếu chưa có:
 
 ```bash
-sudo adduser hung
-sudo usermod -aG sudo hung
-id hung
+sudo adduser operator
+sudo usermod -aG sudo operator
+id operator
 ```
 
 Chỉ tạo một lần. Không dùng tài khoản root cho công việc thường ngày.
@@ -42,7 +42,7 @@ Chỉ tạo một lần. Không dùng tài khoản root cho công việc thườ
 ## 3. SSH từ Windows PowerShell
 
 ```powershell
-ssh hung@192.168.31.11
+ssh operator@192.168.50.10
 ```
 
 Lần đầu xác minh host key trực tiếp trên TX3 (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) trước khi chấp nhận. Nếu IP thay đổi, thay IP đúng trong câu lệnh.
@@ -51,8 +51,8 @@ Lần đầu xác minh host key trực tiếp trên TX3 (`ssh-keygen -lf /etc/ss
 
 ```sshconfig
 Host tx3
-    HostName 192.168.31.11
-    User hung
+    HostName 192.168.50.10
+    User operator
     Port 22
 ```
 
@@ -69,7 +69,7 @@ Thêm khối `Host tx3` ở trên, lưu tên `config` không có đuôi `.txt`, 
 
 ## 4. Bảo vệ SSH, giữ xác thực mật khẩu như cấu hình thực tế
 
-Chỉ thực hiện khi **đã xác nhận tài khoản `hung` có thể sudo và SSH hoạt động**. Mật khẩu phải dài và duy nhất; không mở port 22 trên router. Cấu hình gợi ý:
+Chỉ thực hiện khi **đã xác nhận tài khoản `operator` có thể sudo và SSH hoạt động**. Mật khẩu phải dài và duy nhất; không mở port 22 trên router. Cấu hình gợi ý:
 
 ```bash
 sudo tee /etc/ssh/sshd_config.d/00-hardening.conf >/dev/null <<'EOF'
@@ -80,7 +80,7 @@ PubkeyAuthentication yes
 MaxAuthTries 3
 PermitEmptyPasswords no
 LoginGraceTime 30
-AllowUsers hung
+AllowUsers operator
 EOF
 sudo /usr/sbin/sshd -t
 sudo systemctl reload ssh
@@ -117,7 +117,7 @@ ssh tx3
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18780:127.0.0.1:8780 tx3
 ```
 
-Mở http://127.0.0.1:18780 trên chính máy chạy tunnel. Giữ terminal mở; Ctrl+C để đóng. Qua Tailscale thay tx3 bằng tx3-remote (xem chương 05). Không bind 0.0.0.0, không mở port router. Nếu dùng thiết bị khác, tạo tunnel trên thiết bị đó hoặc truy cập trực tiếp qua LAN/Tailscale nếu được phép. LAN Control Panel: https://192.168.31.11:9443/ (hoặc HTTPS 443 nếu đã cấu hình). Không bỏ qua cảnh báo chứng chỉ nếu chưa xác minh.
+Mở http://127.0.0.1:18780 trên chính máy chạy tunnel. Giữ terminal mở; Ctrl+C để đóng. Qua Tailscale thay tx3 bằng tx3-remote (xem chương 05). Không bind 0.0.0.0, không mở port router. Nếu dùng thiết bị khác, tạo tunnel trên thiết bị đó hoặc truy cập trực tiếp qua LAN/Tailscale nếu được phép. LAN Control Panel: https://192.168.50.10:9443/ (hoặc HTTPS 443 nếu đã cấu hình). Không bỏ qua cảnh báo chứng chỉ nếu chưa xác minh.
 
 Tunnel ASF (chỉ khi cần):
 

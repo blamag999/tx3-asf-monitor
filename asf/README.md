@@ -82,8 +82,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=hung
-Group=hung
+User=operator
+Group=operator
 WorkingDirectory=/opt/asf
 ExecStart=/opt/asf/ArchiSteamFarm --service
 Restart=on-failure
@@ -99,7 +99,7 @@ systemctl status asf.service --no-pager -l
 journalctl -u asf.service -n 50 --no-pager
 ```
 
-**Thay `hung`** nếu user khác. Nếu bản ASF đang chạy tốt, không ghi đè unit để tránh tác động hệ thống.
+**Thay `operator`** nếu user khác. Nếu bản ASF đang chạy tốt, không ghi đè unit để tránh tác động hệ thống.
 
 ## 5. IPC và ASF UI: chỉ mở qua SSH tunnel
 

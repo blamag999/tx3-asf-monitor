@@ -80,7 +80,7 @@ sudo /opt/tx3-backup/backup.sh verify
 base=tx3-2026-12-02_030000.tar.gz
 pattern='^tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.tar\.gz$'
 local_names=$(sudo find /var/backups/tx3 -maxdepth 1 -type f -printf '%f\n' | grep -E "$pattern" | LC_ALL=C sort)
-cloud_names=$(sudo rclone --config /home/hung/.config/rclone/rclone.conf \
+cloud_names=$(sudo rclone --config /home/operator/.config/rclone/rclone.conf \
   lsf --files-only --tpslimit 1 backupcrypt: | grep -E "$pattern" | LC_ALL=C sort)
 grep -Fxq "$base" <<< "$local_names"
 grep -Fxq "$base" <<< "$cloud_names"
@@ -116,7 +116,7 @@ Trên **PowerShell Windows** (đã có `ssh tx3`):
 ```powershell
 $dir = "$env:USERPROFILE\Documents\TX3-Recovery"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
-scp tx3:/home/hung/.config/rclone/rclone.conf "$dir\rclone.conf"
+scp tx3:/home/operator/.config/rclone/rclone.conf "$dir\rclone.conf"
 ```
 
 `rclone.conf` chứa credentials quan trọng: mã hóa thư mục `TX3-Recovery` (BitLocker/VeraCrypt/vault), sao lưu bản thứ hai ở nơi an toàn, giữ mật khẩu crypt/salt riêng nếu muốn. Không để file công khai hoặc commit vào repo.

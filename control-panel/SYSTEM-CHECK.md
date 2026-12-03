@@ -35,11 +35,11 @@ tailscale version
 tailscale ip -4
 sudo tailscale debug prefs | grep -i RunSSH
 sudo /usr/sbin/sshd -T | grep -Ei 'passwordauthentication|permitrootlogin|allowusers|kbdinteractiveauthentication|authenticationmethods|usepam'
-sudo passwd -S hung
+sudo passwd -S operator
 sudo journalctl -u ssh -n 30 --no-pager
 sudo ss -lntup
 ```
-PASS (2026-12-02, owner UAT): Tailscale SSH user hung, ASF HTTPS, Web Client và router LAN đều hoạt động sau khi giới hạn grants theo tài khoản cá nhân (4/4). OpenSSH LAN giữ nguyên. Network backend/firewall và Windows UAT riêng chưa xác minh. Không gửi toàn bộ debug prefs.
+PASS (2026-12-02, owner UAT): Tailscale SSH user operator, ASF HTTPS, Web Client và router LAN đều hoạt động sau khi giới hạn grants theo tài khoản cá nhân (4/4). OpenSSH LAN giữ nguyên. Network backend/firewall và Windows UAT riêng chưa xác minh. Không gửi toàn bộ debug prefs.
 
 ## 4. Dịch vụ và backup
 ```bash
@@ -63,7 +63,7 @@ Kiểm tra unit/log không chứa secrets trước khi gửi. Lấy nguyên văn
 - Ghi kết quả thực tế vào PLAN.md checkpoint, không đánh dấu PASS nếu chưa chạy.
 
 ## 6. Baseline Tailscale đã nghiệm thu — 2026-12-02
-- v1.104.7, service active/enabled; MagicDNS, SSH, Web Client enabled; key expiry disabled theo xác nhận cấu hình. Subnet 192.168.31.0/24 đã duyệt, IPv4/IPv6 forwarding bật. Exit node/Funnel không dùng.
+- v1.104.7, service active/enabled; MagicDNS, SSH, Web Client enabled; key expiry disabled theo xác nhận cấu hình. Subnet 192.168.50.0/24 đã duyệt, IPv4/IPv6 forwarding bật. Exit node/Funnel không dùng.
 - ASF bind loopback 1242; Serve TLS-terminated TCP 8443, tailnet only; API HTTP 200; không IPCPassword theo quyết định owner. HTTP reverse proxy trước đó trả 403, không dùng lại cho ASF.
 - Grants chỉ tài khoản owner; SSH root check, nonroot accept trên thiết bị sở hữu. Owner xác nhận 4/4: SSH, ASF, Web Client 5252, router LAN. Không ghi email, IP thiết bị hay hostname tailnet vào baseline repo. Chưa thử tài khoản bị từ chối, root reauth hoặc reboot. ASF phụ thuộc bảo mật thiết bị/tài khoản; không mở public.
 - DERP Singapore, không ép direct/mở port router. RAM snapshot: 1.8 GiB tổng, 424 MiB used, 1.3 GiB available; daemon RSS 41652 KiB, SSH monitor child 24088 KiB (không cộng thành RAM riêng); CPU daemon 0.6% ở snapshot trước. Không có daemon trùng.
@@ -100,5 +100,5 @@ Owner downloaded/decrypted baseline tx3-2026-12-02_030000.tar.gz from backupcryp
 - Owner cài commit `69ed6fb19e4c694e8b9ff76481598a0847474d1d` trên TX3 ngày 02/12/2026. Kiểm thử targeted PASS 4/4. Unit panel và socket helper active. Backend chỉ lắng nghe `127.0.0.1:8780`, tiến trình chạy dưới user `tx3-panel` (EUID 999).
 - Kiểm tra API trên TX3 PASS: chặn truy cập chưa xác thực và POST thiếu CSRF, đăng nhập, tạo job, helper trả dung lượng journal 9.8M, đăng xuất. API trả HTTP 401 sau khi đăng xuất.
 - RAM tại thời điểm đo: systemd MemoryCurrent 11.284.480 byte (10,8 MiB), RSS tiến trình 20.388 KiB (19,9 MiB). Cả hai dưới mục tiêu 30 MiB. ASF, timer Monitor và timer Backup đều active sau triển khai.
-- Termux trên S25 truy cập API qua SSH tunnel và nhận HTTP 401 như mong đợi khi chưa đăng nhập. Đăng nhập và job đã kiểm tra riêng trên TX3.
+- Termux trên Android truy cập API qua SSH tunnel và nhận HTTP 401 như mong đợi khi chưa đăng nhập. Đăng nhập và job đã kiểm tra riêng trên TX3.
 - **TX3-02 DONE**. Checkpoint kế tiếp là **TX3-03 — Dashboard tài nguyên responsive**.
