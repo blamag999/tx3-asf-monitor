@@ -199,6 +199,24 @@ def publish_bundle(conf, registry_path, *, rotate=False, pin=None):
     return name
 
 
+def audit_download(conf, path):
+    """Verify an independently downloaded bundle without publishing or extracting it."""
+    name = path.name
+    match = BUNDLE.fullmatch(name)
+    if match is None:
+        raise ValueError("Use the original verified bundle filename")
+    content = protected_read(path, limit=BUNDLE_LIMIT)
+    if hashlib.sha256(content).hexdigest() != match[1]:
+        raise ValueError("Recovery bundle ciphertext mismatch")
+    protected_read(conf)
+    location = private_folder(conf)
+    if location is None or not immutable_object_private(conf, REMOTE + ":", *location, name):
+        raise ValueError("Owner-only recovery bundle is missing")
+    if read_remote_bundle(conf, name) != content:
+        raise ValueError("Independent download differs from the Drive object")
+    unpack_bundle(content)
+
+
 def restore_bundle(path, destination):
     if path.stat().st_size > BUNDLE_LIMIT:
         raise ValueError("Recovery bundle exceeds its size limit")
@@ -224,7 +242,7 @@ def restore_bundle(path, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("conf", type=Path, help="rclone config, or downloaded ZIP with --unpack")
-    parser.add_argument("backup_dir", type=Path, help="backup status directory, or new directory with --unpack")
+    parser.add_argument("backup_dir", type=Path, help="backup status directory, destination with --unpack, or downloaded ZIP with --audit-download")
     parser.add_argument("--registry", type=Path, default=KEY_FILE)
     parser.add_argument("--lock", type=Path, default=Path("/run/lock/tx3-backup.lock"))
     parser.add_argument("--lock-held", action="store_true", help=argparse.SUPPRESS)
@@ -232,11 +250,16 @@ def main():
     mode.add_argument("--rotate", action="store_true")
     mode.add_argument("--pin")
     mode.add_argument("--unpack", action="store_true")
+    mode.add_argument("--audit-download", action="store_true")
     args = parser.parse_args()
     os.umask(0o077)
     try:
         if args.unpack:
             restore_bundle(args.conf, args.backup_dir)
+            return 0
+        if args.audit_download:
+            audit_download(args.conf, args.backup_dir)
+            print("PASS: owner-only Drive folder and object, identical ciphertext, authenticated bundle")
             return 0
         if os.geteuid() != 0:
             raise ValueError("Root is required")

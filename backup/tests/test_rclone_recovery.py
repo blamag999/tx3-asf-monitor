@@ -102,3 +102,31 @@ class RcloneRecoveryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.rotate(FIRST)
         sync.run_rclone.assert_not_called()
+
+    def test_independent_download_audit_preserves_registry_and_remote(self):
+        name = self.rotate(FIRST)
+        bundle = self.work / name
+        bundle.write_bytes(self.objects[name])
+        bundle.chmod(0o600)
+        registry = self.registry.read_bytes()
+        objects = self.objects.copy()
+        sync.run_rclone.reset_mock()
+        sync.check_permissions.reset_mock()
+        with patch("aes_archive.prompt_password", return_value=FIRST):
+            sync.audit_download(self.conf, bundle)
+        self.assertEqual([call.args[1] for call in sync.run_rclone.call_args_list], ["lsjson", "cat"])
+        self.assertEqual(sync.check_permissions.call_count, 2)
+        self.assertEqual(self.registry.read_bytes(), registry)
+        self.assertEqual(self.objects, objects)
+
+        bundle.write_bytes(b"changed ciphertext")
+        sync.run_rclone.reset_mock()
+        with self.assertRaisesRegex(ValueError, "ciphertext mismatch"):
+            sync.audit_download(self.conf, bundle)
+        sync.run_rclone.assert_not_called()
+
+        bundle.write_bytes(objects[name])
+        sync.check_permissions.side_effect = [None, ValueError("shared object")]
+        with self.assertRaisesRegex(ValueError, "shared object"):
+            sync.audit_download(self.conf, bundle)
+        self.assertEqual([call.args[1] for call in sync.run_rclone.call_args_list], ["lsjson"])

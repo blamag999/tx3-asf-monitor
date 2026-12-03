@@ -123,32 +123,88 @@ gửi yêu cầu sau khi cài thành công nếu timer hàng đợi đang chạy
 
 ### Phục hồi hệ thống trên Armbian
 
-Trên TX3 mới boot Armbian Bookworm ARM64, đặt `rclone.conf` do chủ máy tải
-về ở nơi riêng (quyền `0600`). Chạy lệnh từ bộ mã Recovery đã xác minh:
+Trên Armbian Bookworm ARM64 sạch, chuẩn bị bộ mã Recovery đã xác minh và
+đặt cấu hình rclone cùng registry mật khẩu ở thư mục riêng, file mode 0600.
+Trước khi chạy apply, chuẩn bị đường lui theo mục dưới đây. Với snapshot AES:
 
 ```bash
-sudo bash recovery/recover.sh --rclone-conf "$HOME/rclone.conf"
+sudo bash recovery/recover.sh --rclone-conf /path/to/private/rclone.conf \
+  --password-registry /path/to/private/passwords.json
 ```
 
-Dùng `--resume` cùng cấu hình nếu quá trình cài đặt bị gián đoạn. Engine kiểm
-SHA-256 snapshot và baseline, tải bộ cài Panel/Suite có chữ ký, cài ASF
-ARM64 6.3.11.7 có SHA-256 ghim, và chạy thử dịch vụ trước khi bật timer.
-Monitor dùng mã được giữ trong snapshot khi chưa biết commit cài trên máy
-nguồn. Giữ nguyên SSH, hostname và mạng của máy mới. Các dịch vụ ngoài
-registry cần xác minh riêng. Cần xác thực lại Steam Guard, Tailscale hoặc
-Google OAuth nếu dịch vụ yêu cầu.
+Recovery kiểm SHA-256 snapshot, xác minh suite có chữ ký và dùng ASF ARM64
+với SHA-256 ghim. Mã dịch vụ đến từ bộ cài tin cậy. SSH, hostname và mạng nằm
+ngoài phạm vi apply; xem lại cấu hình legacy trong staging trước khi áp dụng
+thủ công. Có thể cần xác thực lại Steam Guard, Tailscale hoặc Google OAuth.
 
-### Bản gốc rclone.conf trên Drive
+#### Rollback toàn bộ khi apply lỗi
 
-Tạo một thư mục My Drive riêng chỉ owner có quyền. Thêm remote Drive tên
-`tx3recovery` trỏ đúng ID thư mục bằng `root_folder_id`, tách khỏi remote
-Crypt. Backup kiểm ACL Drive, tải nguyên byte của cấu hình lên một file theo
-SHA-256 và đọc lại trước khi cập nhật `recovery.json`. File trong trường
-`current` là bản mới nhất, `previous` là bản đã xác minh trước đó. Khi khôi
-phục, tải file được chỉ định qua giao diện Google Drive, đặt lại tên
-`rclone.conf` và giữ quyền truy cập riêng. Khi thiếu remote, Backup báo
-chưa cấu hình. Khi Drive từ chối quyền hoặc xác minh thất bại, Backup giữ
-archive và báo lỗi trong Control Panel.
+1. Dùng TX3 thử và môi trường UAT đã được chủ sở hữu cấp quyền. Trước apply,
+   boot thử Armbian sạch. Ghi nhận phiên bản OS, danh sách mount và trạng thái
+   enabled/active của các dịch vụ liên quan. Chuẩn bị console độc lập.
+2. Tắt máy sạch. Giữ nguyên bộ phương tiện boot và dữ liệu baseline ở ngoài
+   máy, dùng bộ sao làm đích apply. Nếu không thể tháo eMMC, boot từ môi trường
+   cứu hộ độc lập và chụp ảnh **toàn bộ thiết bị lưu trữ** liên quan từ trạng thái
+   offline, gồm bảng phân vùng, vùng boot và mọi ổ chứa thư mục hệ thống/dữ liệu.
+   Kiểm tra baseline chỉ đọc và đích apply tách biệt. Không apply nếu còn mount
+   ghi được nằm ngoài phạm vi snapshot hoặc đường lui chưa được kiểm tra.
+3. Lưu ảnh trên ổ riêng có quyền truy cập hạn chế, ngoài thiết bị sẽ rollback.
+   Ghi kích thước byte và SHA-256, rồi đọc lại để kiểm tra. Với ảnh lưu thành
+   file, quy trình kiểm tra và sao chép ngoại tuyến là:
+
+   ```bash
+   umask 077
+   dd if="$offline_source" of="$private_image" bs=4M conv=fsync status=none
+   sha256sum -- "$private_image" > "$private_image.sha256"
+   sha256sum -c -- "$private_image.sha256"
+   cmp -- "$private_image" "$offline_source"
+   ```
+
+   Mỗi cặp đường dẫn phải trỏ đến hai đối tượng riêng. Đối với thiết bị khối,
+   xác minh định danh, dung lượng chính xác, mọi mount đều đã gỡ và đích là ổ
+   thử được phép ghi. Không sử dụng thiết bị đang chạy làm nguồn chụp.
+4. Khi apply lỗi, cô lập máy thử, lưu bằng chứng đã che thông tin nhạy cảm,
+   tắt máy và lắp lại bộ baseline, hoặc boot cứu hộ để khôi phục từng ảnh.
+   Trước khi ghi, xác minh SHA-256 ảnh và xác nhận đích được phép ghi, đã
+   unmount và có dung lượng đúng bằng nguồn ban đầu. Lệnh sau ghi đè toàn bộ
+   đích đã xác nhận:
+
+   ```bash
+   sha256sum -c -- "$private_image.sha256" &&
+     dd if="$private_image" of="$confirmed_offline_target" bs=4M conv=fsync status=none &&
+     cmp -- "$private_image" "$confirmed_offline_target"
+   ```
+
+5. Boot lại qua console và đối chiếu phiên bản OS, mount, dữ liệu kiểm thử,
+   trạng thái dịch vụ và kết nối quản trị với baseline. Đối chiếu cả các unit
+   hoặc tài khoản mới được tạo trong apply thất bại. Sau rollback, thử lại từ
+   baseline sạch. Chỉ dùng `--resume` khi quyết định tiếp tục chính lượt apply
+   đang dở trên cùng đích.
+
+Rollback ngoại tuyến khôi phục cả filesystem, tài khoản, unit và enablement
+trên các ổ đã chụp. Thay đổi ở dịch vụ bên ngoài cần được kiểm riêng, bao gồm
+việc đăng ký tài khoản hoặc refresh OAuth. Dùng dữ liệu và tài khoản UAT riêng
+để hạn chế các tác động đó.
+
+### Kiểm chứng bundle AES trên Drive riêng (G02)
+
+Chỉ thực hiện với ủy quyền riêng của chủ sở hữu. Dùng một cấu hình rclone riêng
+có remote `tx3recovery` trỏ tới thư mục My Drive chuyên dụng. Lấy tên bản bundle
+đã xác minh từ chỉ mục đáng tin của chủ sở hữu. Chủ sở hữu tải bundle bằng giao
+diện Drive, giữ nguyên tên, đặt mode 0600 và chạy trên máy kiểm thử:
+
+```bash
+"$AES_PYTHON" backup/rclone-recovery.py \
+  /path/to/private/rclone.conf "/path/to/private/$verified_bundle" --audit-download
+```
+
+Lệnh đối chiếu SHA-256 trong tên, bản tải độc lập với bản đọc trực tiếp từ Drive,
+ACL owner-only của thư mục và object, rồi xác thực và giải mã trong bộ nhớ.
+Mật khẩu nhập qua TTY. Dùng bản riêng của cấu hình vì rclone có thể refresh token.
+Ghi lại thời điểm UTC và kết quả PASS/FAIL cho phép tải, checksum, ACL và giải mã.
+Giữ ID, tên bundle, mật khẩu và nội dung config ngoài báo cáo. Giữ lại bundle và
+mật khẩu trước đó. Xem [Backup](../backup/README.md) để giải gói có cấp quyền
+vào thư mục riêng nếu cần dùng cho UAT G03.
 
 ## 7. Backup và phục hồi AdGuard Home
 
