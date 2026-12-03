@@ -36,6 +36,7 @@ const adminCopy = {
     archiveList:"Danh sách bản sao", backupRecovery:"Sao lưu & phục hồi", rclone_unconfigured:"Chưa cấu hình", rclone_verified:"Đã xác minh", rclone_failed:"Kiểm tra quyền Drive và OAuth", recoveryGuide:"Hướng dẫn phục hồi", cloudUnknown:"Chưa có kết quả xác minh", latestArchive:"Snapshot đã xác minh gần nhất", baseline:"Baseline", baselineMissing:"Thiếu baseline", journal:"Dung lượng journal", clean:"Dọn dẹp", cleanConfirm:"Dọn journal lưu trữ quá 30 ngày", failed:"Unit lỗi",
     working:"Đang thực hiện…", done:"Đã hoàn tất.", error:"Thao tác thất bại. Kiểm tra trạng thái trên TX3.",
     confirm:"Xác nhận thao tác: ", busy:"Đang có thao tác khác. Thử lại sau.", monitor:"Lịch Monitor",
+    rcloneConfig:"Cấu hình Rclone", rcloneQuickRecovery:"Tạo nhanh [tx3recovery]", rcloneSave:"Lưu remote", rcloneTest:"Kiểm tra kết nối", rcloneRemoteName:"Tên remote", rcloneFolderId:"Root Folder ID (Drive)", rcloneTarget:"Remote đích (Crypt)", rcloneToken:"Token JSON (để trống nếu giữ nguyên)", rcloneCloneFrom:"Dùng chung OAuth từ",
     readOnly:"Thông tin chỉ đọc", available:"Chưa có dữ liệu", refresh:"Làm mới"
   },
   en: { maintenanceGroup:"Maintenance & Backup",
@@ -73,6 +74,7 @@ const adminCopy = {
     archiveList:"List archives", backupRecovery:"Backup & recovery", rclone_unconfigured:"Unconfigured", rclone_verified:"Verified", rclone_failed:"Check Drive permissions and OAuth", recoveryGuide:"Recovery guide", cloudUnknown:"No verification result yet", latestArchive:"Latest verified snapshot", baseline:"Baseline", baselineMissing:"Baseline missing", journal:"Journal disk usage", clean:"Clean up", cleanConfirm:"Remove archived journal files older than 30 days", failed:"Failed units",
     working:"Working…", done:"Completed.", error:"The action failed. Check the host for details.",
     confirm:"Confirm action: ", busy:"Another action is running. Try again later.", monitor:"Monitor schedule",
+    rcloneConfig:"Rclone configuration", rcloneQuickRecovery:"Quick setup [tx3recovery]", rcloneSave:"Save remote", rcloneTest:"Test connection", rcloneRemoteName:"Remote name", rcloneFolderId:"Root Folder ID (Drive)", rcloneTarget:"Target remote (Crypt)", rcloneToken:"Token JSON (leave blank to keep)", rcloneCloneFrom:"Clone OAuth from",
     readOnly:"Read-only information", available:"Unavailable", refresh:"Refresh"
   }
 };
@@ -86,6 +88,7 @@ let selectedPage = "system";
 let adminBusy = false;
 let inventoryPending = null;
 let updateState = null;
+let rcloneState = null;
 let updateRequest = null;
 let updateError = null;
 const outcomes = new Map();
@@ -135,7 +138,7 @@ function controlForm(key, value, handler) {
 function actionArea(action) {
   if (action === "backup-inventory") return "archives";
   if (action === "service" || action === "adguard-toggle") return "services";
-  if (action.startsWith("backup")) return "backup";
+  if (action.startsWith("backup") || action.startsWith("rclone-")) return "backup";
   if (action.startsWith("journal") || action.startsWith("maintenance")) return "maintenance";
   if (action.startsWith("update")) return "updates";
   return "system";
@@ -250,10 +253,14 @@ async function runAction(action, args, label, confirmAction = false, afterPlan =
         const warns = (m.warnings || []).join("\n");
         report(area, label, m.status === "failed" ? "bad" : m.status === "skipped_busy" ? "warn" : "good",
           (m.status || tr("done")) + " · " + tr("reclaimable") + ": " + freed + (warns ? "\n" + warns : ""));
+      } else if (result.rclone_remotes) {
+        rcloneState = result;
+        renderRclone();
+        report(area, label, "good", tr("done"));
       } else {
         report(area, label, "good", result.usage ? tr("journal") + " " + result.usage : tr("done"));
       }
-      if (action !== "backup-inventory") await loadAdmin(true);
+      if (action !== "backup-inventory" && action !== "rclone-list" && action !== "rclone-test") await loadAdmin(true);
       return afterPlan && result.allowed ? result.changes : null;
     }
   } catch {
@@ -381,14 +388,102 @@ function renderAdmin() {
   el("admin-services").replaceChildren(...services,
     toggle("adguard-telemetry", language === "vi" ? "Gửi thống kê AdGuard tới Personal Hub" : "Send AdGuard statistics to Personal Hub",
       admin.adguardTelemetry === true, value => runAction("adguard-toggle", {value}, "AdGuard telemetry", true)));
+  const rcloneDetails = node("details");
+  rcloneDetails.id = "admin-rclone-details";
+  const rcloneSummaryEl = node("summary", tr("rcloneConfig"));
+  const rcloneBody = node("div");
+  rcloneBody.id = "admin-rclone";
+  rcloneDetails.append(rcloneSummaryEl, rcloneBody);
+  rcloneDetails.addEventListener("toggle", () => {
+    if (rcloneDetails.open && !rcloneState) runAction("rclone-list", null, tr("rcloneConfig"));
+  });
   el("admin-backup").replaceChildren(actionGroup(
     actionButton(tr("runBackup"), () => runAction("backup", null, tr("runBackup"), true)),
     actionButton(tr("sync"), () => runAction("backup-sync", null, tr("sync"), true)),
     actionButton(tr("verify"), () => runAction("backup-verify", null, tr("verify")))
-  ));
+  ), rcloneDetails);
+  renderRclone();
   renderMaintenance();
   renderLogs();
   if (focused?.startsWith("toggle-")) el(focused)?.focus({preventScroll:true});
+}
+
+function renderRclone() {
+  const target = el("admin-rclone");
+  if (!target) return;
+  const remotes = rcloneState?.rclone_remotes || [];
+  const hasRecovery = remotes.some(r => r.name === "tx3recovery");
+  const list = node("ul");
+  list.className = "service-list";
+  for (const r of remotes) {
+    const li = node("li", r.name + " (" + (r.type || "?") + (r.root_folder_id ? " · " + r.root_folder_id : r.remote ? " · " + r.remote : "") + ")");
+    li.append(" ", actionButton(tr("rcloneTest"), () => runAction("rclone-test", {name: r.name}, tr("rcloneTest") + " · " + r.name)));
+    list.append(li);
+  }
+  const quickGroup = actionGroup(actionButton(tr("refresh"), () => runAction("rclone-list", null, tr("rcloneConfig"))));
+  if (!hasRecovery) {
+    quickGroup.append(actionButton(tr("rcloneQuickRecovery"), () => runAction("rclone-setup-recovery", {}, tr("rcloneQuickRecovery"), true)));
+  }
+  const form = node("form");
+  const nameIn = node("input");
+  nameIn.placeholder = "tx3recovery";
+  nameIn.required = true;
+  const typeSel = node("select");
+  for (const t of ["drive", "crypt"]) {
+    const opt = node("option", t);
+    opt.value = t;
+    typeSel.append(opt);
+  }
+  const folderIn = node("input");
+  folderIn.placeholder = "root_folder_id";
+  const targetIn = node("input");
+  targetIn.placeholder = "gdrive:tx3-backups";
+  const cloneSel = node("select");
+  cloneSel.append(node("option", "—"));
+  cloneSel.firstChild.value = "";
+  for (const r of remotes.filter(x => x.type === "drive")) {
+    const opt = node("option", r.name);
+    opt.value = r.name;
+    cloneSel.append(opt);
+  }
+  const tokenIn = node("input");
+  tokenIn.placeholder = '{"access_token":...}';
+  const wrap = (labelKey, control) => {
+    const p = node("p");
+    p.append(node("label", tr(labelKey)), control);
+    return p;
+  };
+  const syncFields = () => {
+    const isDrive = typeSel.value === "drive";
+    folderIn.parentElement.hidden = !isDrive;
+    cloneSel.parentElement.hidden = !isDrive;
+    tokenIn.parentElement.hidden = !isDrive;
+    targetIn.parentElement.hidden = isDrive;
+  };
+  form.append(
+    wrap("rcloneRemoteName", nameIn),
+    wrap("rcloneCloneFrom", cloneSel),
+    wrap("rcloneFolderId", folderIn),
+    wrap("rcloneTarget", targetIn),
+    wrap("rcloneToken", tokenIn),
+    actionGroup(Object.assign(node("button", tr("rcloneSave")), {type: "submit"}))
+  );
+  form.insertBefore(typeSel, form.children[1]);
+  typeSel.addEventListener("change", syncFields);
+  syncFields();
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const args = {name: nameIn.value.trim(), type: typeSel.value};
+    if (typeSel.value === "drive") {
+      if (folderIn.value.trim()) args.root_folder_id = folderIn.value.trim();
+      if (cloneSel.value) args.clone_from = cloneSel.value;
+      if (tokenIn.value.trim()) args.token = tokenIn.value.trim();
+    } else if (targetIn.value.trim()) {
+      args.remote = targetIn.value.trim();
+    }
+    runAction("rclone-save", args, tr("rcloneSave") + " · " + args.name, true);
+  });
+  target.replaceChildren(quickGroup, list, form);
 }
 
 function formatSize(bytes) {

@@ -71,3 +71,48 @@ class AdminTest(unittest.TestCase):
                     execute.assert_called_once_with(request)
                 else:
                     execute.assert_not_called()
+
+    def test_rclone_list_hides_secrets_and_save_enforces_mode_600(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = Path(tmp) / "rclone.conf"
+            conf.write_text('[gdrive]\ntype = drive\nscope = drive\ntoken = {"access_token":"secret"}\n')
+            conf.chmod(0o644)
+            with patch.object(admin, "RCLONE_CONF", conf):
+                listed = admin.execute({"action": "rclone-list"})
+                self.assertEqual(listed["rclone_remotes"], [{"name": "gdrive", "type": "drive"}])
+                self.assertNotIn("secret", json.dumps(listed))
+                saved = admin.execute({
+                    "action": "rclone-save",
+                    "confirm": True,
+                    "args": {
+                        "name": "tx3recovery",
+                        "type": "drive",
+                        "root_folder_id": "1AbCdEfGhIjKlMnOpQr",
+                        "clone_from": "gdrive",
+                    },
+                })
+                self.assertEqual(conf.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(saved["rclone_mode"], "600")
+                self.assertEqual(
+                    [r["name"] for r in saved["rclone_remotes"]],
+                    ["gdrive", "tx3recovery"],
+                )
+                self.assertIn('"access_token":"secret"', conf.read_text())
+
+    def test_rclone_setup_recovery_clones_drive_credentials(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = Path(tmp) / "rclone.conf"
+            conf.write_text('[gdrive]\ntype = drive\ntoken = {"access_token":"tok"}\n')
+            with patch.object(admin, "RCLONE_CONF", conf):
+                res = admin.execute({
+                    "action": "rclone-setup-recovery",
+                    "confirm": True,
+                    "args": {"root_folder_id": "1RecoveryFolderId123"},
+                })
+                rec = next(r for r in res["rclone_remotes"] if r["name"] == "tx3recovery")
+                self.assertEqual(rec["root_folder_id"], "1RecoveryFolderId123")
+                self.assertIn("tx3recovery", conf.read_text())

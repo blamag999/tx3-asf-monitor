@@ -66,7 +66,7 @@ def admin_result(path, payload):
                 raise ValueError("Helper returned invalid or empty response") from None
     if isinstance(data, dict) and set(data) == {"error"} and isinstance(data["error"], str):
         raise ValueError(data["error"])
-    if not isinstance(data, dict) or set(data) - {"local", "cloud", "cloud_known", "rclone_recovery", "maintenance"}:
+    if not isinstance(data, dict) or set(data) - {"local", "cloud", "cloud_known", "rclone_recovery", "maintenance", "rclone_remotes", "rclone_mode"}:
         raise ValueError("Invalid helper reply")
     if "rclone_recovery" in data and data["rclone_recovery"] not in ("unconfigured", "verified", "failed"):
         raise ValueError("Invalid Rclone recovery state")

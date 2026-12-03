@@ -1,7 +1,10 @@
 """Fixed TX3 administration operations and bounded read-only inventory."""
+import configparser
 import json
+import os
 import re
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -10,11 +13,13 @@ import maintenance as maint
 
 SYSTEMCTL = "/usr/bin/systemctl"
 RUN = "/usr/bin/systemd-run"
+RCLONE = "/usr/bin/rclone"
+RCLONE_CONF = Path("/etc/tx3-backup/rclone.conf")
 MANAGED = ("asf.service", "tx3-asf-monitor.timer")
 OPERATIONS = ("start", "stop", "restart", "enable", "disable")
 ARCHIVE = re.compile(r"tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.(?:zip|tar\.gz)")
 CONFIRMED = {"service", "hostname", "timezone", "ntp",
-             "backup", "backup-sync", "journal-clean", "maintenance-run", "maintenance-toggle", "update-install", "update-rollback", "adguard-toggle"}
+             "backup", "backup-sync", "journal-clean", "maintenance-run", "maintenance-toggle", "update-install", "update-rollback", "adguard-toggle", "rclone-save", "rclone-setup-recovery"}
 
 
 def query(command, limit=200, fallback=None):
@@ -120,7 +125,7 @@ def validate(payload):
         if payload.get("confirm") is not True:
             raise ValueError("confirmation required")
     args = payload.get("args", {})
-    if action in {"service", "hostname", "timezone", "ntp", "maintenance-toggle", "update-install", "adguard-toggle"}:
+    if action in {"service", "hostname", "timezone", "ntp", "maintenance-toggle", "update-install", "adguard-toggle", "rclone-save", "rclone-setup-recovery", "rclone-test"}:
         fields.add("args")
     if set(payload) != fields or not isinstance(args, dict):
         raise ValueError("unexpected fields")
@@ -182,6 +187,46 @@ def validate(payload):
         if set(args) != {"value"} or type(args["value"]) is not bool:
             raise ValueError("invalid maintenance toggle")
         return [], 15
+    if action == "rclone-list":
+        return [], 5
+    if action == "rclone-test":
+        name = args.get("name", "")
+        if set(args) != {"name"} or not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
+            raise ValueError("invalid remote name")
+        return [RCLONE, "--config", str(RCLONE_CONF), "about", name + ":"], 20
+    if action == "rclone-setup-recovery":
+        folder_id = args.get("root_folder_id", "")
+        if set(args) - {"root_folder_id"} or not isinstance(folder_id, str) or (
+            folder_id and not re.fullmatch(r"[A-Za-z0-9_-]{10,128}", folder_id)
+        ):
+            raise ValueError("invalid folder id")
+        return [], 25
+    if action == "rclone-save":
+        name = args.get("name", "")
+        rtype = args.get("type", "")
+        folder_id = args.get("root_folder_id", "")
+        target = args.get("remote", "")
+        token = args.get("token", "")
+        clone_from = args.get("clone_from", "")
+        if set(args) - {"name", "type", "root_folder_id", "remote", "token", "clone_from"}:
+            raise ValueError("unexpected rclone fields")
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
+            raise ValueError("invalid remote name")
+        if rtype not in ("drive", "crypt"):
+            raise ValueError("invalid remote type")
+        if not isinstance(folder_id, str) or (folder_id and not re.fullmatch(r"[A-Za-z0-9_-]{10,128}", folder_id)):
+            raise ValueError("invalid folder id")
+        if not isinstance(target, str) or (target and not re.fullmatch(r"[A-Za-z0-9_-]{1,32}:[A-Za-z0-9_./-]*", target)):
+            raise ValueError("invalid crypt remote target")
+        if not isinstance(token, str) or len(token) > 8192:
+            raise ValueError("invalid token")
+        if token.strip():
+            parsed = json.loads(token)
+            if not isinstance(parsed, dict):
+                raise ValueError("token must be a JSON object")
+        if not isinstance(clone_from, str) or (clone_from and not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", clone_from)):
+            raise ValueError("invalid source remote")
+        return [], 10
     raise ValueError("unknown action")
 
 
@@ -243,9 +288,113 @@ def execute(payload):
         return {"maintenance": result}
     if action == "maintenance-toggle":
         return {"maintenance": maint.toggle(payload["args"]["value"])}
+    if action == "rclone-list":
+        return rclone_summary()
+    if action == "rclone-save":
+        return rclone_save(payload["args"])
+    if action == "rclone-setup-recovery":
+        return rclone_setup_recovery(payload["args"])
     subprocess.run(command, env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL, timeout=timeout, check=True)
     return {}
+
+
+def _load_rclone_conf():
+    parser = configparser.RawConfigParser()
+    parser.optionxform = str
+    if RCLONE_CONF.exists():
+        if RCLONE_CONF.is_symlink() or not RCLONE_CONF.is_file():
+            raise ValueError("rclone.conf must be a regular file")
+        parser.read(RCLONE_CONF, encoding="utf-8")
+    return parser
+
+
+def _write_rclone_conf(parser):
+    RCLONE_CONF.parent.mkdir(mode=0o700, exist_ok=True)
+    os.chmod(RCLONE_CONF.parent, 0o700)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=RCLONE_CONF.parent, prefix=".tx3-rclone-", delete=False) as tmp:
+        temp_path = Path(tmp.name)
+        try:
+            os.chmod(temp_path, 0o600)
+            parser.write(tmp)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            temp_path.replace(RCLONE_CONF)
+            os.chmod(RCLONE_CONF, 0o600)
+        finally:
+            temp_path.unlink(missing_ok=True)
+
+
+def rclone_summary():
+    parser = _load_rclone_conf()
+    remotes = []
+    for name in parser.sections():
+        item = {
+            "name": name,
+            "type": parser.get(name, "type", fallback=""),
+        }
+        folder_id = parser.get(name, "root_folder_id", fallback="")
+        if folder_id:
+            item["root_folder_id"] = folder_id
+        remote_target = parser.get(name, "remote", fallback="")
+        if remote_target:
+            item["remote"] = remote_target
+        remotes.append(item)
+    mode = f"{RCLONE_CONF.stat().st_mode & 0o777:03o}" if RCLONE_CONF.exists() else "missing"
+    return {"rclone_remotes": remotes, "rclone_mode": mode}
+
+
+def rclone_save(args):
+    parser = _load_rclone_conf()
+    name = args["name"]
+    rtype = args["type"]
+    clone_from = args.get("clone_from", "")
+    if clone_from:
+        if not parser.has_section(clone_from):
+            raise ValueError("Source remote not found")
+        if not parser.has_section(name):
+            parser.add_section(name)
+        for key, value in parser.items(clone_from):
+            parser.set(name, key, value)
+    elif not parser.has_section(name):
+        parser.add_section(name)
+    parser.set(name, "type", rtype)
+    if rtype == "drive":
+        if not parser.has_option(name, "scope"):
+            parser.set(name, "scope", "drive")
+        folder_id = args.get("root_folder_id", "")
+        if folder_id:
+            parser.set(name, "root_folder_id", folder_id)
+        elif parser.has_option(name, "root_folder_id"):
+            parser.remove_option(name, "root_folder_id")
+        token = args.get("token", "").strip()
+        if token:
+            parser.set(name, "token", json.dumps(json.loads(token), separators=(",", ":")))
+    elif rtype == "crypt":
+        target = args.get("remote", "")
+        if target:
+            parser.set(name, "remote", target)
+    _write_rclone_conf(parser)
+    return rclone_summary()
+
+
+def rclone_setup_recovery(args):
+    parser = _load_rclone_conf()
+    base = next((s for s in parser.sections() if s != "tx3recovery" and parser.get(s, "type", fallback="") == "drive"), None)
+    if not base:
+        raise ValueError("No existing Google Drive remote found to clone credentials from")
+    folder_id = args.get("root_folder_id", "")
+    if not folder_id:
+        subprocess.run([RCLONE, "--config", str(RCLONE_CONF), "mkdir", f"{base}:TX3-Recovery"],
+                       env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=15, check=True)
+        listing = subprocess.run([RCLONE, "--config", str(RCLONE_CONF), "lsjson", f"{base}:", "--dirs-only"],
+                                 env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, text=True, timeout=15, check=True)
+        folder_id = next((item["ID"] for item in json.loads(listing.stdout) if item.get("Name") == "TX3-Recovery"), "")
+        if not folder_id:
+            raise ValueError("Could not resolve TX3-Recovery folder ID")
+    return rclone_save({"name": "tx3recovery", "type": "drive", "root_folder_id": folder_id, "clone_from": base})
 
 
 def decode(line):
