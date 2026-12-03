@@ -178,8 +178,13 @@ for unit in "${units[@]}"; do
     printf '%s %s %s\n' "$unit" "${active[$unit]:-inactive}" "${enabled[$unit]:-not-found}" >> "$old/units"
 done
 for path in "${paths[@]}"; do
-    if [[ -e $path ]]; then cp -a --parents -- "$path" "$old"; fi
+    if [[ -e $path ]]; then
+        mkdir -p -- "$old${path%/*}"
+        cp -a -- "$path" "$old$path"
+        [[ -e $old$path ]] || { echo "Snapshot failed for $path" >&2; exit 1; }
+    fi
 done
+[[ -s "$old/units" ]] || { echo "Snapshot units missing" >&2; exit 1; }
 
 apply_snapshot() {
     local source=$1 unit state mode path failed=0
@@ -245,6 +250,7 @@ if [[ -n $restore ]]; then
 fi
 
 # Back up the affected files before replacing any component.
+rollback_armed=1
 if [[ ${changed[backup]+present} ]]; then
     if [[ -f /opt/tx3-backup/backup.sh ]]; then
         bash backup/install.sh --no-start
@@ -252,7 +258,6 @@ if [[ ${changed[backup]+present} ]]; then
         bash backup/install.sh --fresh --no-start
     fi
 fi
-rollback_armed=1
 if [[ ${changed[monitor]+present} ]]; then
     systemctl stop tx3-asf-monitor.timer tx3-asf-monitor.service
     bash monitor/install.sh --no-start

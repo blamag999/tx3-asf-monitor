@@ -101,6 +101,17 @@ esac
         self.assertFalse((self.root / "etc/systemd/system/AdGuardHome.service.d/tx3-hardening.conf").exists())
         self.assertIn("start tx3-backup.timer", (self.root / "calls").read_text())
 
+    def test_backup_failure_restores_previous_backup(self):
+        self.write("bundle/backup/install.sh", (
+            "#!/bin/sh\n"
+            'echo modified > "$FIXTURE/opt/tx3-backup/backup.sh"\n'
+            "exit 1\n"
+        ))
+        result = self.install(0)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Previous suite files restored", result.stderr)
+        self.assertEqual((self.root / "opt/tx3-backup/backup.sh").read_text(), "original\n")
+
     def test_manual_rollback_restores_whole_suite(self):
         curl = self.write("bin/curl", "#!/bin/sh\nexit 0\n")
         curl.chmod(0o755)

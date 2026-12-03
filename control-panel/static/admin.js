@@ -14,6 +14,7 @@ const adminCopy = {
     lastUpdate:"Thao tác phiên bản gần nhất",
     keyRequired:"Cần cài khóa xác minh trên TX3 để bật cập nhật.",
     queued:"Đã lên lịch. Panel có thể khởi động lại và yêu cầu đăng nhập.",
+    updateScheduled:"Đã lên lịch", updateInstalling:"Đang cài đặt…", updateInstalled:"Đã cài đặt", updateFailed:"Cài đặt thất bại",
     systemNote:"Đặt tên máy, múi giờ và đồng bộ giờ.", servicesNote:"Bật/tắt ASF và lịch Monitor.",
     backupNote:"Kiểm tra hoặc chạy sao lưu ngoài lịch.", maintenanceNote:"Dọn file tạm, cache, journal và xem nhật ký lệnh.",
     storageDetails:"Thiết bị lưu trữ", interfaces:"Interface", unknown:"Chưa rõ", success:"Thành công", failure:"Thất bại",
@@ -50,6 +51,7 @@ const adminCopy = {
     lastUpdate:"Last version action",
     keyRequired:"Install the verification key on TX3 to enable updates.",
     queued:"Scheduled. The panel may restart and ask you to sign in.",
+    updateScheduled:"Scheduled", updateInstalling:"Installing…", updateInstalled:"Installed", updateFailed:"Failed",
     systemNote:"Set the hostname, time zone and time synchronization.", servicesNote:"Manage ASF and the Monitor timer.",
     backupNote:"Verify or run backups outside the schedule.", maintenanceNote:"Clean temp files, cache, journal and view command logs.",
     storageDetails:"Storage devices", interfaces:"Interfaces", unknown:"Unknown", success:"Success", failure:"Failed",
@@ -303,7 +305,7 @@ function renderUpdates(restoreFocus = false) {
   const detail = [];
   if (updateState?.available && !updateState.enabled) detail.push(node("p", tr("keyRequired")));
   if (updateState?.last) {
-    const label = {running:"working", installed:"success", failed:"failure"}[updateState.last.state];
+    const label = {scheduled:"updateScheduled", queued:"updateScheduled", running:"updateInstalling", installed:"updateInstalled", failed:"updateFailed"}[updateState.last.state] || "unknown";
     detail.push(node("p", tr("lastUpdate") + " · " + updateState.last.tag + " · " + tr(label)));
   }
   el("admin-updates").replaceChildren(versions, status, actions, ...detail);
