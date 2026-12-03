@@ -1,3 +1,4 @@
+armbian/ssh/00-tx3-no-x11.conf
 asf/systemd/asf.service.d/tx3-hardening.conf
 backup/aes-install.sh
 backup/aes-requirements.txt

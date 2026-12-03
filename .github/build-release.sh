@@ -23,6 +23,10 @@ case "$tag" in
         bash recovery/package-panel-suite.sh "$commit" "$destination/tx3-control-$tag.tar.gz"
         ;;
     *)
+        if [[ $(printf '%s\n' panel-v1.4.8 "$tag" | sort -V | tail -n1) == "$tag" ]]; then
+            bash recovery/package-panel-suite.sh "$commit" "$destination/tx3-control-$tag.tar.gz" --unified
+            exit
+        fi
         stage=$(mktemp -d)
         trap 'rm -rf -- "$stage"' EXIT
         git -c tar.umask=0022 archive "$commit" control-panel/ monitor/ | tar -x -C "$stage"

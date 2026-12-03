@@ -7,7 +7,11 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 git -c tar.umask=0022 archive "$commit" control-panel/ | tar -x -C "$stage"
 mkdir "$stage/control-panel/suite"
-git -c tar.umask=0022 archive "$commit" control-panel/ backup/ recovery/ monitor/ docs/07-RECOVERY.md |
+paths=(control-panel/ backup/ recovery/ monitor/ docs/07-RECOVERY.md)
+if [[ ${3:-} == --unified ]]; then
+    paths+=(tx3-install.sh extensions/home-server/ asf/systemd/ armbian/ssh/)
+fi
+git -c tar.umask=0022 archive "$commit" "${paths[@]}" |
     tar -x -C "$stage/control-panel/suite"
 python3 - "$stage" "$destination" "$commit" <<'PY'
 from pathlib import Path

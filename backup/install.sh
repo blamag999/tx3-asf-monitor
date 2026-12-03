@@ -120,11 +120,13 @@ rollback() {
             else
                 rm -f -- /opt/tx3-backup/registry.json || failed=1
             fi
-            if [[ -e "$old/rclone-recovery.py" ]]; then
-                cp -a --remove-destination "$old/rclone-recovery.py" /opt/tx3-backup/rclone-recovery.py || failed=1
-            else
-                rm -f -- /opt/tx3-backup/rclone-recovery.py || failed=1
-            fi
+            for helper in rclone-recovery.py aes_archive.py; do
+                if [[ -e "$old/$helper" ]]; then
+                    cp -a --remove-destination "$old/$helper" /opt/tx3-backup/ || failed=1
+                else
+                    rm -f -- "/opt/tx3-backup/$helper" || failed=1
+                fi
+            done
             systemctl daemon-reload || failed=1
         fi
     fi
@@ -152,8 +154,7 @@ systemctl stop tx3-backup.timer
 replaced=1
 install -m 644 registry.json rclone-recovery.py aes_archive.py /opt/tx3-backup/
 install -m 700 backup.sh /opt/tx3-backup/backup.sh
-install -m 644 systemd/tx3-backup.service /etc/systemd/system/tx3-backup.service
-install -m 644 systemd/tx3-backup.timer /etc/systemd/system/tx3-backup.timer
+install -m 644 systemd/tx3-backup.{service,timer} "${queue_units[@]/#/systemd/}" /etc/systemd/system/
 systemctl daemon-reload
 if (( ! no_start )); then
     starting=1

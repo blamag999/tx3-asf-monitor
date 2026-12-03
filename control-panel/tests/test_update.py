@@ -144,6 +144,24 @@ class UpdateTest(unittest.TestCase):
             self.assertEqual(run.call_count, 1)
             status.assert_called_with("panel-v1.2.0", "failed")
 
+    def test_new_update_cannot_install_panel_without_matching_suite(self):
+        tag = update.UNIFIED
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory)
+            (app / "install.sh").touch()
+            (app / "VERSION").write_text(tag + "\n")
+            with patch.object(update.os, "geteuid", return_value=0), \
+                    patch.object(update, "key_ready", return_value=True), \
+                    patch.object(update, "installed", return_value="panel-v1.4.7"), \
+                    patch.object(update, "release", return_value=(tag, "candidate.tar.gz")), \
+                    patch.object(update, "fetch", return_value=b"fixture"), \
+                    patch.object(update, "unpack", return_value=app), \
+                    patch.object(update, "write_status"), \
+                    patch.object(update.subprocess, "run") as run:
+                with self.assertRaisesRegex(ValueError, "matching TX3 suite"):
+                    update.apply(tag)
+                self.assertEqual(run.call_count, 1)
+
     @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is required to verify a signed release")
     def test_real_signature_and_signed_version(self):
         with tempfile.TemporaryDirectory() as directory:

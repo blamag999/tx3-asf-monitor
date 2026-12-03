@@ -8,6 +8,11 @@ if [[ $# == 0 && -f suite/recovery/install-suite.sh ]]; then
     exec /bin/bash suite/recovery/install-suite.sh
 fi
 
+if [[ ${1:-} == --rollback && -f /opt/tx3-panel/suite-rollback-id ]]; then
+    [[ $# == 1 ]]
+    exec /bin/bash /opt/tx3-recovery/recovery/install-suite.sh --rollback
+fi
+
 units=(tx3-panel.service tx3-panel-helper.socket tx3-panel-helper@.service tx3-maintenance.service tx3-maintenance.timer)
 app=/opt/tx3-panel
 unit_path=/etc/systemd/system
@@ -83,6 +88,7 @@ fi
 stage=$(mktemp -d /opt/.tx3-panel-stage.XXXXXX)
 old=$(mktemp -d /var/backups/tx3-panel-install.XXXXXX)
 rollback_needed=0
+suite_snapshot=${TX3_SUITE_SNAPSHOT:-}
 monitor_changed=0
 monitor_timer_active=0
 monitor_files=(collector.py asf.py metrics.py)
@@ -183,6 +189,12 @@ if [[ -n $monitor_source ]]; then
     done
     if systemctl is-active --quiet tx3-asf-monitor.timer; then monitor_timer_active=1; fi
 fi
+if [[ -n $suite_snapshot ]]; then
+    [[ -z $restore && $suite_snapshot =~ ^/var/backups/tx3-suite-install\.[[:alnum:]]{6}$ ]]
+    [[ -f "$suite_snapshot/snapshot-ready" && -f "$old/app/VERSION" ]]
+    install -m 644 "$old/app/VERSION" "$stage/rollback-version"
+    printf '%s\n' "${suite_snapshot##*/}" > "$stage/suite-rollback-id"
+fi
 rollback_needed=1
 if (( was_active )); then
     systemctl stop tx3-panel.service
@@ -241,7 +253,7 @@ curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8780/admin.js -o /dev/null
 systemctl is-active --quiet tx3-panel.service
 systemctl is-active --quiet tx3-panel-helper.socket
 if [[ -n $monitor_source ]] && (( monitor_timer_active )); then systemctl start tx3-asf-monitor.timer; fi
-if [[ -z $restore && -f "$old/app/VERSION" ]] && ! cmp -s "$old/app/VERSION" "$app/VERSION"; then
+if [[ -z $restore && -z $suite_snapshot && -f "$old/app/VERSION" ]] && ! cmp -s "$old/app/VERSION" "$app/VERSION"; then
     touch "$old/snapshot-ready"
     install -m 644 "$old/app/VERSION" "$app/rollback-version"
     printf '%s\n' "${old##*/}" > "$app/rollback-id"

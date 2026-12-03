@@ -26,7 +26,11 @@ class SuiteInstallTest(unittest.TestCase):
         self.write("etc/systemd/system/asf.service.d/tx3-hardening.conf", "original\n")
         self.write("bundle/asf/systemd/asf.service.d/tx3-hardening.conf", "[Service]\n")
         self.write("bundle/extensions/home-server/AdGuardHome.service.d/tx3-hardening.conf", "[Service]\n")
-        self.write("bundle/control-panel/VERSION", "panel-v1.2.2\n")
+        self.write("bundle/control-panel/VERSION", "panel-v1.4.8\n")
+        for name in ("firewall.sh", "install-lan.sh", "stop-lan.sh", "notify.py", "status.py",
+                     "lan_tools.py", "tx3-adguard-firewall.service", "tx3-management-firewall.service"):
+            self.write(f"bundle/extensions/home-server/{name}", "")
+        self.write("bundle/armbian/ssh/00-tx3-no-x11.conf", "X11Forwarding no\n")
         self.write("bundle/backup/registry.json", "{}\n")
         for name in ("rclone-recovery.py", "aes-install.sh", "aes_archive.py", "aes-requirements.txt"):
             self.write(f"bundle/backup/{name}", "")
@@ -38,7 +42,12 @@ class SuiteInstallTest(unittest.TestCase):
                    '[[ $1 == --no-start ]] && echo upgraded > "$FIXTURE/opt/tx3-backup/backup.sh"\necho upgraded > "$FIXTURE/opt/tx3-backup/aes_archive.py"\n')
         self.write("bundle/monitor/install.sh",
                    '[[ $1 == --no-start ]] && echo upgraded > "$FIXTURE/opt/tx3-asf-monitor/collector.py"\n')
-        self.write("bundle/control-panel/install.sh", 'exit "${PANEL_EXIT:-0}"\n')
+        self.write("bundle/control-panel/install.sh",
+                   '[[ $PANEL_EXIT == 0 ]] || exit "$PANEL_EXIT"\n'
+                   '[[ -f "$TX3_SUITE_SNAPSHOT/snapshot-ready" ]] || exit 1\n'
+                   'printf "%s\\n" "${TX3_SUITE_SNAPSHOT##*/}" > "$FIXTURE/opt/tx3-panel/suite-rollback-id"\n'
+                   'cp "$TX3_SUITE_SNAPSHOT$FIXTURE/opt/tx3-panel/VERSION" "$FIXTURE/opt/tx3-panel/rollback-version"\n'
+                   'cp control-panel/VERSION "$FIXTURE/opt/tx3-panel/VERSION"\n')
         mock = self.write("bin/systemctl", """#!/bin/bash
 printf '%s\\n' "$*" >> "$FIXTURE/calls"
 case "$1" in
@@ -48,6 +57,7 @@ esac
 """)
         mock.chmod(0o755)
         text = INSTALLER.read_text().replace("[[ $EUID == 0 ]]", "[[ -n $FIXTURE ]]")
+        text = text.replace("== 0:700", '== "$(id -u):700"')
         for path in ("/opt/", "/etc/", "/run/lock/", "/var/backups/"):
             text = text.replace(path, str(self.root) + path)
         self.script = self.write("bundle/recovery/install-suite.sh", text)
@@ -58,10 +68,10 @@ esac
         path.write_text(text)
         return path
 
-    def install(self, panel_exit):
+    def install(self, panel_exit, *args):
         env = os.environ | {"FIXTURE": str(self.root), "PANEL_EXIT": str(panel_exit),
                             "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"}
-        return subprocess.run(["bash", self.script], capture_output=True, text=True, env=env, timeout=12)
+        return subprocess.run(["bash", self.script, *args], capture_output=True, text=True, env=env, timeout=12)
 
     def test_install_keeps_owner_config(self):
         result = self.install(0)
@@ -88,3 +98,14 @@ esac
         self.assertFalse((self.root / "opt/tx3-recovery").exists())
         self.assertFalse((self.root / "etc/systemd/system/AdGuardHome.service.d/tx3-hardening.conf").exists())
         self.assertIn("start tx3-backup.timer", (self.root / "calls").read_text())
+
+    def test_manual_rollback_restores_whole_suite(self):
+        curl = self.write("bin/curl", "#!/bin/sh\nexit 0\n")
+        curl.chmod(0o755)
+        self.assertEqual(self.install(0).returncode, 0)
+        result = self.install(0, "--rollback")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "opt/tx3-panel/VERSION").read_text(), "panel-v1.1.5\n")
+        self.assertEqual((self.root / "opt/tx3-backup/backup.sh").read_text(), "original\n")
+        self.assertEqual((self.root / "opt/tx3-asf-monitor/collector.py").read_text(), "original\n")
+        self.assertFalse((self.root / "opt/tx3-recovery").exists())

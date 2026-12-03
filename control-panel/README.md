@@ -238,3 +238,23 @@ chạy `sudo bash /opt/tx3-panel/install.sh --rollback` từ máy TX3. Tùy ch�
 này dùng đường dẫn snapshot do installer ghi, đồng thời giữ nguyên cấu hình
 và dữ liệu vận hành như hàng đợi, mật khẩu và backup. Phục hồi toàn bộ hệ
 thống dùng quy trình riêng trong [Recovery](../docs/07-RECOVERY.md).
+
+### Cập nhật bộ TX3
+
+Từ v1.4.8, bản phát hành Panel mới mang bộ TX3 trong chính gói có chữ ký.
+Nút **Cập nhật** dùng gói này cho Panel, Monitor, Backup và Recovery,
+cùng các công cụ Home Server do TX3 quản lý nếu đã cài. Installer lưu
+snapshot cục bộ và giữ trạng thái timer. **Quay lại** dùng snapshot của
+cả bộ TX3 khi lần cài trước là cập nhật suite.
+
+Trước khi nâng cấp một Backup đang chạy, chuyển cấu hình rclone sang
+file root-owned 0600 và khởi tạo hoặc phục hồi registry AES theo
+[hướng dẫn Backup](../backup/README.md). Thiếu cấu hình hoặc registry
+hợp lệ sẽ chặn thay runtime Backup. Trên máy chưa cài Backup, suite
+chỉ stage timer cho đến khi người quản trị hoàn tất cấu hình.
+
+Mã firewall và SSH hardening đi kèm gói. Firewall đã có cấu hình
+tương thích sẽ được cập nhật file trên đĩa. Hệ thống chờ thao tác kích
+hoạt riêng đối với chính sách mạng mới và máy còn cấu hình legacy.
+Những thành phần chạy trên Apps Script, Sheets hay dịch vụ bên thứ ba
+thuộc quy trình cập nhật riêng.

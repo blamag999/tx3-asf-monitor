@@ -86,10 +86,13 @@ def package_layout(tag, allowed):
     if tag == "panel-v1.2.2":
         embedded = {"control-panel/suite/" + path: source for path, source in legacy_suite.items()}
         return {f"tx3-control-{tag}.tar.gz": panel | embedded}
+    if tuple(map(int, tag.removeprefix("panel-v").split("."))) >= (1, 4, 8):
+        embedded = {"control-panel/suite/" + path: path for path in allowed}
+        return {f"tx3-control-{tag}.tar.gz": panel | embedded}
     embedded = {"control-panel/modules/" + path: source for path, source in monitor.items()}
     return {
         f"tx3-control-{tag}.tar.gz": panel | embedded,
-        f"tx3-suite-{tag}.tar.gz": {path: path for path in allowed},
+        f"tx3-suite-{tag}.tar.gz": {path: path for path in allowed if not path.startswith("armbian/ssh/")},
     }
 
 

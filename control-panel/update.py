@@ -20,6 +20,7 @@ STATUS = Path("/var/lib/tx3-panel-update/status.json")
 ROOT = Path(__file__).parent
 TAG = re.compile(r"panel-v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})")
 BRIDGE = "panel-v1.2.0"
+UNIFIED = "panel-v1.4.8"
 SUITE = "panel-v1.2.1"
 SUITE_ROOTS = {"control-panel", "backup", "monitor", "recovery", "docs"}
 LIMIT = 8 * 1024 * 1024
@@ -207,6 +208,11 @@ def apply(tag):
             app = unpack(archive, target, suite=True) if tag == SUITE else unpack(archive, target)
             if (app / "VERSION").read_text().strip() != tag:
                 raise ValueError("Signed version differs from release")
+            if version(tag) >= version(UNIFIED):
+                suite = app / "suite"
+                if (not (suite / "recovery" / "install-suite.sh").is_file()
+                        or (suite / "control-panel" / "VERSION").read_text().strip() != tag):
+                    raise ValueError("Signed update is missing the matching TX3 suite")
             installer = target / "recovery" / "install-suite.sh" if tag == SUITE else app / "install.sh"
             subprocess.run(["/usr/bin/timeout", "--signal=TERM", "180",
                             "/bin/bash", str(installer)], check=True)

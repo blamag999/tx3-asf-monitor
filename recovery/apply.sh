@@ -25,7 +25,13 @@ get() {
 release="https://github.com/blamag999/tx3-asf-monitor/releases/download/$suite_tag"
 case "$suite_tag" in
     panel-v1.2.2) suite="tx3-control-$suite_tag.tar.gz" ;;
-    *) suite="tx3-suite-$suite_tag.tar.gz" ;;
+    *)
+        if [[ $(printf '%s\n' panel-v1.4.8 "$suite_tag" | sort -V | tail -n1) == "$suite_tag" ]]; then
+            suite="tx3-control-$suite_tag.tar.gz"
+        else
+            suite="tx3-suite-$suite_tag.tar.gz"
+        fi
+        ;;
 esac
 get "$sources/release.pub" "$release/tx3-release.pub"
 actual=$(openssl pkey -pubin -in "$sources/release.pub" -outform DER | sha256sum)
@@ -47,7 +53,7 @@ with tarfile.open(sys.argv[2], "r:gz") as archive:
 PY
 [[ $(cat "$bundle/control-panel/VERSION") == "$suite_tag" ]]
 bundle_suite="$bundle"
-if [[ $suite_tag == panel-v1.2.2 ]]; then
+if [[ -d "$bundle/control-panel/suite" ]]; then
     bundle_suite="$bundle/control-panel/suite"
 fi
 [[ $(cat "$bundle_suite/control-panel/VERSION") == "$suite_tag" ]]

@@ -149,22 +149,13 @@ jobs:
         shell: bash
         run: |
           title="TX3 Control Panel ${TAG#panel-}"
+          upload=("$RUNNER_TEMP/tx3-release/"*.tar.gz "$RUNNER_TEMP/tx3-release/"*.tar.gz.sig)
+          latest=true
           if [[ "$TAG" == recovery-v* ]]; then
-            upload=("$RUNNER_TEMP/tx3-release/tx3-$TAG.tar.gz" "$RUNNER_TEMP/tx3-release/tx3-$TAG.tar.gz.sig")
             latest=false
             title="TX3 Recovery ${TAG#recovery-}"
           elif [[ "$TAG" == panel-v1.2.1 ]]; then
-            upload=("$RUNNER_TEMP/tx3-release/tx3-suite-$TAG.tar.gz" "$RUNNER_TEMP/tx3-release/tx3-suite-$TAG.tar.gz.sig")
             latest=false
-          elif [[ "$TAG" == panel-v1.2.2 ]]; then
-            upload=("$RUNNER_TEMP/tx3-release/tx3-control-$TAG.tar.gz" "$RUNNER_TEMP/tx3-release/tx3-control-$TAG.tar.gz.sig")
-            latest=true
-          else
-            upload=(
-              "$RUNNER_TEMP/tx3-release/tx3-control-$TAG.tar.gz" "$RUNNER_TEMP/tx3-release/tx3-control-$TAG.tar.gz.sig"
-              "$RUNNER_TEMP/tx3-release/tx3-suite-$TAG.tar.gz" "$RUNNER_TEMP/tx3-release/tx3-suite-$TAG.tar.gz.sig"
-            )
-            latest=true
           fi
           release_tag="$TAG"
           channel=()
@@ -174,7 +165,7 @@ jobs:
             latest=false
             title="$title — UAT"
             channel=(--prerelease)
-            notes=(--notes "Signed manual-install UAT from integration/security-hardening. Verify the asset signature against the key already trusted by TX3 before installation. Use the Panel asset for Panel and Monitor rollback tests. The full suite is for an isolated test boot medium. Panel rollback uses the root-only local snapshot created during the upgrade. Main was not merged.")
+            notes=(--notes "Signed manual-install UAT from integration/security-hardening. Verify the asset signature against the key already trusted by TX3 before installation. Verify the release notes and backup prerequisites before updating. Rollback uses the root-only local snapshot created during the upgrade. Main was not merged.")
           fi
           gh release create "$release_tag" "${upload[@]}" \
             "$RUNNER_TEMP/tx3-release/tx3-$TAG.sha256" "$RUNNER_TEMP/tx3-release/tx3-release.pub" --repo "$GITHUB_REPOSITORY" \
