@@ -1,5 +1,7 @@
 # 07 — Vận hành, xử lý sự cố, phục hồi khi thiết bị hỏng
 
+> Baseline trước security hardening. ZIP mới dùng Drive trực tiếp; các lệnh `backupcrypt:`/TAR dưới đây chỉ áp dụng kho legacy. Xác định remote/format thực tế trước khi chạy. AES recovery chưa phát hành. Xem [Backup](../backup/README.md) và [Security plan](SECURITY-IMPLEMENTATION-PLAN.md).
+
 ## 1. Kiểm tra tổng hợp — TX3 SSH
 
 ```bash

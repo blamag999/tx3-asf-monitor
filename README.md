@@ -14,10 +14,10 @@ Giám sát TX3 Mini chạy Armbian và ArchiSteamFarm qua Google Sheets.
 - [Monitor và Google Sheets](monitor/README.md) · [Hướng dẫn kỹ thuật](monitor/TECHNICAL.md)
 - [Tailscale](tailscale/README.md)
 - [Rclone Backup](backup/README.md)
-- [Control Panel — kế hoạch](control-panel/PLAN.md) · [Kiểm kê TX3](control-panel/SYSTEM-CHECK.md)
+- [Control Panel](control-panel/README.md) · [Kiểm kê TX3](control-panel/SYSTEM-CHECK.md)
 - [Phục hồi toàn hệ thống](docs/07-RECOVERY.md) · [Nghiệm thu](docs/08-ACCEPTANCE.md)
 
-Toàn bộ mã nguồn, bộ cài, Apps Script, systemd và kiểm thử Monitor nằm trong `monitor/`. Các thư mục tài liệu ASF, Armbian, Tailscale và Backup không phải bộ cài phần mềm.
+Monitor nằm trong `monitor/`; Backup, Control Panel và Recovery có mã/bộ cài riêng. Armbian và ASF lấy từ nguồn phát hành tương ứng. Agent chọn tài liệu theo [chỉ mục](docs/README.md).
 
 ## Cài đặt & nâng cấp nhanh
 

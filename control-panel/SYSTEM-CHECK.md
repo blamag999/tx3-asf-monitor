@@ -1,5 +1,5 @@
 # TX3 — kiểm kê trước khi triển khai Control Panel
-Trạng thái: PARTIAL — mạng/Tailscale đã nghiệm thu; OS/capability và backup còn chờ. Chạy trên TX3 qua SSH LAN đang hoạt động. Các lệnh dưới đây chỉ đọc; không chạy apt update, không sửa config, không restart dịch vụ. Không gửi mật khẩu, token, rclone.conf, ASF bot config, Monitor config.json hoặc Tailscale auth key. Kiểm tra và che IP/hostname/tên tài khoản nếu cần trước khi chia sẻ.
+Hồ sơ kiểm kê/UAT lịch sử ngày 02/12/2026; các checkpoint bên dưới không phải trạng thái hiện hành. Chạy trên TX3 qua SSH LAN đang hoạt động. Các lệnh dưới đây chỉ đọc; không chạy apt update, không sửa config, không restart dịch vụ. Không gửi mật khẩu, token, rclone.conf, ASF bot config, Monitor config.json hoặc Tailscale auth key. Kiểm tra và che IP/hostname/tên tài khoản nếu cần trước khi chia sẻ.
 
 ## 1. Baseline đã ghi nhận
 Armbian 26.11.4 Bookworm aarch64; root /dev/mmcblk2p2 14G, dùng 2.3G (17%); RAM 1.8Gi, dùng 377Mi, available 1.4Gi; swap 896Mi chưa dùng; nhiệt độ 48°C. ASF 6.3.11.7 ARM64, /opt/asf; monitor timer 5 phút; Tailscale active; backup timer active/enabled. Đây là snapshot đã báo, không phải kiểm kê mới.
