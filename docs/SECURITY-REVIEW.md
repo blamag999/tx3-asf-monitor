@@ -40,3 +40,20 @@ Security 30%, stability 25%, recovery 20%, operational simplicity 15%, resource 
 
 ## Decision log
 All remediation options OPEN. No implementation approved. Keep ordinary ZIP and existing services unchanged during evaluation. Use anonymized examples in all public documentation; do not publish actual device identifiers, raw credential evidence or cloud account identifiers.
+
+## Device evidence — 2026-12-03 (anonymized)
+Owner supplied read-only output after separately enabling AdGuard Serve. Armbian 26.11.4 Bookworm, kernel 6.12.120-ophub; cached APT lists two upgrades (armbian-config, base-files), not proof of CVE coverage. No failed systemd units. Monitor and backup inactive at snapshot, consistent with oneshot design but timers/results not verified.
+
+- Listeners: SSH TCP 22 wildcard IPv4/IPv6; DNS 53 TCP/UDP LAN; panel LAN 80/443/9443 and loopback 8780; ASF loopback 1242 IPv4/IPv6; AdGuard LAN 3003; tailnet 5252/8443/8444/9443 and unidentified TCP 42081; Tailscale transport UDP 41641 wildcard. Serve reports tailnet-only ASF TLS-terminated TCP, panel HTTPS and AdGuard HTTPS. AdGuard LAN backend accepted by installed Serve; listener confirmed, remote login not evidenced. No router WAN or grants verification.
+- SSH: root and empty passwords disabled, MaxAuthTries 3, single allowed user, password and public key enabled, X11 and TCP forwarding enabled. Candidate: disable unused X11, preserve password and tunnel access; verify effective Match rules and Tailscale SSH separately.
+- Panel dedicated user, CAP_NET_BIND_SERVICE, strict filesystem, private tmp, protected home, no new privileges. Monitor DynamicUser and similar sandbox; full capability output truncated. ASF ordinary user, NoNewPrivileges yes, other listed sandbox settings off. AdGuard, backup and tailscaled default root, listed sandbox settings off. Root is not by itself a vulnerability; assess least privilege per service, avoid disrupting DNS, backup or networking.
+- IPv4 INPUT/FORWARD/OUTPUT ACCEPT; ts-input precedes DNS guard and accepts tailscale0, so tailnet traffic can bypass later DNS guard subject to Tailscale policy. LAN DNS guard allows router on LAN interface, drops other matching DNS traffic. IPv6 filter table ACCEPT with no listed rules; other nftables tables and router firewall not inspected. Do not infer WAN exposure from bind addresses alone.
+- Credential directories 700 root or 750 root:panel group; password/CA private key/ASF IPC/monitor config 600 root; server key and AdGuard credentials 640 root:panel group. Backup directory 700 root. Archive and rclone file permissions/cloud sharing not evidenced.
+
+### Preliminary design comparison: network and service hardening
+A: retain existing configuration, tighten tailnet grants and disable unused X11 after approval. Lowest operational risk, residual LAN/IPv6 exposure.
+B: A plus narrowly scoped host firewall for management and DNS, preserve established traffic, LAN rescue, Tailscale transport and subnet routing. Prefer staged rules with timed rollback and independent recovery access; verify nftables/iptables backend and IPv6 first. Candidate preferred, not approved.
+C: broad default-deny firewall plus extensive service isolation/user migration. Greater regression risk, not justified before threat model and compatibility checks.
+AdGuard: compare existing root service with incremental systemd sandbox versus dedicated service user and minimal capabilities. Prefer incremental compatible hardening first; preserve writable configuration/filter paths, DNS and update behavior. No extra daemon. ASF similarly evaluate minimal sandbox; backup root access and tailscaled vendor unit should not be blindly restricted.
+
+Next read-only evidence: full firewall backend/rules, global IPv6 presence (redacted), Tailscale grants and router WAN forwarding, timer status and last result, archive/rclone metadata, ASF authentication state, service unit capabilities. No raw identifiers or secrets in public docs. HOLD IMPLEMENTATION.
