@@ -36,7 +36,8 @@ const adminCopy = {
     archiveList:"Danh sách bản sao", backupRecovery:"Sao lưu & phục hồi", rclone_unconfigured:"Chưa cấu hình", rclone_verified:"Đã xác minh", rclone_failed:"Kiểm tra quyền Drive và OAuth", recoveryGuide:"Hướng dẫn phục hồi", cloudUnknown:"Chưa có kết quả xác minh", latestArchive:"Snapshot đã xác minh gần nhất", baseline:"Baseline", baselineMissing:"Thiếu baseline", journal:"Dung lượng journal", clean:"Dọn dẹp", cleanConfirm:"Dọn journal lưu trữ quá 30 ngày", failed:"Unit lỗi",
     working:"Đang thực hiện…", done:"Đã hoàn tất.", error:"Thao tác thất bại. Kiểm tra trạng thái trên TX3.",
     confirm:"Xác nhận thao tác: ", busy:"Đang có thao tác khác. Thử lại sau.", monitor:"Lịch Monitor",
-    rcloneConfig:"Cấu hình Rclone", rcloneQuickRecovery:"Tạo nhanh [tx3recovery]", rcloneSave:"Lưu remote", rcloneTest:"Kiểm tra kết nối", rcloneRemoteName:"Tên remote", rcloneFolderId:"Root Folder ID (Drive)", rcloneTarget:"Remote đích (Crypt)", rcloneToken:"Token JSON (để trống nếu giữ nguyên)", rcloneCloneFrom:"Dùng chung OAuth từ",
+    rcloneConfig:"Cấu hình Rclone", rcloneQuickRecovery:"Tạo nhanh [tx3recovery]", rcloneNew:"+ Tạo remote mới", rcloneEdit:"Tùy chỉnh", rcloneDelete:"Xóa", rcloneTestShort:"Kiểm tra", cancel:"Đóng", rcloneSave:"Lưu remote", rcloneTest:"Kiểm tra kết nối", rcloneRemoteName:"Tên remote", rcloneFolderId:"Root Folder ID (Drive)", rcloneTarget:"Remote đích (Crypt)", rcloneToken:"Token JSON (để trống nếu giữ nguyên)", rcloneCloneFrom:"Dùng chung OAuth từ",
+    backupPassTitle:"Mật khẩu gói sao lưu", backupPassLabel:"Mật khẩu mới (24–256 ký tự)", backupPassConfirm:"Nhập lại mật khẩu", backupPassMismatch:"Mật khẩu nhập lại không khớp.", backupPassSave:"Đặt mật khẩu",
     readOnly:"Thông tin chỉ đọc", available:"Chưa có dữ liệu", refresh:"Làm mới"
   },
   en: { maintenanceGroup:"Maintenance & Backup",
@@ -74,7 +75,8 @@ const adminCopy = {
     archiveList:"List archives", backupRecovery:"Backup & recovery", rclone_unconfigured:"Unconfigured", rclone_verified:"Verified", rclone_failed:"Check Drive permissions and OAuth", recoveryGuide:"Recovery guide", cloudUnknown:"No verification result yet", latestArchive:"Latest verified snapshot", baseline:"Baseline", baselineMissing:"Baseline missing", journal:"Journal disk usage", clean:"Clean up", cleanConfirm:"Remove archived journal files older than 30 days", failed:"Failed units",
     working:"Working…", done:"Completed.", error:"The action failed. Check the host for details.",
     confirm:"Confirm action: ", busy:"Another action is running. Try again later.", monitor:"Monitor schedule",
-    rcloneConfig:"Rclone configuration", rcloneQuickRecovery:"Quick setup [tx3recovery]", rcloneSave:"Save remote", rcloneTest:"Test connection", rcloneRemoteName:"Remote name", rcloneFolderId:"Root Folder ID (Drive)", rcloneTarget:"Target remote (Crypt)", rcloneToken:"Token JSON (leave blank to keep)", rcloneCloneFrom:"Clone OAuth from",
+    rcloneConfig:"Rclone configuration", rcloneQuickRecovery:"Quick setup [tx3recovery]", rcloneNew:"+ New remote", rcloneEdit:"Edit", rcloneDelete:"Delete", rcloneTestShort:"Test", cancel:"Close", rcloneSave:"Save remote", rcloneTest:"Test connection", rcloneRemoteName:"Remote name", rcloneFolderId:"Root Folder ID (Drive)", rcloneTarget:"Target remote (Crypt)", rcloneToken:"Token JSON (leave blank to keep)", rcloneCloneFrom:"Clone OAuth from",
+    backupPassTitle:"Backup password", backupPassLabel:"New password (24–256 characters)", backupPassConfirm:"Confirm password", backupPassMismatch:"Passwords do not match.", backupPassSave:"Set password",
     readOnly:"Read-only information", available:"Unavailable", refresh:"Refresh"
   }
 };
@@ -89,6 +91,7 @@ let adminBusy = false;
 let inventoryPending = null;
 let updateState = null;
 let rcloneState = null;
+let rcloneEditing = null;
 let updateRequest = null;
 let updateError = null;
 const outcomes = new Map();
@@ -397,11 +400,49 @@ function renderAdmin() {
   rcloneDetails.addEventListener("toggle", () => {
     if (rcloneDetails.open && !rcloneState) runAction("rclone-list", null, tr("rcloneConfig"));
   });
+  const passDetails = node("details");
+  passDetails.id = "admin-backup-pass-details";
+  const passSummary = node("summary", tr("backupPassTitle"));
+  const passForm = node("form");
+  passForm.className = "password-form";
+  const passIn = node("input");
+  passIn.type = "password";
+  passIn.minLength = 24;
+  passIn.maxLength = 256;
+  passIn.required = true;
+  const passConfirm = node("input");
+  passConfirm.type = "password";
+  passConfirm.minLength = 24;
+  passConfirm.maxLength = 256;
+  passConfirm.required = true;
+  const passWrap = (labelText, control) => {
+    const box = node("div");
+    box.className = "rclone-field";
+    box.append(node("label", labelText), control);
+    return box;
+  };
+  passForm.append(
+    passWrap(tr("backupPassLabel"), passIn),
+    passWrap(tr("backupPassConfirm"), passConfirm),
+    actionGroup(Object.assign(node("button", tr("backupPassSave")), {type: "submit"}))
+  );
+  passForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (passIn.value !== passConfirm.value) {
+      report("backup", tr("backupPassTitle"), "bad", tr("backupPassMismatch"));
+      return;
+    }
+    await runAction("backup-password", {password: passIn.value}, tr("backupPassTitle"), true);
+    passIn.value = "";
+    passConfirm.value = "";
+  });
+  passDetails.append(passSummary, passForm);
+
   el("admin-backup").replaceChildren(actionGroup(
     actionButton(tr("runBackup"), () => runAction("backup", null, tr("runBackup"), true)),
     actionButton(tr("sync"), () => runAction("backup-sync", null, tr("sync"), true)),
     actionButton(tr("verify"), () => runAction("backup-verify", null, tr("verify")))
-  ), rcloneDetails);
+  ), rcloneDetails, passDetails);
   renderRclone();
   renderMaintenance();
   renderLogs();
@@ -416,76 +457,99 @@ function renderRclone() {
   const list = node("ul");
   list.className = "service-list";
   for (const r of remotes) {
-    const li = node("li", r.name + " (" + (r.type || "?") + (r.root_folder_id ? " · " + r.root_folder_id : r.remote ? " · " + r.remote : "") + ")");
-    li.append(" ", actionButton(tr("rcloneTest"), () => runAction("rclone-test", {name: r.name}, tr("rcloneTest") + " · " + r.name)));
+    const li = node("li");
+    const title = node("strong", r.name);
+    const editBtn = actionButton(tr("rcloneEdit"), () => { rcloneEditing = r; renderRclone(); });
+    const testBtn = actionButton(tr("rcloneTestShort"), () => runAction("rclone-test", {name: r.name}, tr("rcloneTest") + " · " + r.name));
+    const delBtn = actionButton(tr("rcloneDelete"), async () => {
+      await runAction("rclone-delete", {name: r.name}, tr("rcloneDelete") + " · " + r.name, true);
+      if (rcloneEditing?.name === r.name) { rcloneEditing = null; renderRclone(); }
+    });
+    li.append(title, actionGroup(editBtn, testBtn, delBtn));
     list.append(li);
   }
-  const quickGroup = actionGroup(actionButton(tr("refresh"), () => runAction("rclone-list", null, tr("rcloneConfig"))));
+  const quickGroup = actionGroup(
+    actionButton(tr("refresh"), () => runAction("rclone-list", null, tr("rcloneConfig"))),
+    actionButton(tr("rcloneNew"), () => { rcloneEditing = {}; renderRclone(); })
+  );
   if (!hasRecovery) {
     quickGroup.append(actionButton(tr("rcloneQuickRecovery"), () => runAction("rclone-setup-recovery", {}, tr("rcloneQuickRecovery"), true)));
   }
-  const form = node("form");
-  form.className = "password-form";
-  const nameIn = node("input");
-  nameIn.placeholder = "tx3recovery";
-  nameIn.required = true;
-  const typeSel = node("select");
-  for (const t of ["drive", "crypt"]) {
-    const opt = node("option", t);
-    opt.value = t;
-    typeSel.append(opt);
-  }
-  const folderIn = node("input");
-  folderIn.placeholder = "root_folder_id";
-  const targetIn = node("input");
-  targetIn.placeholder = "gdrive:tx3-backups";
-  const cloneSel = node("select");
-  cloneSel.append(node("option", "—"));
-  cloneSel.firstChild.value = "";
-  for (const r of remotes.filter(x => x.type === "drive")) {
-    const opt = node("option", r.name);
-    opt.value = r.name;
-    cloneSel.append(opt);
-  }
-  const tokenIn = node("input");
-  tokenIn.placeholder = '{"access_token":...}';
-  const wrap = (labelText, control) => {
-    const box = node("div");
-    box.className = "rclone-field";
-    box.append(node("label", labelText), control);
-    return box;
-  };
-  const syncFields = () => {
-    const isDrive = typeSel.value === "drive";
-    folderIn.parentElement.hidden = !isDrive;
-    cloneSel.parentElement.hidden = !isDrive;
-    tokenIn.parentElement.hidden = !isDrive;
-    targetIn.parentElement.hidden = isDrive;
-  };
-  form.append(
-    wrap(tr("rcloneRemoteName"), nameIn),
-    wrap("Type", typeSel),
-    wrap(tr("rcloneCloneFrom"), cloneSel),
-    wrap(tr("rcloneFolderId"), folderIn),
-    wrap(tr("rcloneTarget"), targetIn),
-    wrap(tr("rcloneToken"), tokenIn),
-    actionGroup(Object.assign(node("button", tr("rcloneSave")), {type: "submit"}))
-  );
-  typeSel.addEventListener("change", syncFields);
-  syncFields();
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    const args = {name: nameIn.value.trim(), type: typeSel.value};
-    if (typeSel.value === "drive") {
-      if (folderIn.value.trim()) args.root_folder_id = folderIn.value.trim();
-      if (cloneSel.value) args.clone_from = cloneSel.value;
-      if (tokenIn.value.trim()) args.token = tokenIn.value.trim();
-    } else if (targetIn.value.trim()) {
-      args.remote = targetIn.value.trim();
+  const children = [quickGroup, list];
+  if (rcloneEditing !== null) {
+    const form = node("form");
+    form.className = "password-form";
+    const nameIn = node("input");
+    nameIn.placeholder = "tx3recovery";
+    nameIn.required = true;
+    nameIn.value = rcloneEditing.name || "";
+    const typeSel = node("select");
+    for (const t of ["drive", "crypt"]) {
+      const opt = node("option", t);
+      opt.value = t;
+      typeSel.append(opt);
     }
-    runAction("rclone-save", args, tr("rcloneSave") + " · " + args.name, true);
-  });
-  target.replaceChildren(quickGroup, list, form);
+    typeSel.value = rcloneEditing.type === "crypt" ? "crypt" : "drive";
+    const folderIn = node("input");
+    folderIn.placeholder = "root_folder_id";
+    folderIn.value = rcloneEditing.root_folder_id || "";
+    const targetIn = node("input");
+    targetIn.placeholder = "gdrive:tx3-backups";
+    targetIn.value = rcloneEditing.remote || "";
+    const cloneSel = node("select");
+    cloneSel.append(node("option", "—"));
+    cloneSel.firstChild.value = "";
+    for (const r of remotes.filter(x => x.type === "drive" && x.name !== rcloneEditing.name)) {
+      const opt = node("option", r.name);
+      opt.value = r.name;
+      cloneSel.append(opt);
+    }
+    const tokenIn = node("input");
+    tokenIn.placeholder = '{"access_token":...}';
+    const wrap = (labelText, control) => {
+      const box = node("div");
+      box.className = "rclone-field";
+      box.append(node("label", labelText), control);
+      return box;
+    };
+    const syncFields = () => {
+      const isDrive = typeSel.value === "drive";
+      folderIn.parentElement.hidden = !isDrive;
+      cloneSel.parentElement.hidden = !isDrive;
+      tokenIn.parentElement.hidden = !isDrive;
+      targetIn.parentElement.hidden = isDrive;
+    };
+    form.append(
+      wrap(tr("rcloneRemoteName"), nameIn),
+      wrap("Type", typeSel),
+      wrap(tr("rcloneCloneFrom"), cloneSel),
+      wrap(tr("rcloneFolderId"), folderIn),
+      wrap(tr("rcloneTarget"), targetIn),
+      wrap(tr("rcloneToken"), tokenIn),
+      actionGroup(
+        Object.assign(node("button", tr("rcloneSave")), {type: "submit"}),
+        actionButton(tr("cancel"), () => { rcloneEditing = null; renderRclone(); })
+      )
+    );
+    typeSel.addEventListener("change", syncFields);
+    syncFields();
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const args = {name: nameIn.value.trim(), type: typeSel.value};
+      if (typeSel.value === "drive") {
+        if (folderIn.value.trim()) args.root_folder_id = folderIn.value.trim();
+        if (cloneSel.value) args.clone_from = cloneSel.value;
+        if (tokenIn.value.trim()) args.token = tokenIn.value.trim();
+      } else if (targetIn.value.trim()) {
+        args.remote = targetIn.value.trim();
+      }
+      await runAction("rclone-save", args, tr("rcloneSave") + " · " + args.name, true);
+      rcloneEditing = null;
+      renderRclone();
+    });
+    children.push(form);
+  }
+  target.replaceChildren(...children);
 }
 
 function formatSize(bytes) {

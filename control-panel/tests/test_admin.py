@@ -116,3 +116,27 @@ class AdminTest(unittest.TestCase):
                 rec = next(r for r in res["rclone_remotes"] if r["name"] == "tx3recovery")
                 self.assertEqual(rec["root_folder_id"], "1RecoveryFolderId123")
                 self.assertIn("tx3recovery", conf.read_text())
+
+    def test_rclone_delete_and_backup_password(self):
+        import subprocess
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = Path(tmp) / "rclone.conf"
+            conf.write_text('[gdrive]\ntype = drive\n[oldremote]\ntype = drive\n')
+            keys = Path(tmp) / "passwords.json"
+            with patch.object(admin, "RCLONE_CONF", conf), patch.object(admin, "BACKUP_KEYS", keys):
+                deleted = admin.execute({"action": "rclone-delete", "confirm": True, "args": {"name": "oldremote"}})
+                self.assertEqual([r["name"] for r in deleted["rclone_remotes"]], ["gdrive"])
+                admin.execute({
+                    "action": "backup-password",
+                    "confirm": True,
+                    "args": {"password": "my-super-secure-backup-password-2026"},
+                })
+                self.assertEqual(keys.stat().st_mode & 0o777, 0o600)
+                aes_archive = Path(__file__).resolve().parents[2] / "backup/aes_archive.py"
+                check = subprocess.run(
+                    ["python3", str(aes_archive), "check", str(keys)],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(check.returncode, 0, check.stderr)

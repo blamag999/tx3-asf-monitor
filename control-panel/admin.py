@@ -3,6 +3,7 @@ import configparser
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -16,11 +17,12 @@ SYSTEMCTL = "/usr/bin/systemctl"
 RUN = "/usr/bin/systemd-run"
 RCLONE = shutil.which("rclone") or "/usr/bin/rclone"
 RCLONE_CONF = Path("/etc/tx3-backup/rclone.conf")
+BACKUP_KEYS = Path("/etc/tx3-backup/passwords.json")
 MANAGED = ("asf.service", "tx3-asf-monitor.timer")
 OPERATIONS = ("start", "stop", "restart", "enable", "disable")
 ARCHIVE = re.compile(r"tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.(?:zip|tar\.gz)")
 CONFIRMED = {"service", "hostname", "timezone", "ntp",
-             "backup", "backup-sync", "journal-clean", "maintenance-run", "maintenance-toggle", "update-install", "update-rollback", "adguard-toggle", "rclone-save", "rclone-setup-recovery"}
+             "backup", "backup-sync", "journal-clean", "maintenance-run", "maintenance-toggle", "update-install", "update-rollback", "adguard-toggle", "rclone-save", "rclone-delete", "rclone-setup-recovery", "backup-password"}
 
 
 def query(command, limit=200, fallback=None):
@@ -126,7 +128,7 @@ def validate(payload):
         if payload.get("confirm") is not True:
             raise ValueError("confirmation required")
     args = payload.get("args", {})
-    if action in {"service", "hostname", "timezone", "ntp", "maintenance-toggle", "update-install", "adguard-toggle", "rclone-save", "rclone-setup-recovery", "rclone-test"}:
+    if action in {"service", "hostname", "timezone", "ntp", "maintenance-toggle", "update-install", "adguard-toggle", "rclone-save", "rclone-delete", "rclone-setup-recovery", "rclone-test", "backup-password"}:
         fields.add("args")
     if set(payload) != fields or not isinstance(args, dict):
         raise ValueError("unexpected fields")
@@ -229,6 +231,19 @@ def validate(payload):
         if not isinstance(clone_from, str) or (clone_from and not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", clone_from)):
             raise ValueError("invalid source remote")
         return [], 10
+    if action == "rclone-delete":
+        name = args.get("name", "")
+        if set(args) != {"name"} or not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
+            raise ValueError("invalid remote name")
+        return [], 10
+    if action == "backup-password":
+        password = args.get("password", "")
+        if set(args) != {"password"} or not isinstance(password, str):
+            raise ValueError("invalid backup password")
+        encoded = password.encode("utf-8")
+        if not 24 <= len(encoded) <= 256 or any(b in encoded for b in (b"\0", b"\n", b"\r")):
+            raise ValueError("Backup password must be 24-256 UTF-8 bytes without line breaks")
+        return [], 10
     raise ValueError("unknown action")
 
 
@@ -294,8 +309,12 @@ def execute(payload):
         return rclone_summary()
     if action == "rclone-save":
         return rclone_save(payload["args"])
+    if action == "rclone-delete":
+        return rclone_delete(payload["args"])
     if action == "rclone-setup-recovery":
         return rclone_setup_recovery(payload["args"])
+    if action == "backup-password":
+        return backup_password_set(payload["args"])
     subprocess.run(command, env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL, timeout=timeout, check=True)
     return {}
@@ -401,6 +420,50 @@ def rclone_setup_recovery(args):
         if not folder_id:
             raise ValueError("Could not resolve TX3-Recovery folder ID")
     return rclone_save({"name": "tx3recovery", "type": "drive", "root_folder_id": folder_id, "clone_from": base})
+
+
+def rclone_delete(args):
+    parser = _load_rclone_conf()
+    name = args["name"]
+    if not parser.has_section(name):
+        raise ValueError("Remote not found")
+    parser.remove_section(name)
+    _write_rclone_conf(parser)
+    return rclone_summary()
+
+
+def backup_password_set(args):
+    BACKUP_KEYS.parent.mkdir(mode=0o700, exist_ok=True)
+    os.chmod(BACKUP_KEYS.parent, 0o700)
+    registry = {"passwords": {}, "pins": [], "fingerprint_key": secrets.token_hex(32)}
+    if BACKUP_KEYS.exists():
+        if BACKUP_KEYS.is_symlink() or not BACKUP_KEYS.is_file():
+            raise ValueError("Backup password registry must be a regular file")
+        try:
+            loaded = json.loads(BACKUP_KEYS.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict) and isinstance(loaded.get("passwords"), dict):
+                registry["passwords"] = dict(loaded["passwords"])
+                if isinstance(loaded.get("pins"), list):
+                    registry["pins"] = list(loaded["pins"])
+                if isinstance(loaded.get("fingerprint_key"), str) and re.fullmatch(r"[0-9a-f]{64}", loaded["fingerprint_key"]):
+                    registry["fingerprint_key"] = loaded["fingerprint_key"]
+        except ValueError:
+            pass
+    gen = secrets.token_hex(16)
+    registry["active"] = gen
+    registry["passwords"][gen] = args["password"]
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=BACKUP_KEYS.parent, prefix=".tx3-keys-", delete=False) as tmp:
+        temp_path = Path(tmp.name)
+        try:
+            os.chmod(temp_path, 0o600)
+            tmp.write(json.dumps(registry, sort_keys=True) + "\n")
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            temp_path.replace(BACKUP_KEYS)
+            os.chmod(BACKUP_KEYS, 0o600)
+        finally:
+            temp_path.unlink(missing_ok=True)
+    return {}
 
 
 def decode(line):
