@@ -6,10 +6,10 @@ This document defines the mandatory workflow for testing, packaging, signing, an
 - **Run all targeted tests locally or on the VM before pushing or triggering a release** (e.g., `pytest recovery/tests/test_install_suite.py control-panel/tests/test_update.py control-panel/tests/test_admin.py`).
 - **GitHub Actions is for packaging and releasing only**: `.github/workflows/tx3-panel-release.yml` must only package, sign, and publish the release artifact — do not rely on GitHub Actions as a test runner.
 
-## 2. Target Host Prerequisites Check
-- Before releasing or installing an update on a TX3 device, verify that all required system packages and runtime dependencies are present (or install them beforehand), including:
-  - `python3-venv` / `python3.11-venv` (required by `backup/aes-install.sh` to create `/opt/tx3-backup-aes`).
-  - Verification public key (`tx3-release.pub`) and `openssl` / `curl` / `systemd` utilities.
+## 2. Automated Host Prerequisites Check
+- The suite installer (`recovery/install-suite.sh`) must run an automated preflight check before mutating any component, and automatically install missing host dependencies (rather than requiring manual user intervention):
+  - Checks `python3 -c 'import ensurepip'` and automatically runs `apt-get update && apt-get install -y python<version>-venv python3-venv` if missing (required by `backup/aes-install.sh`).
+  - Assumes target host verification key (`tx3-release.pub`) and standard `openssl` / `curl` / `systemd` utilities are present.
 
 ## 3. Release Steps
 1. Update `control-panel/VERSION` to match the target release tag (e.g. `panel-v1.5.1`).
