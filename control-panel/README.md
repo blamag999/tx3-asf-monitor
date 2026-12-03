@@ -258,3 +258,11 @@ tương thích sẽ được cập nhật file trên đĩa. Hệ thống chờ t
 hoạt riêng đối với chính sách mạng mới và máy còn cấu hình legacy.
 Những thành phần chạy trên Apps Script, Sheets hay dịch vụ bên thứ ba
 thuộc quy trình cập nhật riêng.
+
+
+Với bản phát hành chỉ thay đổi Control Panel, pipeline có thể thêm gói vá
+Panel có chữ ký dựa trên bản stable trước đó. Máy đã cài đúng suite nền
+tự chọn gói nhỏ này. Các runtime Monitor, Backup và Recovery giữ nguyên
+khi cài vá Panel. Khi bỏ qua phiên bản, thiếu gói vá đã ký hoặc có thay
+đổi ngoài Panel, trình cập nhật chọn gói suite đầy đủ. Bản vá đóng gói
+theo thành phần, giúp quy trình kiểm tra và Quay lại dùng cùng installer.
