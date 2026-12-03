@@ -249,6 +249,13 @@ if [[ -n $restore ]]; then
     exit 0
 fi
 
+# Ensure required host runtime packages are present before mutating components.
+if ! python3 -c 'import ensurepip' >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+    py_ver=$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || true)
+    DEBIAN_FRONTEND=noninteractive apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "python${py_ver}-venv" python3-venv
+fi
+
 # Back up the affected files before replacing any component.
 rollback_armed=1
 if [[ ${changed[backup]+present} ]]; then
