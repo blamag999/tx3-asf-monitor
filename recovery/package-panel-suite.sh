@@ -5,9 +5,9 @@ commit=$1
 destination=$(realpath -m -- "$2")
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
-git archive "$commit" control-panel/ | tar -x -C "$stage"
+git -c tar.umask=0022 archive "$commit" control-panel/ | tar -x -C "$stage"
 mkdir "$stage/control-panel/suite"
-git archive "$commit" control-panel/ backup/ recovery/ monitor/ docs/07-RECOVERY.md |
+git -c tar.umask=0022 archive "$commit" control-panel/ backup/ recovery/ monitor/ docs/07-RECOVERY.md |
     tar -x -C "$stage/control-panel/suite"
 python3 - "$stage" "$destination" "$commit" <<'PY'
 from pathlib import Path

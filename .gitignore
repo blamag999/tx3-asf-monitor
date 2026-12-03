@@ -3,3 +3,17 @@ __pycache__/
 config.json
 .env
 state.json
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+rclone.conf
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
