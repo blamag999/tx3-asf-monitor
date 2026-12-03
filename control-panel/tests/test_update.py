@@ -39,6 +39,29 @@ class UpdateTest(unittest.TestCase):
         self.assertTrue(info["available"])
         self.assertEqual(releases.call_count, 2)
 
+    def test_installed_version_is_available_without_contacting_github(self):
+        with patch.object(update, "installed", return_value="panel-v1.4.7"), \
+                patch.object(update, "rollback_version", return_value="panel-v1.4.6"), \
+                patch.object(update, "release") as github:
+            info = update.update_info(check_github=False)
+        self.assertEqual(info["installed"], "panel-v1.4.7")
+        self.assertEqual(info["rollback"], "panel-v1.4.6")
+        self.assertIsNone(info["check"])
+        github.assert_not_called()
+
+    def test_stable_older_than_installed_and_github_error_are_distinct(self):
+        with patch.object(update, "installed", return_value="panel-v1.4.7"):
+            with patch.object(update, "release", return_value=("panel-v1.4.5", "asset")):
+                info = update.update_info()
+            self.assertEqual(info["check"], "ok")
+            self.assertEqual(info["latest"], "panel-v1.4.5")
+            self.assertFalse(info["available"])
+            for error, expected in ((OSError("offline"), "failed"), (ValueError("no asset"), "unavailable")):
+                with patch.object(update, "release", side_effect=error):
+                    info = update.update_info()
+                self.assertEqual(info["check"], expected)
+                self.assertIsNone(info["latest"])
+
     def test_suite_cannot_bypass_bridge(self):
         with patch.object(update.os, "geteuid", return_value=0), \
                 patch.object(update, "key_ready", return_value=True), \

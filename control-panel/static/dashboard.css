@@ -401,3 +401,11 @@ h1 { font-size:26px; font-weight:700; letter-spacing:0; }
 .signin h1 { font-size:22px; } .signin input,.signin button { min-height:38px; }
 #login-feedback #notice { margin:12px 0 0; padding:8px 10px; font-size:13px; overflow-wrap:anywhere; }
 @media(max-width:767px){body.authenticated .bar{position:static;width:auto;height:auto;padding:10px 12px}body.authenticated .bar .actions{position:static}body.authenticated main{margin:0;padding:12px}#sections{position:static;width:auto;flex-direction:row;flex-wrap:wrap;padding:0;background:transparent;gap:0;border-bottom:1px solid var(--border);margin-bottom:16px}#sections button{min-height:44px;padding:8px 12px}#settings-nav{flex-direction:row;overflow-x:auto;width:100%}#settings-nav button{padding:8px 12px}#settings .admin-card{padding:0}.resource-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-details .card{padding:14px}h1{font-size:22px}}
+
+.settings-subsection { margin-top:20px; padding-top:16px; border-top:1px solid var(--border); }
+.settings-subsection h3 { margin:0 0 10px; }
+.update-versions { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; max-width:480px; margin:0 0 14px; }
+.update-versions dt, .update-versions dd { margin:0; overflow-wrap:anywhere; }
+.update-versions dd { font-weight:600; text-align:right; }
+.update-status { margin:0 0 12px; }
+@media(max-width:767px) { #settings-nav { flex-wrap:wrap; overflow:visible; } }

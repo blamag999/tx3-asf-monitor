@@ -2,9 +2,16 @@
 
 const adminCopy = {
   vi: {
-    rollback:"Cài lại bản cũ", updates:"Cập nhật", updatesNote:"Cài bản phát hành đã ký sau khi kiểm tra ở Dashboard.",
-    check:"Kiểm tra", apply:"Cài bản mới", installedVersion:"Đang dùng", latestVersion:"Bản mới nhất",
-    releasePage:"GitHub Releases", noRelease:"Chưa tìm thấy bản phát hành đã ký.",
+    rollback:"Quay lại", updates:"Cập nhật", rollbackVersion:"Bản có thể quay lại",
+    check:"Kiểm tra GitHub", apply:"Cài bản mới", installedVersion:"Phiên bản đang dùng",
+    latestVersion:"Bản ổn định mới nhất trên GitHub", releasePage:"Trang phát hành GitHub",
+    unchecked:"Bấm Kiểm tra GitHub để tìm bản cập nhật.",
+    newer:"Có bản ổn định mới để cài.", upToDate:"Bạn đang dùng bản ổn định mới nhất.",
+    ahead:"Bản đang dùng mới hơn bản ổn định trên GitHub.", checking:"Đang kiểm tra GitHub…",
+    noRelease:"GitHub chưa có bản ổn định có gói và chữ ký phù hợp.",
+    checkFailed:"Không kết nối được với GitHub. Hãy thử lại.",
+    localFailed:"Không đọc được thông tin phiên bản trên TX3. Hãy thử lại.",
+    lastUpdate:"Thao tác phiên bản gần nhất",
     keyRequired:"Cần cài khóa xác minh trên TX3 để bật cập nhật.",
     queued:"Đã lên lịch. Panel có thể khởi động lại và yêu cầu đăng nhập.",
     systemNote:"Đặt tên máy, múi giờ và đồng bộ giờ.", servicesNote:"Bật/tắt ASF và lịch Monitor.",
@@ -31,9 +38,16 @@ const adminCopy = {
     readOnly:"Thông tin chỉ đọc", available:"Chưa có dữ liệu", refresh:"Làm mới"
   },
   en: {
-    rollback:"Restore previous version", updates:"Updates", updatesNote:"Install a signed release after checking on the Dashboard.",
-    check:"Check", apply:"Install update", installedVersion:"Installed", latestVersion:"Latest",
-    releasePage:"GitHub Releases", noRelease:"No signed release found.",
+    rollback:"Rollback", updates:"Updates", rollbackVersion:"Rollback version",
+    check:"Check GitHub", apply:"Install update", installedVersion:"Installed version",
+    latestVersion:"Latest stable on GitHub", releasePage:"GitHub releases",
+    unchecked:"Select Check GitHub to look for updates.",
+    newer:"A new stable version is available.", upToDate:"You are on the latest stable version.",
+    ahead:"Your installed version is newer than GitHub’s stable release.", checking:"Checking GitHub…",
+    noRelease:"GitHub has no stable release with the required package and signature.",
+    checkFailed:"Could not check GitHub. Try again.",
+    localFailed:"Could not read the installed version on TX3. Try again.",
+    lastUpdate:"Last version action",
     keyRequired:"Install the verification key on TX3 to enable updates.",
     queued:"Scheduled. The panel may restart and ask you to sign in.",
     systemNote:"Set the hostname, time zone and time synchronization.", servicesNote:"Manage ASF and the Monitor timer.",
@@ -70,6 +84,8 @@ let selectedPage = "system";
 let adminBusy = false;
 let inventoryPending = null;
 let updateState = null;
+let updateRequest = null;
+let updateError = null;
 const outcomes = new Map();
 const pending = new Set();
 const tr = key => adminCopy[language][key];
@@ -245,60 +261,83 @@ async function runAction(action, args, label, confirmAction = false, afterPlan =
   }
 }
 
-function renderUpdates() {
+function renderUpdates(restoreFocus = false) {
   const releaseLink = node("a", tr("releasePage"));
-  releaseLink.href = "https://github.com/blamag999/tx3-asf-monitor/releases";
+  releaseLink.href = updateState?.release_url || "https://github.com/blamag999/tx3-asf-monitor/releases";
   releaseLink.target = "_blank";
   releaseLink.rel = "noopener noreferrer";
-  const actions = actionGroup(actionButton(tr("check"), checkUpdates));
-  if (updateState) actions.append(releaseLink);
-  const install = [];
-  const contents = [];
-  if (updateState) {
-    contents.push(actionGroup(node("span", tr("installedVersion")), badge(updateState.installed, "neutral")));
-    if (updateState.latest) {
-      contents.push(actionGroup(node("span", tr("latestVersion")),
-        badge(updateState.latest, updateState.available ? "warn" : "good")));
-    }
-    if (updateState.last) {
-      const tone = {running:"warn", installed:"good", failed:"bad"}[updateState.last.state];
-      const label = {running:"working", installed:"success", failed:"failure"}[updateState.last.state];
-      contents.push(actionGroup(badge(tr(label), tone), node("strong", updateState.last.tag)));
-    }
-    if (!updateState.enabled) contents.push(node("p", tr("keyRequired")));
-    if (updateState.available && updateState.enabled) {
-      install.push(actionButton(tr("apply"), () => runAction("update-install",
-        {tag:updateState.latest}, tr("apply") + " " + updateState.latest, true)));
-    }
+  const check = actionButton(tr("check"), () => loadUpdates(true));
+  check.id = "check-panel-updates";
+  check.disabled = updateRequest !== null;
+  const versions = node("dl");
+  versions.className = "update-versions";
+  function row(label, value) {
+    versions.append(node("dt", tr(label)), node("dd", value));
+  }
+  row("installedVersion", updateState?.installed || "—");
+  if (updateState?.latest) row("latestVersion", updateState.latest);
+  if (updateState?.rollback) row("rollbackVersion", updateState.rollback);
+
+  let message = updateError || "unchecked";
+  if (updateRequest?.remote) message = "checking";
+  else if (updateState?.check === "ok") {
+    message = updateState.available ? "newer" :
+      updateState.installed === updateState.latest ? "upToDate" : "ahead";
+  } else if (updateState?.check === "unavailable") message = "noRelease";
+  else if (updateState?.check === "failed") message = "checkFailed";
+
+  const status = node("p", tr(message));
+  status.className = "update-status";
+  status.setAttribute("role", "status");
+  const actions = actionGroup(check, releaseLink);
+  if (updateState?.available && updateState.enabled) {
+    actions.append(actionButton(tr("apply"), () => runAction("update-install",
+      {tag:updateState.latest}, tr("apply") + " · " + updateState.latest, true)));
   }
   if (updateState?.rollback) {
-    install.push(actionButton(tr("rollback") + " " + updateState.rollback, () =>
-      runAction("update-rollback", null, tr("rollback") + " " + updateState.rollback, true)));
+    actions.append(actionButton(tr("rollback"), () =>
+      runAction("update-rollback", null, tr("rollback") + " · " + updateState.rollback, true)));
   }
-  actions.append(...install);
-  el("admin-updates").replaceChildren(...contents, actions);
+  const detail = [];
+  if (updateState?.available && !updateState.enabled) detail.push(node("p", tr("keyRequired")));
+  if (updateState?.last) {
+    const label = {running:"working", installed:"success", failed:"failure"}[updateState.last.state];
+    detail.push(node("p", tr("lastUpdate") + " · " + updateState.last.tag + " · " + tr(label)));
+  }
+  el("admin-updates").replaceChildren(versions, status, actions, ...detail);
+  if (restoreFocus) check.focus();
 }
 
-async function checkUpdates() {
-  if (!csrf) return;
-  report("updates", tr("check"), "warn", tr("working"));
+async function loadUpdates(remote = false) {
+  const session = csrf;
+  if (!session || updateRequest) return;
+  const request = {remote};
+  const restoreFocus = remote && document.activeElement?.id === "check-panel-updates";
+  if (remote && updateState) updateState = {...updateState, latest:null, check:null, available:false};
+  updateRequest = request;
+  updateError = null;
+  renderUpdates();
   try {
-    const response = await fetch("/api/updates");
+    const response = await fetch(remote ? "/api/updates" : "/api/updates/local");
+    if (csrf !== session) return;
     if (response.status === 401) return setSession(null);
     if (!response.ok) throw new Error();
-    updateState = await response.json();
-    renderUpdates();
-    report("updates", tr("check"), updateState.latest ? "good" : "warn",
-      updateState.latest ? updateState.latest : tr("noRelease"));
+    const data = await response.json();
+    if (csrf === session) updateState = data;
   } catch {
-    report("updates", tr("check"), "bad", tr("error"));
+    if (csrf === session) updateError = remote ? "checkFailed" : "localFailed";
+  } finally {
+    if (updateRequest === request) {
+      updateRequest = null;
+      renderUpdates(restoreFocus && adminOpen && selectedPage === "updates");
+    }
   }
 }
 
 function renderAdmin() {
   const focused = document.activeElement?.id;
   el("settings-label").textContent = tr("title");
-  el("settings-title").textContent = tr(selectedPage === "password" ? "changePassword" : selectedPage === "logs" ? "commandLogs" : selectedPage);
+  el("settings-title").textContent = tr(selectedPage);
   document.querySelectorAll("[data-admin]").forEach(heading => {
     heading.textContent = tr(heading.dataset.admin);
   });
@@ -501,13 +540,16 @@ function switchSection(settings) {
   document.querySelectorAll(".admin-grid > article").forEach(card => {
     card.hidden = card.id !== "card-" + selectedPage;
   });
-  el("settings-title").textContent = tr(selectedPage === "password" ? "changePassword" : selectedPage === "logs" ? "commandLogs" : selectedPage);
+  el("settings-title").textContent = tr(selectedPage);
   document.body.classList.toggle("authenticated", !!csrf);
   el("overview-tab").setAttribute("aria-pressed", String(!adminOpen));
   el("settings-tab").setAttribute("aria-pressed", String(adminOpen));
   el("settings-tab").setAttribute("aria-expanded", String(adminOpen));
   el("settings-nav").hidden = !adminOpen;
-  if (csrf && (adminOpen || !admin)) loadAdmin();
+  el("reload-admin").hidden = selectedPage === "updates";
+  if (csrf && adminOpen && selectedPage === "updates") {
+    if (!updateState) loadUpdates();
+  } else if (csrf && (adminOpen || !admin)) loadAdmin();
 }
 
 el("change-password-form").addEventListener("submit", async event => {
@@ -562,7 +604,6 @@ el("archive-details").addEventListener("toggle", event => {
 document.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => {
   selectedPage = button.dataset.page;
   switchSection(true);
-  if (selectedPage === "logs") el("command-log-details").open = true;
 }));
 el("settings-tab").addEventListener("click", () => switchSection(true));
 el("overview-tab").addEventListener("click", () => switchSection(false));
@@ -574,6 +615,8 @@ document.addEventListener("panel-session", () => {
   if (!csrf) {
     admin = null;
     updateState = null;
+    updateRequest = null;
+    updateError = null;
     for (const area of outcomes.keys()) renderResult(area, null);
     outcomes.clear();
     pending.clear();

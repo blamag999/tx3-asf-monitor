@@ -126,9 +126,12 @@ def rollback():
     write_status(previous, "installed")
 
 
-def update_info():
+def update_info(*, check_github=True):
     state = {"installed": installed(), "latest": None, "enabled": key_ready(),
-             "available": False, "rollback": rollback_version(), "release_url": RELEASES, "last": last_update()}
+             "available": False, "rollback": rollback_version(), "release_url": RELEASES,
+             "last": last_update(), "check": None}
+    if not check_github:
+        return state
     try:
         latest, _ = release()
         if version(state["installed"]) >= version(BRIDGE) and version(latest) <= version(SUITE):
@@ -137,8 +140,16 @@ def update_info():
             except urllib.error.HTTPError as error:
                 if error.code != 404:
                     raise
-    except (OSError, ValueError):
+    except urllib.error.HTTPError as error:
+        state["check"] = "unavailable" if error.code == 404 else "failed"
         return state
+    except ValueError:
+        state["check"] = "unavailable"
+        return state
+    except OSError:
+        state["check"] = "failed"
+        return state
+    state["check"] = "ok"
     state["latest"] = latest
     state["available"] = version(latest) > version(state["installed"])
     state["release_url"] += "/tag/" + latest

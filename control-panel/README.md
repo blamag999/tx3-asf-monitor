@@ -223,10 +223,10 @@ cài trực tiếp v1.2.2. Gói đã ký dùng định dạng Panel mà updater 
 khi cập nhật. Tính năng lưu `rclone.conf` riêng chỉ upload sau khi remote
 `tx3recovery` được cấu hình và kiểm tra là thư mục Drive riêng.
 
-### Cài lại bản cũ
+### Quay lại phiên bản trước
 
 Sau khi cài thành công phiên bản Panel mới hơn, mục **Cập nhật** hiện nút
-**Cài lại bản cũ** kèm số phiên bản nếu máy có snapshot từ lần nâng cấp.
+**Quay lại** và một dòng riêng hiển thị phiên bản đích nếu máy có snapshot từ lần nâng cấp.
 Thao tác yêu cầu xác nhận và sử dụng snapshot cục bộ của lần cài, giữ lại
 mã Panel, unit và các module Monitor được thay trong gói cập nhật.
 Installer lưu snapshot root-only tại `/var/backups/tx3-panel-install.*`.

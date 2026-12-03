@@ -282,8 +282,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reject(401)
         if self.path == "/api/resources":
             return self.reply(200, self.server.panel.resource_snapshot())
-        if self.path == "/api/updates":
-            return self.reply(200, update_info())
+        if self.path in ("/api/updates", "/api/updates/local"):
+            return self.reply(200, update_info(check_github=self.path == "/api/updates"))
         if self.path == "/api/admin":
             return self.reply(200, inventory())
         if self.path == "/api/maintenance":
