@@ -54,6 +54,18 @@ def main():
             values['dnsAvailable'] = 1
     except OSError:
         values['dnsAvailable'] = 0
+    # Opt-in only; a failed optional probe never blocks core telemetry.
+    if cfg.get('adguard_enabled') is True:
+        try:
+            sys.path.insert(0, '/opt/tx3-panel')
+            import adguard
+            summary = adguard.fetch_summary(timeout=1.0)
+            values.update(aghRunning=int(summary['running']) if summary['running'] is not None else None,
+                          aghProtection=int(summary['protection_enabled']) if summary['protection_enabled'] is not None else None,
+                          aghQueries=summary['queries'], aghBlocked=summary['blocked'],
+                          aghPercent=summary['blocked_percent'], aghLatency=summary['latency_ms'])
+        except Exception:
+            pass
     sample = dict(device=cfg['device'], id=uuid.uuid4().hex, at=now, metrics=values,
                   asf=asf.collect(cfg.get('ipc_password')))
     pending = [p for p in state.get('pending', []) if now - p['at'] < 86400]
