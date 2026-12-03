@@ -461,6 +461,11 @@ class BackupTest(unittest.TestCase):
                     self.assertEqual((self.root / name).read_text(), f"V1 {name}")
                 self.assertEqual((self.root / V1_FILES[0]).stat().st_mode & 0o777, 0o750)
                 self.assertEqual((self.root / "tx3-backup.timer").read_text(), "active")
+                for name in ("etc/systemd/system/tx3-backup-queue.timer",
+                             "etc/systemd/system/tx3-backup-queue.service",
+                             "opt/tx3-backup/aes_archive.py"):
+                    self.assertFalse((self.root / name).exists(), name)
+
 
 
 if __name__ == "__main__":

@@ -89,7 +89,7 @@ elif command == "systemctl":
     else:
         sys.exit(f"Unexpected systemctl arguments: {args}")
 elif command == "install":
-    if failure == "install" and args[-1].endswith(".timer"):
+    if failure == "install" and "systemd/tx3-backup.timer" in args[:-1]:
         sys.exit(1)
     os.execv("/usr/bin/install", ["install", *args])
 elif command == "tar":
