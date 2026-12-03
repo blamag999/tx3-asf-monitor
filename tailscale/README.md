@@ -41,6 +41,16 @@ Host tx3-remote
     Port 22
 ```
 
+Nếu MagicDNS đã bật, có thể dùng tên máy chính xác từ `tailscale status` thay cho IP trong `HostName` (ví dụ `tx3-asf` nếu đúng tên thực tế).
+
+Tunnel Control Panel từ Windows:
+
+```powershell
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18780:127.0.0.1:8780 tx3-remote
+```
+
+Mở http://127.0.0.1:18780 trên máy chạy lệnh; Ctrl+C để đóng. Không cần mở cổng router.
+
 Tên `tx3-remote` chỉ hoạt động nếu **bạn đã tự tạo alias**. Từ xa xem ASF UI qua tunnel trên Windows:
 
 ```powershell

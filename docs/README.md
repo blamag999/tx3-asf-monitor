@@ -16,6 +16,11 @@
 
 **Dùng trên thiết bị mới:** làm theo chương 01 → 08. **Máy đang chạy tốt:** không chạy lại các bước cài đặt, chỉ dùng chương 07 và 08.
 
+## Tra cứu nhanh
+
+- [SSH bằng tên thiết bị, tunnel Control Panel/ASF và lệnh chẩn đoán](../armbian/SSH.md#6-lệnh-nhanh-truy-cập-và-cứu-hộ).
+- [Cập nhật tập trung qua Control Panel](CENTRALIZED-UPDATE.md).
+
 ## Các quy ước để tránh nhầm
 
 - Lệnh nhãn **Windows PowerShell** chạy trên PC; lệnh nhãn **TX3 SSH** chạy sau khi kết nối bằng SSH. Không dán lệnh Linux vào PowerShell.

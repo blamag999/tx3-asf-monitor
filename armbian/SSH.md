@@ -56,6 +56,15 @@ Host tx3
     Port 22
 ```
 
+Tạo thư mục và mở file cấu hình trên Windows PowerShell (chỉ một lần):
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.ssh" | Out-Null
+notepad "$HOME\.ssh\config"
+```
+
+Thêm khối `Host tx3` ở trên, lưu tên `config` không có đuôi `.txt`, giữ các host khác. Kiểm tra bằng `ssh -G tx3` rồi `ssh tx3`. Trên Linux/macOS dùng `mkdir -p ~/.ssh`, `chmod 700 ~/.ssh`, `nano ~/.ssh/config`, `chmod 600 ~/.ssh/config`.
+
 Đăng xuất bằng `exit`. Mở **hai cửa sổ SSH** khi thay đổi SSH để giữ một đường cứu hộ.
 
 ## 4. Bảo vệ SSH, giữ xác thực mật khẩu như cấu hình thực tế
@@ -98,3 +107,36 @@ for f in /sys/class/thermal/thermal_zone*/temp; do printf '%s: ' "$f"; awk '{pri
 ```
 
 `systemctl is-active NAME` trả `active` nếu đang chạy. Timer `active` không có nghĩa oneshot service đang chạy liên tục. Tiếp theo: [03 — ASF](../asf/README.md).
+
+## 6. Lệnh nhanh truy cập và cứu hộ
+
+Chạy trên máy khách Windows PowerShell/Linux/macOS, không phải trên TX3:
+
+```bash
+ssh tx3
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18780:127.0.0.1:8780 tx3
+```
+
+Mở http://127.0.0.1:18780 trên chính máy chạy tunnel. Giữ terminal mở; Ctrl+C để đóng. Qua Tailscale thay tx3 bằng tx3-remote (xem chương 05). Không bind 0.0.0.0, không mở port router. Nếu dùng thiết bị khác, tạo tunnel trên thiết bị đó hoặc truy cập trực tiếp qua LAN/Tailscale nếu được phép. LAN Control Panel: https://192.168.31.11:9443/ (hoặc HTTPS 443 nếu đã cấu hình). Không bỏ qua cảnh báo chứng chỉ nếu chưa xác minh.
+
+Tunnel ASF (chỉ khi cần):
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:11242:127.0.0.1:1242 tx3
+```
+
+Mở http://127.0.0.1:11242. Kiểm tra trên TX3 sau khi SSH:
+
+```bash
+hostnamectl --static
+tailscale ip -4
+tailscale status
+systemctl --failed
+systemctl is-active tx3-panel.service AdGuardHome.service asf.service tx3-asf-monitor.timer
+systemctl list-timers --all --no-pager
+sudo journalctl -u tx3-panel.service -n 50 --no-pager
+sudo journalctl -u tx3-asf-monitor.service -n 30 --no-pager
+cat /opt/tx3-panel/VERSION
+```
+
+Các lệnh kiểm tra không thay đổi dịch vụ. Cập nhật thường lệ qua Control Panel → Cài đặt → Cập nhật; SSH chỉ dùng cài lần đầu, chẩn đoán hoặc cứu hộ. Xem [quy chuẩn cập nhật](../docs/CENTRALIZED-UPDATE.md).
