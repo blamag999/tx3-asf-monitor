@@ -2,7 +2,7 @@
 
 const adminCopy = {
   vi: {
-    updates:"Cập nhật", updatesNote:"Cài bản phát hành đã ký sau khi kiểm tra ở Dashboard.",
+    rollback:"Cài lại bản cũ", updates:"Cập nhật", updatesNote:"Cài bản phát hành đã ký sau khi kiểm tra ở Dashboard.",
     check:"Kiểm tra", apply:"Cài bản mới", installedVersion:"Đang dùng", latestVersion:"Bản mới nhất",
     releasePage:"GitHub Releases", noRelease:"Chưa tìm thấy bản phát hành đã ký.",
     keyRequired:"Cần cài khóa xác minh trên TX3 để bật cập nhật.",
@@ -31,7 +31,7 @@ const adminCopy = {
     readOnly:"Thông tin chỉ đọc", available:"Chưa có dữ liệu", refresh:"Làm mới"
   },
   en: {
-    updates:"Updates", updatesNote:"Install a signed release after checking on the Dashboard.",
+    rollback:"Restore previous version", updates:"Updates", updatesNote:"Install a signed release after checking on the Dashboard.",
     check:"Check", apply:"Install update", installedVersion:"Installed", latestVersion:"Latest",
     releasePage:"GitHub Releases", noRelease:"No signed release found.",
     keyRequired:"Install the verification key on TX3 to enable updates.",
@@ -224,7 +224,7 @@ async function runAction(action, args, label, confirmAction = false, afterPlan =
           tr("latestArchive") + " · " + latest + "\n" + baselineStatus + "\nLocal (" + result.local.length + ")\n" +
           (result.local.join("\n") || "—") + "\nCloud" +
           (cloudKnown ? " (" + result.cloud.length + ")" : "") + "\n" + cloud + rcloneStatus);
-      } else if (action === "update-install") {
+      } else if (action === "update-install" || action === "update-rollback") {
         report(area, label, "warn", tr("queued"));
       } else if (result.maintenance) {
         const m = result.maintenance;
@@ -270,6 +270,10 @@ function renderUpdates() {
       install.push(actionButton(tr("apply"), () => runAction("update-install",
         {tag:updateState.latest}, tr("apply") + " " + updateState.latest, true)));
     }
+  }
+  if (updateState?.rollback) {
+    install.push(actionButton(tr("rollback") + " " + updateState.rollback, () =>
+      runAction("update-rollback", null, tr("rollback") + " " + updateState.rollback, true)));
   }
   actions.append(...install);
   el("admin-updates").replaceChildren(...contents, actions);

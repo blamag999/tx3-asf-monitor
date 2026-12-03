@@ -222,3 +222,19 @@ cài trực tiếp v1.2.2. Gói đã ký dùng định dạng Panel mà updater 
 được và chứa sẵn installer Suite. Cấu hình, state và baseline được giữ
 khi cập nhật. Tính năng lưu `rclone.conf` riêng chỉ upload sau khi remote
 `tx3recovery` được cấu hình và kiểm tra là thư mục Drive riêng.
+
+### Cài lại bản cũ
+
+Sau khi cài thành công phiên bản Panel mới hơn, mục **Cập nhật** hiện nút
+**Cài lại bản cũ** kèm số phiên bản nếu máy có snapshot từ lần nâng cấp.
+Thao tác yêu cầu xác nhận và sử dụng snapshot cục bộ của lần cài, giữ lại
+mã Panel, unit và các module Monitor được thay trong gói cập nhật.
+Installer lưu snapshot root-only tại `/var/backups/tx3-panel-install.*`.
+Quá trình khôi phục sử dụng cùng khóa và kiểm tra Panel sau khi khởi động.
+Nếu rollback lỗi, installer thử phục hồi trạng thái ngay trước lần rollback.
+
+Nếu trình duyệt không kết nối được nhưng SSH hoặc console vẫn hoạt động,
+chạy `sudo bash /opt/tx3-panel/install.sh --rollback` từ máy TX3. Tùy chọn
+này dùng đường dẫn snapshot do installer ghi, đồng thời giữ nguyên cấu hình
+và dữ liệu vận hành như hàng đợi, mật khẩu và backup. Phục hồi toàn bộ hệ
+thống dùng quy trình riêng trong [Recovery](../docs/07-RECOVERY.md).

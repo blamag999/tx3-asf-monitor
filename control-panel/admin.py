@@ -5,7 +5,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from update import key_ready, version
+from update import key_ready, rollback_version, version
 import maintenance as maint
 
 SYSTEMCTL = "/usr/bin/systemctl"
@@ -14,7 +14,7 @@ MANAGED = ("asf.service", "tx3-asf-monitor.timer")
 OPERATIONS = ("start", "stop", "restart", "enable", "disable")
 ARCHIVE = re.compile(r"tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.(?:zip|tar\.gz)")
 CONFIRMED = {"service", "hostname", "timezone", "ntp",
-             "backup", "backup-sync", "journal-clean", "maintenance-run", "maintenance-toggle", "update-install", "adguard-toggle"}
+             "backup", "backup-sync", "journal-clean", "maintenance-run", "maintenance-toggle", "update-install", "update-rollback", "adguard-toggle"}
 
 
 def query(command, limit=200, fallback=None):
@@ -130,6 +130,10 @@ def validate(payload):
         return [RUN, "--quiet", "--wait", "--collect", "--property=RuntimeMaxSec=20s",
                 "/usr/bin/python3", "-B", "/opt/tx3-panel/adguard_toggle.py",
                 "on" if args["value"] else "off"], 25
+    if action == "update-rollback":
+        return [RUN, "--quiet", "--collect", "--on-active=3s", "--unit=tx3-panel-online-update",
+                "--property=RuntimeMaxSec=5min", "/usr/bin/python3", "-B",
+                "/opt/tx3-panel/update.py", "--rollback"], 12
     if action == "update-install":
         if set(args) != {"tag"}:
             raise ValueError("invalid update request")
@@ -184,6 +188,8 @@ def validate(payload):
 def execute(payload):
     action = payload["action"]
     command, timeout = validate(payload)
+    if action == "update-rollback" and rollback_version() is None:
+        raise ValueError("no previous local installation")
     if action == "update-install" and not key_ready():
         raise ValueError("missing release verification key")
     if action == "journal-usage":

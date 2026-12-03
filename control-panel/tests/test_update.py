@@ -78,6 +78,29 @@ class UpdateTest(unittest.TestCase):
                     update.unpack(archive, root)
             self.assertFalse((root / "etc").exists())
 
+    def test_rollback_only_targets_local_previous_installation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "VERSION").write_text("panel-v1.4.6\n")
+            with patch.object(update, "ROOT", root):
+                self.assertIsNone(update.rollback_version())
+                (root / "rollback-version").write_text("panel-v1.4.5\n")
+                with patch.object(update.os, "geteuid", return_value=0), \
+                        patch.object(update, "write_status") as status, \
+                        patch.object(update.subprocess, "run") as run:
+                    update.rollback()
+                    self.assertEqual(run.call_args.args[0][-2:], [str(root / "install.sh"), "--rollback"])
+                    self.assertEqual(status.call_args.args, ("panel-v1.4.5", "installed"))
+
+        request = {"action": "update-rollback", "confirm": True}
+        self.assertEqual(admin.validate(request)[0][-1], "--rollback")
+        for payload in (request | {"confirm": False}, request | {"args": {"tag": "panel-v1.4.4"}}):
+            with self.assertRaises(ValueError):
+                admin.validate(payload)
+        with patch.object(admin, "rollback_version", return_value=None):
+            with self.assertRaises(ValueError):
+                admin.execute(request)
+
     def test_no_install_without_root_owned_key(self):
         with patch.object(admin, "key_ready", return_value=False):
             with self.assertRaises(ValueError):

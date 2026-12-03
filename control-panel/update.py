@@ -102,9 +102,33 @@ def last_update():
     return None
 
 
+def rollback_version():
+    try:
+        previous = (ROOT / "rollback-version").read_text().strip()
+        if version(previous) < version(installed()):
+            return previous
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def rollback():
+    previous = rollback_version()
+    if os.geteuid() != 0 or previous is None:
+        raise ValueError("No previous local installation is available")
+    write_status(previous, "running")
+    try:
+        subprocess.run(["/usr/bin/timeout", "--signal=TERM", "180",
+                        "/bin/bash", str(ROOT / "install.sh"), "--rollback"], check=True)
+    except (OSError, subprocess.SubprocessError):
+        write_status(previous, "failed")
+        raise
+    write_status(previous, "installed")
+
+
 def update_info():
     state = {"installed": installed(), "latest": None, "enabled": key_ready(),
-             "available": False, "release_url": RELEASES, "last": last_update()}
+             "available": False, "rollback": rollback_version(), "release_url": RELEASES, "last": last_update()}
     try:
         latest, _ = release()
         if version(state["installed"]) >= version(BRIDGE) and version(latest) <= version(SUITE):
@@ -184,4 +208,7 @@ def apply(tag):
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("Expected one release tag")
-    apply(sys.argv[1])
+    if sys.argv[1] == "--rollback":
+        rollback()
+    else:
+        apply(sys.argv[1])

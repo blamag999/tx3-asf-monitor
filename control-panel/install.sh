@@ -24,9 +24,19 @@ jobs_idle() {
 }
 jobs_idle
 no_start=0
+restore=
 case "${1:-install}" in
     install) [[ $# -le 1 ]];;
     --no-start) [[ $# == 1 ]] || exit 2; no_start=1 ;;
+    --rollback)
+        [[ $# == 1 && -f "$app/rollback-id" && ! -L "$app/rollback-id" ]]
+        read -r id < "$app/rollback-id"
+        [[ $id =~ ^tx3-panel-install\.[[:alnum:]]{6}$ ]]
+        restore="/var/backups/$id"
+        [[ -d $restore && ! -L $restore && $(stat -c '%u:%a' "$restore") == 0:700 ]]
+        [[ -f "$restore/app/VERSION" && -f "$restore/snapshot-ready" ]]
+        cmp -s "$app/rollback-version" "$restore/app/VERSION"
+        ;;
     uninstall)
         [[ $# == 2 && "$2" == --confirm ]] || { echo "Use uninstall --confirm" >&2; exit 2; }
         systemctl disable --now tx3-panel.service
@@ -39,16 +49,17 @@ case "${1:-install}" in
     *) exit 2 ;;
 esac
 
-getent passwd tx3-panel >/dev/null ||
-    useradd --system --user-group --no-create-home --shell /usr/sbin/nologin tx3-panel
-install -d -m 700 /etc/tx3-panel
-if [[ ! -e /etc/tx3-panel/panel-password ]]; then
-    (set -C; /usr/bin/python3 -c 'import secrets; print(secrets.token_hex(32))' > /etc/tx3-panel/panel-password)
-fi
-# Copy only the ASF IPC password from the existing Monitor configuration.
-# The separate root-only credential is not part of panel backup configuration.
-install -d -m 700 /etc/tx3-panel-asf
-/usr/bin/python3 - <<'PYTHON'
+if [[ -z $restore ]]; then
+    getent passwd tx3-panel >/dev/null ||
+        useradd --system --user-group --no-create-home --shell /usr/sbin/nologin tx3-panel
+    install -d -m 700 /etc/tx3-panel
+    if [[ ! -e /etc/tx3-panel/panel-password ]]; then
+        (set -C; /usr/bin/python3 -c 'import secrets; print(secrets.token_hex(32))' > /etc/tx3-panel/panel-password)
+    fi
+    # Copy only the ASF IPC password from the existing Monitor configuration.
+    # The separate root-only credential is not part of panel backup configuration.
+    install -d -m 700 /etc/tx3-panel-asf
+    /usr/bin/python3 - <<'PYTHON'
 import json
 import os
 from pathlib import Path
@@ -68,22 +79,46 @@ if value is not None or not target.exists():
         output.write(value or "")
     os.replace(name, target)
 PYTHON
+fi
 stage=$(mktemp -d /opt/.tx3-panel-stage.XXXXXX)
 old=$(mktemp -d /var/backups/tx3-panel-install.XXXXXX)
 rollback_needed=0
 monitor_changed=0
+monitor_timer_active=0
+monitor_files=(collector.py asf.py metrics.py)
+monitor_dir=/opt/tx3-asf-monitor
+monitor_source=
+if [[ -n $restore && -d $restore/monitor ]]; then
+    monitor_source="$restore/monitor"
+elif [[ -z $restore && -f modules/monitor/collector.py && -f "$monitor_dir/collector.py" ]]; then
+    monitor_source=modules/monitor
+fi
+restore_monitor() {
+    local dir=$1 file
+    for file in "${monitor_files[@]}"; do
+        if [[ -f "$dir/$file" ]]; then
+            cp -a --remove-destination -- "$dir/$file" "$monitor_dir/$file" || return
+        else
+            rm -f -- "$monitor_dir/$file" || return
+        fi
+    done
+}
 had_app=0
 was_active=0
 was_enabled=0
+maintenance_active=0
+maintenance_enabled=0
 cleanup() {
     local rc=$?
     trap - EXIT
     if (( rc && rollback_needed )); then
         set +e
         if (( monitor_changed )); then
-            cp -a "$old/collector.py" /opt/tx3-asf-monitor/collector.py
+            systemctl stop tx3-asf-monitor.timer
+            restore_monitor "$old/monitor" || echo "Monitor rollback incomplete: $old" >&2
         fi
-        systemctl stop tx3-panel.service tx3-panel-helper.socket
+        systemctl stop tx3-panel.service tx3-panel-helper.socket tx3-maintenance.timer
+        if (( ! maintenance_enabled )); then systemctl disable tx3-maintenance.timer; fi
         if (( ! was_enabled )); then systemctl disable tx3-panel.service; fi
         if (( had_app )); then
             rm -rf -- "$app"
@@ -99,7 +134,9 @@ cleanup() {
             fi
         done
         systemctl daemon-reload
+        if (( maintenance_active )); then systemctl start tx3-maintenance.timer; fi
         if (( was_active )); then systemctl start tx3-panel.service; fi
+        if (( monitor_timer_active )); then systemctl start tx3-asf-monitor.timer; fi
         echo "Installation failed. Previous files: $old" >&2
     fi
     rm -rf -- "$stage"
@@ -109,17 +146,23 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-chmod 755 "$stage"
-install -d -m 755 "$stage/static"
-install -m 644 access.py asf_summary.py adguard.py adguard_toggle.py cmdlog.py configure.py admin.py maintenance.py resources.py server.py helper.py update.py VERSION "$stage/"
-install -m 644 static/* "$stage/static/"
-# Discover only the local node's MagicDNS name, never trust request headers.
-if command -v tailscale >/dev/null; then
-    if name=$(timeout 5 tailscale status --json 2>/dev/null | /usr/bin/python3 -c 'import json,sys,re; n=json.load(sys.stdin)["Self"]["DNSName"].rstrip(".").lower(); assert re.fullmatch(r"[a-z0-9-]+\.[a-z0-9-]+\.ts\.net",n); print(n)' 2>/dev/null); then
-        printf '%s\n' "$name" > "$stage/tailscale-host"
-        chmod 644 "$stage/tailscale-host"
-    elif [[ -f "$app/tailscale-host" ]]; then
-        install -m 644 "$app/tailscale-host" "$stage/tailscale-host"
+if [[ -n $restore ]]; then
+    cp -a -- "$restore/app/." "$stage/"
+    chmod --reference="$restore/app" "$stage"
+else
+    chmod 755 "$stage"
+    install -d -m 755 "$stage/static"
+    install -m 644 access.py asf_summary.py adguard.py adguard_toggle.py cmdlog.py configure.py admin.py maintenance.py resources.py server.py helper.py update.py VERSION "$stage/"
+    install -m 644 static/* "$stage/static/"
+    install -m 644 install.sh "$stage/"
+    # Discover only the local node's MagicDNS name, never trust request headers.
+    if command -v tailscale >/dev/null; then
+        if name=$(timeout 5 tailscale status --json 2>/dev/null | /usr/bin/python3 -c 'import json,sys,re; n=json.load(sys.stdin)["Self"]["DNSName"].rstrip(".").lower(); assert re.fullmatch(r"[a-z0-9-]+\.[a-z0-9-]+\.ts\.net",n); print(n)' 2>/dev/null); then
+            printf '%s\n' "$name" > "$stage/tailscale-host"
+            chmod 644 "$stage/tailscale-host"
+        elif [[ -f "$app/tailscale-host" ]]; then
+            install -m 644 "$app/tailscale-host" "$stage/tailscale-host"
+        fi
     fi
 fi
 if [[ -d "$app" ]]; then
@@ -131,6 +174,15 @@ for unit in "${units[@]}"; do
 done
 if systemctl is-active --quiet tx3-panel.service; then was_active=1; fi
 if systemctl is-enabled --quiet tx3-panel.service; then was_enabled=1; fi
+if systemctl is-active --quiet tx3-maintenance.timer; then maintenance_active=1; fi
+if systemctl is-enabled --quiet tx3-maintenance.timer; then maintenance_enabled=1; fi
+if [[ -n $monitor_source ]]; then
+    [[ -d $monitor_dir && ! -L $monitor_dir ]]
+    for file in "${monitor_files[@]}"; do
+        [[ -f "$monitor_source/$file" && ! -L "$monitor_source/$file" ]]
+    done
+    if systemctl is-active --quiet tx3-asf-monitor.timer; then monitor_timer_active=1; fi
+fi
 rollback_needed=1
 if (( was_active )); then
     systemctl stop tx3-panel.service
@@ -143,13 +195,33 @@ fi
 if systemctl is-active --quiet tx3-panel-helper.socket; then systemctl stop tx3-panel-helper.socket; fi
 rm -rf -- "$app"
 mv -T -- "$stage" "$app"
-for unit in "${units[@]}"; do install -m 644 "systemd/$unit" "$unit_path/"; done
+for unit in "${units[@]}"; do
+    if [[ -z $restore ]]; then
+        install -m 644 "systemd/$unit" "$unit_path/"
+    elif [[ -f "$restore/$unit" ]]; then
+        cp -a --remove-destination "$restore/$unit" "$unit_path/$unit"
+    else
+        rm -f -- "$unit_path/$unit"
+    fi
+done
 systemd-analyze verify "${units[@]/#/$unit_path/}"
 systemctl daemon-reload
 if (( no_start )); then
     rollback_needed=0
     printf 'Control Panel files installed. Previous files: %s\n' "$old"
     exit 0
+fi
+if [[ -n $monitor_source ]]; then
+    systemctl stop tx3-asf-monitor.timer
+    [[ $(systemctl show -p ActiveState --value tx3-asf-monitor.service) =~ ^(inactive|failed)$ ]]
+    mkdir "$old/monitor"
+    for file in "${monitor_files[@]}"; do
+        [[ -f "$monitor_dir/$file" && ! -L "$monitor_dir/$file" ]]
+        cp -a -- "$monitor_dir/$file" "$old/monitor/"
+    done
+    monitor_changed=1
+    restore_monitor "$monitor_source"
+    (cd "$monitor_dir"; /usr/bin/python3 -I -B -c 'import sys; sys.path.insert(0, "."); import collector; import asf; import metrics')
 fi
 systemctl enable --now tx3-panel.service
 systemctl enable --now tx3-maintenance.timer
@@ -162,11 +234,11 @@ done
 curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8780/admin.js -o /dev/null
 systemctl is-active --quiet tx3-panel.service
 systemctl is-active --quiet tx3-panel-helper.socket
-if [[ -f modules/monitor/collector.py && -f /opt/tx3-asf-monitor/collector.py ]]; then
-    cp -a /opt/tx3-asf-monitor/collector.py "$old/collector.py"
-    monitor_changed=1
-    install -m 644 modules/monitor/collector.py /opt/tx3-asf-monitor/.collector.new
-    mv -f /opt/tx3-asf-monitor/.collector.new /opt/tx3-asf-monitor/collector.py
+if [[ -n $monitor_source ]] && (( monitor_timer_active )); then systemctl start tx3-asf-monitor.timer; fi
+if [[ -z $restore && -f "$old/app/VERSION" ]] && ! cmp -s "$old/app/VERSION" "$app/VERSION"; then
+    touch "$old/snapshot-ready"
+    install -m 644 "$old/app/VERSION" "$app/rollback-version"
+    printf '%s\n' "${old##*/}" > "$app/rollback-id"
 fi
 rollback_needed=0
 if systemctl is-active --quiet tx3-backup-queue.timer && [ -x /opt/tx3-backup/backup.sh ]; then
