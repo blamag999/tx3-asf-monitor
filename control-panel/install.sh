@@ -220,7 +220,13 @@ if [[ -n $monitor_source ]]; then
         cp -a -- "$monitor_dir/$file" "$old/monitor/"
     done
     monitor_changed=1
-    restore_monitor "$monitor_source"
+    if [[ -n $restore ]]; then
+        restore_monitor "$monitor_source"
+    else
+        for file in "${monitor_files[@]}"; do
+            install -m 644 -- "$monitor_source/$file" "$monitor_dir/$file"
+        done
+    fi
     (cd "$monitor_dir"; /usr/bin/python3 -I -B -c 'import sys; sys.path.insert(0, "."); import collector; import asf; import metrics')
 fi
 systemctl enable --now tx3-panel.service
