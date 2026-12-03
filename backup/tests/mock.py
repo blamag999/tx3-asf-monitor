@@ -49,7 +49,7 @@ if command == "rclone":
         if flag == "--ignore-times" or not target.exists():
             shutil.copyfile(source, target)
     elif operation == "cat":
-        name = strip_remote(values[0])
+        name = strip_remote(values[-1])
         if failure == f"cat:{name}":
             sys.exit(1)
         sys.stdout.buffer.write((cloud / name).read_bytes())
@@ -99,6 +99,7 @@ elif command == "tar":
 elif command == "python3":
     if failure in ("tar", "zip") and len(args) >= 3 and args[0] == "-" and args[2].endswith(".zip"):
         sys.exit(1)
-    os.execv(sys.executable, [sys.executable, *args])
+    python = os.environ.get("TX3_TEST_PYTHON", sys.executable)
+    os.execv(python, [python, *args])
 else:
     sys.exit(f"Unknown mock: {command}")

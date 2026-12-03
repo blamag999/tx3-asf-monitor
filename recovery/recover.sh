@@ -2,21 +2,22 @@
 set -Eeuo pipefail
 umask 077
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
-baseline=tx3-2026-12-02_030000.tar.gz
-baseline_sha=bd2c440f8de3ae5db05dd93852e0b24454a104eca1d7186c9927139fca927841
+baseline=${TX3_BASELINE:-}
+baseline_sha=${TX3_BASELINE_SHA256:-}
 pattern='^tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.(zip|tar\.gz)$'
-conf= snapshot= digest= resume=0 mode= local_file= remote_override=
+conf= snapshot= digest= resume=0 mode= local_file= remote_override= password_registry= password_file=
 usage() {
     cat <<'HELP'
 Usage: recover.sh (--rclone-conf FILE | --local FILE) [--remote REMOTE]
                   [--latest | --snapshot NAME] [--sha256 DIGEST]
+                  [--password-registry FILE | --password-file FILE]
                   [--resume] [--dry-run | --verify-only | --stage-only]
 HELP
 }
 fail() { printf '%s\n' "$1" >&2; exit 1; }
 while (( $# )); do
     case "$1" in
-        --rclone-conf|--snapshot|--sha256|--local|--remote)
+        --rclone-conf|--snapshot|--sha256|--local|--remote|--password-registry|--password-file)
             (( $# >= 2 )) && [[ $2 != --* ]] || fail "Missing value for $1"
             case "$1" in
                 --rclone-conf) conf=$(realpath -- "$2") ;;
@@ -24,6 +25,8 @@ while (( $# )); do
                 --sha256) digest=$2 ;;
                 --local) local_file=$(realpath -- "$2") ;;
                 --remote) remote_override=$2 ;;
+                --password-registry) password_registry=$2 ;;
+                --password-file) password_file=$2 ;;
             esac
             shift ;;
         --latest) [[ -z $snapshot ]] || fail "Choose one snapshot"; snapshot=latest ;;
@@ -35,6 +38,11 @@ while (( $# )); do
     shift
 done
 mode=${mode:-apply}
+if [[ -n "$baseline$baseline_sha" ]]; then
+    [[ $baseline =~ $pattern && $baseline_sha =~ ^[0-9a-f]{64}$ ]] ||
+        fail "Configure TX3_BASELINE and TX3_BASELINE_SHA256 together"
+fi
+[[ -z $password_registry || -z $password_file ]] || fail "Choose one credential input"
 if [[ $mode == apply ]]; then
     [[ $EUID == 0 && $(uname -m) == aarch64 && -r /etc/armbian-release ]] ||
         fail "System recovery requires root on Armbian ARM64"
@@ -48,15 +56,18 @@ if [[ $mode == apply ]]; then
     for tool in rclone curl unzip openssl; do
         command -v "$tool" >/dev/null || missing=1
     done
-    if (( missing )) || ! dpkg-query -W -f='${Status}' libicu72 2>/dev/null | grep -qx 'install ok installed'; then
+    if (( missing )) || ! dpkg-query -W -f='${Status}\n' libicu72 python3-venv 2>/dev/null | grep -cx 'install ok installed' | grep -qx 2; then
         apt-get update
-        apt-get install -y rclone ca-certificates curl unzip openssl libicu72
+        apt-get install -y rclone ca-certificates curl unzip openssl libicu72 python3-venv
     fi
 fi
 
 if [[ -n $local_file ]]; then
     [[ -f $local_file && -r $local_file ]] || fail "Supply a readable local archive file"
     [[ -z $snapshot ]] || fail "Do not combine --local with --snapshot/--latest"
+    if [[ $mode == apply && -z $digest ]]; then
+        fail "Supply a trusted --sha256 digest when applying a local snapshot"
+    fi
     snapshot=${local_file##*/}
 else
     [[ -f $conf && -r $conf ]] || fail "Supply a readable rclone configuration or --local FILE"
@@ -283,8 +294,16 @@ download() {
     local name=$1 hash=$2 destination=$3 src_remote=$4
     if [[ -f $destination ]] && printf '%s  %s\n' "$hash" "$destination" | sha256sum -c --status; then return; fi
     temporary=$(mktemp "$state/.archive.XXXXXX")
-    "${rclone_command[@]}" cat "$src_remote$name" > "$temporary" ||
+    local available limit
+    available=$(df -PB1 -- "$state" | awk 'END {print $4}')
+    limit=$((16 * 1024 * 1024 * 1024))
+    if (( available - 64 * 1024 * 1024 < limit )); then
+        limit=$((available - 64 * 1024 * 1024))
+    fi
+    (( limit > 0 )) || fail "Insufficient disk space to download the snapshot"
+    "${rclone_command[@]}" cat --count "$((limit + 1))" "$src_remote$name" > "$temporary" ||
         fail "Snapshot download failed. Check Drive access and Google OAuth."
+    (( $(stat -c '%s' "$temporary") <= limit )) || fail "Snapshot exceeds the download size limit"
     printf '%s  %s\n' "$hash" "$temporary" | sha256sum -c --status || fail "Snapshot checksum mismatch"
     mv -T -- "$temporary" "$destination"
     temporary=
@@ -292,30 +311,47 @@ download() {
 if [[ -z $local_file ]]; then
     download "$snapshot" "$digest" "$archive" "$remote"
 fi
+stage_python=python3
+stage_credentials=()
+if [[ -n $password_registry ]]; then stage_credentials+=(--password-registry "$password_registry"); fi
+if [[ -n $password_file ]]; then stage_credentials+=(--password-file "$password_file"); fi
+if python3 - "$archive" <<'AES'
+import sys
+import zipfile
+
+with open(sys.argv[1], "rb") as stream:
+    record = zipfile._EndRecData(stream)
+sys.exit(0 if record and record[zipfile._ECD_COMMENT].startswith(b"TX3-AES") else 1)
+AES
+then
+    aes_install="$script_dir/../backup/aes-install.sh"
+    if [[ -n ${TX3_BACKUP_PYTHON:-} ]]; then
+        stage_python=$TX3_BACKUP_PYTHON
+    elif [[ $EUID == 0 ]]; then
+        bash "$aes_install"
+        stage_python=$(bash "$aes_install" --path)
+    fi
+    "$stage_python" -c 'import pyzipper' ||
+        fail "Provision the pinned AES runtime before reading AES snapshots"
+    if [[ $mode == apply && -z $password_registry ]]; then
+        fail "Supply the password history from a verified recovery bundle with --password-registry"
+    fi
+fi
+stage_snapshot() {
+    "$stage_python" "$script_dir/stage.py" "$archive" --sha256 "$digest" "${stage_credentials[@]}" "$@"
+}
 if [[ $mode == apply ]]; then
     if [[ ! -f "$state/apply.started" ]]; then
         for path in /opt/asf/ArchiSteamFarm /opt/tx3-panel/VERSION /opt/tx3-backup/backup.sh; do
             [[ ! -e $path ]] || fail "Resume requires a recovery started on a fresh TX3"
         done
     fi
-    baseline_arg=$archive
-    if [[ -z $local_file ]]; then
-        if [[ $snapshot == "$baseline" ]]; then
-            baseline_arg="$state/$baseline"
-        elif has_crypt_remote && list_remote_inventory "backupcrypt:" | grep -Fxq -- "$baseline"; then
-            download "$baseline" "$baseline_sha" "$state/$baseline" "backupcrypt:"
-            baseline_arg="$state/$baseline"
-        elif list_remote_inventory "$drive_remote" | grep -Fxq -- "$baseline"; then
-            download "$baseline" "$baseline_sha" "$state/$baseline" "$drive_remote"
-            baseline_arg="$state/$baseline"
-        fi
-    fi
     apply_stage=$(mktemp -d "$state/.apply.XXXXXX")
     trap '[[ -z $temporary ]] || rm -f -- "$temporary"; rm -rf -- "$apply_stage"' EXIT
-    python3 "$script_dir/stage.py" "$archive" --sha256 "$digest" --stage "$apply_stage/data"
+    stage_snapshot --stage "$apply_stage/data"
     touch "$state/apply.started"
     checkpoint applying
-    bash "$script_dir/apply.sh" "$apply_stage/data" "$state" "${conf:-/etc/tx3-backup/rclone.conf}" "$baseline_arg"
+    bash "$script_dir/apply.sh" "$apply_stage/data" "$state" "${conf:-}" "$archive" "$password_registry"
     checkpoint completed
     exit 0
 fi
@@ -323,10 +359,10 @@ if [[ $mode == --stage-only ]]; then
     if [[ -e $staged || -L $staged ]]; then
         fail "Staging directory already exists: $staged"
     fi
-    python3 "$script_dir/stage.py" "$archive" --sha256 "$digest" --stage "$staged"
+    stage_snapshot --stage "$staged"
     checkpoint staged
     printf 'Staged at %s\n' "$staged"
 else
-    python3 "$script_dir/stage.py" "$archive" --sha256 "$digest"
+    stage_snapshot
     checkpoint verified
 fi

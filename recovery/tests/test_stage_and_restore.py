@@ -128,7 +128,7 @@ class StageAndRestoreTest(unittest.TestCase):
         restore_data.apply_data(staged, "asf", "asf", root=target_root)
         self.assertEqual((target_root / "var/lib/vnstat/vnstat.db").read_bytes(), b"sqlite-bytes")
         self.assertEqual((target_root / "etc/hostname").read_bytes(), b"tx3\n")
-        self.assertEqual((target_root / "opt/tx3-home-server/server.py").read_bytes(), b"print('ok')\n")
+        self.assertFalse((target_root / "opt/tx3-home-server/server.py").exists())
 
     def test_stage_valid_legacy_targz(self):
         tar_path, digest = self._build_tar_gz("tx3-2026-12-02_030000.tar.gz")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify an archive (.zip or .tar.gz) against a trusted digest and optionally extract to a new directory."""
+"""Verify a trusted snapshot digest and optionally extract into private staging."""
 
 import argparse
 import hashlib
@@ -10,229 +10,222 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import stat
+import sys
 import tarfile
 import tempfile
 import zipfile
 
-REGISTRY = Path(__file__).resolve().parents[1] / "backup" / "registry.json"
+BACKUP = Path(__file__).resolve().parents[1] / "backup"
+sys.path.insert(0, str(BACKUP))
+from aes_archive import (
+    CHUNK, MAX_EXPANDED, MAX_MEMBERS, MAX_METADATA, key_bytes, protected_read,
+    read_registry, reader,
+)
+
+REGISTRY = BACKUP / "registry.json"
 REQUIRED_METADATA = {".tx3", ".tx3/manifest.json", ".tx3/registry.json"}
-OPTIONAL_METADATA = {".tx3/inventory.sha256"}
-ALL_METADATA = REQUIRED_METADATA | OPTIONAL_METADATA
+INVENTORY = ".tx3/inventory.sha256"
+ALL_METADATA = REQUIRED_METADATA | {INVENTORY}
+LEGACY_SSH = re.compile(r"home/[a-z_][a-z0-9_-]*/\.ssh/authorized_keys")
 
 
-def _validate_rel_path(raw_name: str, is_dir: bool) -> str:
-    if "\\" in raw_name or "\x00" in raw_name:
-        raise ValueError(f"Invalid archive path characters: {raw_name!r}")
-    stripped = raw_name.rstrip("/") if is_dir and raw_name != "/" else raw_name
-    path = PurePosixPath(stripped)
-    name = path.as_posix()
-    if (
-        not name
-        or name == "."
-        or path.is_absolute()
-        or ".." in path.parts
-        or "." in path.parts
-        or name != stripped
-    ):
-        raise ValueError(f"Invalid archive path: {raw_name!r}")
+def validate_path(raw_name, is_dir):
+    if "\\" in raw_name or any(ord(character) < 32 for character in raw_name):
+        raise ValueError("Invalid archive path characters")
+    name = raw_name.removesuffix("/") if is_dir else raw_name
+    path = PurePosixPath(name)
+    if path.is_absolute() or ".." in path.parts or path.as_posix() != name or name == "." or len(name) > 4096:
+        raise ValueError("Invalid archive path")
     return name
 
 
-def _load_registry_sets(registry):
-    services = registry["services"].values()
-    roots = {path for service in services for key in ("required", "optional") for path in service[key]}
-    required = {path for service in services for path in service["required"]}
-    return roots, required
+class BoundedTarInfo(tarfile.TarInfo):
+    def _limit_extended_metadata(self, archive):
+        seen = getattr(archive, "_tx3_extended_size", 0) + self.size + 512
+        if self.size < 0 or self.size > CHUNK or seen > MAX_METADATA:
+            raise ValueError("TAR extended metadata exceeds its size limit")
+        archive._tx3_extended_size = seen
+
+    def _proc_pax(self, archive):
+        self._limit_extended_metadata(archive)
+        return super()._proc_pax(archive)
+
+    def _proc_gnulong(self, archive):
+        self._limit_extended_metadata(archive)
+        return super()._proc_gnulong(archive)
+
+    def _proc_sparse(self, archive):
+        raise ValueError("Sparse TAR members are unsupported")
+
+    def _proc_gnusparse_00(self, *args):
+        raise ValueError("Sparse TAR members are unsupported")
+
+    def _proc_gnusparse_01(self, *args):
+        raise ValueError("Sparse TAR members are unsupported")
+
+    def _proc_gnusparse_10(self, *args):
+        raise ValueError("Sparse TAR members are unsupported")
 
 
-def _validate_manifest_and_parents(members, roots, required, read_bytes_fn):
+def tar_entries(archive):
+    for member in archive:
+        if not (member.isfile() or member.isdir()) or member.issparse():
+            raise ValueError("Unsupported TAR entry type")
+        yield member.name, member.isdir(), member.size, member.mode, member
+
+
+def zip_entries(archive):
+    for member in archive.infolist():
+        mode = member.external_attr >> 16
+        if stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
+            raise ValueError("Symlink or Special file is unsupported in ZIP")
+        directory = member.is_dir() or stat.S_ISDIR(mode)
+        yield member.orig_filename, directory, member.file_size, mode, member
+
+
+def inventory(entries, registry, encrypted, free_bytes):
+    roots = {path for service in registry["services"].values() for key in ("required", "optional")
+             for path in service[key]}
+    required = {path for service in registry["services"].values() for path in service["required"]}
+    total_size = 0
+    members = {}
+    directories = set()
+    covered = set()
+    for raw_name, directory, size, mode, handle in entries:
+        name = validate_path(raw_name, directory)
+        if name in members:
+            raise ValueError("Duplicate archive path")
+        parents = {str(parent) for parent in PurePosixPath(name).parents}
+        covered.update(parents)
+        covered.add(name)
+        if not ((roots & (parents | {name})) or name in ALL_METADATA
+                or (not encrypted and LEGACY_SSH.fullmatch(name))):
+            raise ValueError(f"Archive entry is outside the registry: {name}")
+        if size < 0 or directory and size != 0:
+            raise ValueError("Invalid archive entry size")
+        if name in ALL_METADATA and size > MAX_METADATA:
+            raise ValueError("Snapshot metadata exceeds its size limit")
+        total_size += size
+        if len(members) >= MAX_MEMBERS or total_size > min(MAX_EXPANDED, free_bytes):
+            raise ValueError("Snapshot exceeds entry, expanded-size, or free-space limit")
+        members[name] = (directory, size, mode, handle)
+        if directory:
+            directories.add(name)
+    # Every present ancestor must be a directory. Implicit directories are valid.
     for name in members:
         for parent in PurePosixPath(name).parents:
-            parent_str = str(parent)
-            if parent_str != "." and parent_str in members and not members[parent_str]["is_dir"]:
-                raise ValueError(f"Archive parent is a file: {parent_str!r}")
-
-    missing = []
-    for req in sorted(required):
-        if req not in members and not any(m.startswith(req + "/") for m in members):
-            missing.append(req)
-    if missing:
-        raise ValueError(f"Required entries missing: {', '.join(missing)}")
-
-    if ALL_METADATA.intersection(members):
-        if not REQUIRED_METADATA.issubset(members) or not members[".tx3"]["is_dir"]:
-            raise ValueError("Snapshot metadata is incomplete")
-        meta = members[".tx3/manifest.json"]
-        reg_meta = members[".tx3/registry.json"]
-        if meta["is_dir"] or meta["size"] > 1024 * 1024 or reg_meta["is_dir"]:
-            raise ValueError("Invalid snapshot metadata")
-        manifest = json.loads(read_bytes_fn(".tx3/manifest.json").decode("utf-8"))
-        if manifest.get("schema") != 1 or not isinstance(manifest.get("paths"), list):
-            raise ValueError("Invalid snapshot manifest")
-        for path in manifest["paths"]:
-            if not isinstance(path, str) or path not in roots:
-                raise ValueError("Snapshot manifest lists invalid path")
-            if path not in members and not any(m.startswith(path + "/") for m in members):
-                raise ValueError(f"Snapshot manifest lists missing path: {path}")
-
-        if ".tx3/inventory.sha256" in members:
-            inv = members[".tx3/inventory.sha256"]
-            if inv["is_dir"] or inv["size"] > 16 * 1024 * 1024:
-                raise ValueError("Invalid inventory.sha256 metadata")
-            inv_text = read_bytes_fn(".tx3/inventory.sha256").decode("utf-8")
-            for line in inv_text.splitlines():
-                if not line.strip():
-                    continue
-                match = re.fullmatch(r"([0-9a-f]{64})  (.+)", line)
-                if not match:
-                    raise ValueError("Malformed line in inventory.sha256")
-                expected_sha, file_path = match.groups()
-                if file_path not in members or members[file_path]["is_dir"]:
-                    raise ValueError(f"Inventory references missing file: {file_path}")
-                actual_sha = hashlib.sha256(read_bytes_fn(file_path)).hexdigest()
-                if not hmac.compare_digest(actual_sha, expected_sha):
-                    raise ValueError(f"Inventory SHA-256 mismatch for {file_path}")
+            if str(parent) in members and str(parent) not in directories:
+                raise ValueError("Archive parent is a file")
+    if required - covered:
+        raise ValueError("Required entries missing: " + ", ".join(sorted(required - covered)))
+    if encrypted and not ALL_METADATA <= members.keys():
+        raise ValueError("Encrypted snapshot metadata is incomplete")
+    return members, roots, covered
 
 
-def _tar_members(archive, registry):
-    roots, required = _load_registry_sets(registry)
-    members = {}
-    raw_members = {}
-    for member in archive:
-        is_dir = member.isdir()
-        if not (member.isfile() or is_dir):
-            raise ValueError(f"Unsupported archive entry (symlink/special): {member.name!r}")
-        name = _validate_rel_path(member.name, is_dir=is_dir)
-        if name in members:
-            raise ValueError(f"Duplicate archive path: {member.name!r}")
-        if name not in ALL_METADATA and not any(
-            name == root or name.startswith(root + "/") for root in roots
-        ):
-            raise ValueError(f"Archive entry is outside the registry: {name!r}")
-        members[name] = {"is_dir": is_dir, "size": member.size, "mode": member.mode}
-        raw_members[name] = member
-
-    def read_bytes(name):
-        with archive.extractfile(raw_members[name]) as src:
-            return src.read()
-
-    _validate_manifest_and_parents(members, roots, required, read_bytes)
-    return list(raw_members.values())
-
-
-def _zip_members(zf, registry):
-    roots, required = _load_registry_sets(registry)
-    bad = zf.testzip()
-    if bad is not None:
-        raise ValueError(f"Corrupt ZIP entry: {bad}")
-
-    members = {}
-    raw_infos = {}
-    for info in zf.infolist():
-        unix_mode = info.external_attr >> 16
-        file_type = stat.S_IFMT(unix_mode)
-        if file_type:
-            if stat.S_ISLNK(unix_mode):
-                raise ValueError(f"Symlink not allowed in archive: {info.filename!r}")
-            if (
-                stat.S_ISFIFO(unix_mode)
-                or stat.S_ISCHR(unix_mode)
-                or stat.S_ISBLK(unix_mode)
-                or stat.S_ISSOCK(unix_mode)
-            ):
-                raise ValueError(f"Special file not allowed in archive: {info.filename!r}")
-            if not (stat.S_ISREG(unix_mode) or stat.S_ISDIR(unix_mode)):
-                raise ValueError(f"Unsupported file type in archive: {info.filename!r}")
-
-        is_dir = info.is_dir() or (unix_mode != 0 and stat.S_ISDIR(unix_mode))
-        name = _validate_rel_path(info.filename, is_dir=is_dir)
-        if name in members:
-            raise ValueError(f"Duplicate archive path: {info.filename!r}")
-        if name not in ALL_METADATA and not any(
-            name == root or name.startswith(root + "/") for root in roots
-        ):
-            raise ValueError(f"Archive entry is outside the registry: {name!r}")
-        members[name] = {
-            "is_dir": is_dir,
-            "size": info.file_size,
-            "mode": unix_mode & 0o777 if unix_mode else (0o700 if is_dir else 0o600),
-        }
-        raw_infos[name] = (name, info, is_dir)
-
-    def read_bytes(name):
-        return zf.read(raw_infos[name][1])
-
-    _validate_manifest_and_parents(members, roots, required, read_bytes)
-    return list(raw_infos.values()), members
+def read_manifest(members, roots, covered, open_entry):
+    if not ALL_METADATA.intersection(members):
+        return {}
+    if not REQUIRED_METADATA <= members.keys() or not members[".tx3"][0]:
+        raise ValueError("Snapshot metadata is incomplete")
+    metadata = {}
+    for name in ALL_METADATA - {".tx3"}:
+        if name not in members:
+            continue
+        directory, size, _, handle = members[name]
+        if directory:
+            raise ValueError("Snapshot metadata must be a file")
+        with open_entry(handle) as stream:
+            metadata[name] = stream.read(size + 1)
+        if len(metadata[name]) != size:
+            raise ValueError("Snapshot metadata size mismatch")
+    manifest = json.loads(metadata[".tx3/manifest.json"])
+    if manifest.get("schema") != 1 or not isinstance(manifest.get("paths"), list):
+        raise ValueError("Invalid snapshot manifest")
+    if any(path not in roots or path not in covered for path in manifest["paths"]):
+        raise ValueError("Snapshot manifest lists an invalid or missing path")
+    registry = json.loads(metadata[".tx3/registry.json"])
+    if registry.get("schema") != 1:
+        raise ValueError("Invalid snapshot registry")
+    expected = {}
+    if INVENTORY in metadata:
+        for line in metadata[INVENTORY].decode().splitlines():
+            if not line.strip():
+                continue
+            match = re.fullmatch(r"([0-9a-f]{64})  (.+)", line)
+            if match is None:
+                raise ValueError("Malformed snapshot inventory")
+            digest, name = match.groups()
+            if name in expected or name not in members or name in ALL_METADATA or members[name][0]:
+                raise ValueError("Invalid snapshot inventory entry")
+            expected[name] = digest
+        data_members = {name for name, entry in members.items() if name not in ALL_METADATA and not entry[0]}
+        if set(expected) != data_members:
+            raise ValueError("Inventory SHA-256 mismatch or missing archive entries")
+    return expected
 
 
-def stage(archive_path, digest, destination, registry_path=None):
+def process(entries, open_entry, registry, destination, encrypted, free_bytes):
+    members, roots, covered = inventory(entries, registry, encrypted, free_bytes)
+    expected = read_manifest(members, roots, covered, open_entry)
+    parent = destination.parent if destination else None
+    with tempfile.TemporaryDirectory(prefix=".tx3-stage-", dir=parent) as directory:
+        staging = Path(directory)
+        for name, (is_dir, size, _, handle) in members.items():
+            output = staging / name
+            if is_dir:
+                if encrypted:
+                    # Authenticate the empty directory entry as well.
+                    with open_entry(handle) as source:
+                        if source.read(1):
+                            raise ValueError("Directory entry has unexpected contents")
+                if destination:
+                    output.mkdir(mode=0o700, parents=True, exist_ok=True)
+                continue
+            if destination:
+                output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            digest = hashlib.sha256()
+            actual_size = 0
+            with open_entry(handle) as source, (output.open("xb") if destination else open(os.devnull, "wb")) as target:
+                if destination:
+                    os.fchmod(target.fileno(), 0o600)
+                for block in iter(lambda: source.read(CHUNK), b""):
+                    actual_size += len(block)
+                    if actual_size > size:
+                        raise ValueError("Archive entry exceeds declared size")
+                    digest.update(block)
+                    target.write(block)
+            if actual_size != size or (name in expected and not hmac.compare_digest(digest.hexdigest(), expected[name])):
+                raise ValueError(f"Archive entry failed size or inventory SHA-256 verification: {name}")
+        if destination:
+            if os.path.lexists(destination):
+                raise ValueError("Staging destination already exists")
+            staging.rename(destination)
+
+
+def stage(archive_path, digest, destination, registry_path=None, credentials=None):
     reg_file = Path(registry_path) if registry_path else REGISTRY
     registry = json.loads(reg_file.read_text(encoding="utf-8"))
+    if destination and os.path.lexists(destination):
+        raise ValueError("Staging destination already exists")
+    free_bytes = shutil.disk_usage(destination.parent).free if destination else MAX_EXPANDED
     with archive_path.open("rb") as stream:
+        if os.fstat(stream.fileno()).st_size > MAX_EXPANDED:
+            raise ValueError("Archive exceeds the maximum input size")
         checksum = hashlib.sha256()
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        for chunk in iter(lambda: stream.read(CHUNK), b""):
             checksum.update(chunk)
         if not hmac.compare_digest(checksum.hexdigest(), digest):
             raise ValueError("Snapshot checksum mismatch")
         stream.seek(0)
-
         is_zip = archive_path.suffix == ".zip" or zipfile.is_zipfile(stream)
         stream.seek(0)
-
         if is_zip:
-            with zipfile.ZipFile(stream, "r") as zf:
-                entries, members = _zip_members(zf, registry)
-                if destination is None:
-                    return
-                if os.path.lexists(destination):
-                    raise ValueError("Staging destination already exists")
-                total_size = sum(m["size"] for m in members.values())
-                if total_size > shutil.disk_usage(destination.parent).free:
-                    raise ValueError("Insufficient staging disk space")
-                temporary = Path(tempfile.mkdtemp(prefix=".tx3-stage-", dir=destination.parent))
-                try:
-                    for name, info, is_dir in entries:
-                        output = temporary / name
-                        if is_dir:
-                            output.mkdir(mode=0o700, parents=True, exist_ok=True)
-                        else:
-                            output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                            with zf.open(info, "r") as source, output.open("xb") as target:
-                                shutil.copyfileobj(source, target)
-                            mode = members[name]["mode"] or 0o600
-                            try:
-                                output.chmod(mode)
-                            except OSError:
-                                output.chmod(0o600)
-                    temporary.rename(destination)
-                finally:
-                    if temporary.exists():
-                        shutil.rmtree(temporary)
+            with reader(stream, credentials) as (archive, generation):
+                process(zip_entries(archive), archive.open, registry, destination, bool(generation), free_bytes)
         else:
-            with tarfile.open(fileobj=stream, mode="r:gz") as archive:
-                members = _tar_members(archive, registry)
-                if destination is None:
-                    return
-                if os.path.lexists(destination):
-                    raise ValueError("Staging destination already exists")
-                if sum(member.size for member in members) > shutil.disk_usage(destination.parent).free:
-                    raise ValueError("Insufficient staging disk space")
-                temporary = Path(tempfile.mkdtemp(prefix=".tx3-stage-", dir=destination.parent))
-                try:
-                    for member in members:
-                        output = temporary / member.name
-                        if member.isdir():
-                            output.mkdir(mode=0o700, parents=True, exist_ok=True)
-                        else:
-                            output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                            with archive.extractfile(member) as source, output.open("xb") as target:
-                                shutil.copyfileobj(source, target)
-                            output.chmod(0o600)
-                    temporary.rename(destination)
-                finally:
-                    if temporary.exists():
-                        shutil.rmtree(temporary)
+            with tarfile.open(fileobj=stream, mode="r:gz", tarinfo=BoundedTarInfo) as archive:
+                process(tar_entries(archive), archive.extractfile, registry, destination, False, free_bytes)
 
 
 def main():
@@ -241,13 +234,26 @@ def main():
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--stage", type=Path)
     parser.add_argument("--registry", type=Path)
+    password = parser.add_mutually_exclusive_group()
+    password.add_argument("--password-registry", type=Path)
+    password.add_argument("--password-file", type=Path)
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9a-f]{64}", args.sha256):
         parser.error("--sha256 must be a lowercase SHA-256 digest")
     os.umask(0o077)
+
+    def credentials(generation):
+        if args.password_registry:
+            return key_bytes(read_registry(args.password_registry)["passwords"][generation])
+        return key_bytes(protected_read(args.password_file, limit=257).decode().removesuffix("\n"))
+
     try:
-        stage(args.archive, args.sha256, args.stage, registry_path=args.registry)
-    except (OSError, ValueError, TypeError, KeyError, EOFError, tarfile.TarError, zipfile.BadZipFile) as error:
+        stage(
+            args.archive, args.sha256, args.stage, registry_path=args.registry,
+            credentials=credentials if args.password_registry or args.password_file else None,
+        )
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError, EOFError,
+            ImportError, tarfile.TarError, zipfile.BadZipFile) as error:
         parser.exit(1, f"Snapshot verification failed: {error}\n")
     print("Snapshot verified" if args.stage is None else "Snapshot verified and staged")
 
