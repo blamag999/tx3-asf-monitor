@@ -1,7 +1,7 @@
 # CP-MODULAR-01 — Modular Home Server Control Panel
 
 Date: 2026-12-03
-Status: Design direction approved; implementation and UI mockups pending.
+Status: Design and combined release scope approved by owner; parallel implementation plan ready; mockup approval pending.
 
 ## 1. Objective
 Evolve the existing TX3 Control Panel into a lightweight, modular home-server dashboard for current needs and future expansion. Learn visual hierarchy, grouping, spacing, responsive layout and card presentation from [Homer](https://github.com/homer-dashboard/homer). Implement all components independently; do not fork or copy Homer source/assets or introduce Vue, Bulma, Node runtime or Docker. Retain Python, native HTML/CSS/JS and systemd.
@@ -27,17 +27,41 @@ Module registry -> shared card renderer -> Link, Status and Smart cards.
 - Cockpit is optional, a link only for deep Linux administration; no automatic installation or recreation of terminal, storage or systemd administration. Use LAN/Tailscale access.
 
 ## 4. Implementation scope
-P0: inspect current main and existing release/update contracts; build registry and shared renderer; migrate ASF/AdGuard/CR8806/Tailscale views without losing functionality; settings toggles and custom links; optional Cockpit link disabled by default; integrate approved UI.
+P0: inspect current main and existing release/update contracts; build registry and shared renderer; migrate ASF/AdGuard/CR8806/Tailscale views without losing functionality; settings toggles and custom links; Cockpit link enabled on first initialization if installed, otherwise disabled; preserve explicit user choices; integrate approved UI.
 P1: ordering if simple. Defer fuzzy search, discovery, marketplace, container manager, multi-host management, third-party executable plugins and unused service integrations.
 Reuse existing files under control-panel/ (server.py, resources.py, asf_summary.py, adguard.py, static/index.html, dashboard.js, admin.js, dashboard.css) where appropriate. Avoid unrelated refactors and new dependencies.
 
 ## 5. Migration and acceptance
-- Existing installation upgrades with current modules enabled and existing settings/data preserved; optional new modules disabled by default. Include registry configuration in backup/restore and rollback compatibility.
+- Existing installation upgrades with current modules enabled and existing settings/data preserved; optional new modules disabled by default except detected Cockpit. Include registry configuration in backup/restore and rollback compatibility.
 - Verify all existing functions, auth, update/rollback, backup/recovery, service links and bilingual light/dark responsive layouts.
 - Verify toggle persistence after restart, no module-specific polling when disabled, no empty groups, custom link validation, missing-service and adapter-failure isolation.
 - Compare CPU/RAM and request frequency against current baseline on TX3 2 GB; no material regression. Record actual measurements rather than invented targets.
-- Run focused regression tests and reuse valid evidence; package a single release after approval. No deployment or implementation authorized by this document alone.
+- Run focused regression tests and reuse valid evidence; package a single release after approval. Implementation dispatch is defined in the parallel plan below; deployment requires explicit approval.
 
 ## 6. References and decisions
 Homer references: [configuration](https://github.com/homer-dashboard/homer/blob/main/docs/configuration.md), [smart cards](https://github.com/homer-dashboard/homer/blob/main/docs/customservices.md), [service grouping](https://github.com/homer-dashboard/homer/blob/main/src/components/ServiceGroup.vue).
 Visual inspiration only; independent implementation. Existing CP remains the foundation. No code changes, build or deployment in this documentation checkpoint.
+
+## 7. Approved combined release and parallel dispatch (2026-12-03)
+Owner approved Cockpit detection and bundling CPUFreq/logging/shutdown/recovery. Use one integration branch task/CP-MODULAR-01; four isolated worker branches/worktrees from a frozen contract commit, merge once into integration, one release. No production deployment without owner approval. Do not install Cockpit automatically; detect installed package/unit locally without activating socket; explicit saved enabled/disabled wins. Missing Cockpit is unavailable, not fatal. No speculative integrations: custom links suffice.
+
+### Gate G0 — Planner/Integrator
+Inspect current main, repository conventions, installer/update/recovery contracts; record exact base SHA. Freeze API/schema, config path, file ownership, migration and backup manifest paths before dispatch. Proposed contract: versioned registry, stable IDs, group/order/type/enabled, allowlisted adapter, validated http/https link; authenticated read/write via existing security boundary; disabled modules do not trigger CP-specific work. Confirm actual endpoint names and paths against code, not assumptions. Freeze shared-file edits with Integrator as sole owner of server routing, installer orchestration and release manifest conflicts. No secrets in evidence.
+
+### Parallel streams
+| Stream | Worker branch | Ownership / deliverable | Gate |
+|---|---|---|---|
+| A UI | task/CP-MODULAR-01-A-ui | static UI, native shared cards, Overview/Charts/Apps/Settings, bilingual theme, responsive; use contract fixtures | light/dark/mobile mockups committed for owner approval before final UI implementation; retain existing actions and ASF metrics |
+| B Engine | task/CP-MODULAR-01-B-engine | registry, validation, persistence, adapter integration, Cockpit detection; provide fixture/API contract | toggles survive restart, disabled polling absent, failure isolation, auth, safe URLs, no arbitrary server fetch |
+| C System | task/CP-MODULAR-01-C-system | native CPUFreq and logging configuration/install fragments, rollback, shutdown evidence | supported hardware guard, idempotency, preserve original units, no global timeout change |
+| D Recovery | task/CP-MODULAR-01-D-recovery | backup/recovery manifest, migration and compatibility tests | preserve existing settings, modes/owners, old archives, rollback; no live destructive restore |
+| E Integration | task/CP-MODULAR-01 | integrate A-D, shared wiring, release packaging | one focused integrated regression and owner approval |
+
+A mockups, B and C start concurrently after G0; D starts as soon as paths/schema frozen, using fixtures without waiting for implementations. A can prepare fixture-driven scaffolding while awaiting visual approval, but not finalize unapproved UI. Each worker commits/pushes and verifies remote SHA; handoff includes changed paths, targeted test commands/results and unresolved issues. No duplicated full-suite runs, no independent release builds, no CI runs solely for intermediate checks. Integrator resolves shared-file changes and runs affected regressions once; no skipped mandatory gates represented as PASS.
+
+### System evidence and scope
+CPUFreq: see docs/TX3-CPUFREQ-FOLLOWUP.md. Live fix passed; boot 77.043 -> 34.463 s, subsequent 37.687 s. Preserve schedutil 100000–1200000 kHz on supported TX3 only. Include native script and 99-tx3-native.conf drop-in in recovery.
+Logging: RAMLog service disabled/inactive but ENABLED=true allowed cron daily, logrotate and Armbian truncate scripts to call RAMLog/relinquish journal. Live change ENABLED=false and /etc/systemd/journald.conf.d/99-tx3-logging.conf with Storage=persistent, SystemMaxUse=20M, RuntimeMaxUse=10M, Compress=yes. Journal file descriptors verified on eMMC before and after reboot; previous shutdown log recovered, zero failed units. Preserve current journal symlink/layout; inspect truncate script condition and migration from other layouts. Persistent logs increase flash writes; size cap is not write endurance cap. Back up configuration, not journal history by default. Rollback must preserve prior settings and avoid re-enabling RAMLog blindly.
+Shutdown: recorded interval 473.369278–476.758617 monotonic (~3.39 s), not full shutdown; ASF Stop() to stopped ~1.27 s, NetworkManager ~0.68 s, ZRAM swap ~0.029 s. Marker missing from tail excerpt; kernel/firmware duration unmeasured. No demonstrated shutdown bottleneck; no timeout, watchdog, unattended-upgrades, ZRAM, filesystem or DNS changes. No additional reboot solely to repeat existing evidence.
+### Final acceptance
+Verify existing auth, LAN/Tailscale access and ports, service actions, charts, update/recovery, backup schedule, module persistence/validation and no duplicate polling; responsive light/dark VI/EN UI against approved mockups. Test old and new archives using staging, update rollback and failure paths. Compare actual CPU/RAM/request frequency on TX3 with comparable baseline; do not invent measurements. Record zero failed units and core health on next authorized live verification. One package/release after integration; verify checksums, remote commit and release assets. HOLD DEPLOY until explicit owner authorization. No code/build/deployment in this planning checkpoint.
