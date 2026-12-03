@@ -126,3 +126,6 @@ Owner approved Git history option B, design only. Reviewed release workflow, upd
 
 ## Final design approval — 2026-12-03
 Owner approved release assurance option B. All nine design groups approved. Consolidated execution plan: [SECURITY-IMPLEMENTATION-PLAN.md](SECURITY-IMPLEMENTATION-PLAN.md). HOLD IMPLEMENTATION / NO RELEASE / NO DEPLOY until separate explicit authorization. Grouping and sequencing are planner proposals; no runtime changes.
+
+## Owner refinement — backup compression
+Owner selected AES-256 ZIP with Deflate level 3, superseding earlier level 6 candidate and level 1 suggestion. Use streaming and single-thread compression, retain existing low-priority backup service scheduling (Nice=19 and idle I/O). Preserve approved password history, recovery, schedules and legacy compatibility. Benchmark actual CPU, elapsed time, peak RSS and archive size on representative TX3 data before acceptance; scheduling priority is not a CPU cap. Design only; HOLD IMPLEMENTATION / NO RELEASE / NO DEPLOY.
