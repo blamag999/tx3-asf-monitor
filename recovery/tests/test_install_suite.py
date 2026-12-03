@@ -14,20 +14,28 @@ class SuiteInstallTest(unittest.TestCase):
         self.root = Path(temporary.name)
         self.bundle = self.root / "bundle"
         for path in ("opt/tx3-panel/VERSION", "opt/tx3-backup/backup.sh",
+                     "opt/tx3-backup/aes_archive.py",
                      "opt/tx3-asf-monitor/collector.py", "etc/tx3-asf-monitor/config.json",
                      "etc/systemd/system/tx3-backup.timer"):
             self.write(path, "original\n")
         self.write("opt/tx3-panel/VERSION", "panel-v1.1.5\n")
         for path in ("run/lock", "var/backups", "bin"):
             (self.root / path).mkdir(parents=True)
+        self.write("opt/asf/ArchiSteamFarm", "").chmod(0o755)
+        self.write("opt/AdGuardHome/AdGuardHome", "").chmod(0o755)
+        self.write("etc/systemd/system/asf.service.d/tx3-hardening.conf", "original\n")
+        self.write("bundle/asf/systemd/asf.service.d/tx3-hardening.conf", "[Service]\n")
+        self.write("bundle/extensions/home-server/AdGuardHome.service.d/tx3-hardening.conf", "[Service]\n")
         self.write("bundle/control-panel/VERSION", "panel-v1.2.2\n")
         self.write("bundle/backup/registry.json", "{}\n")
-        self.write("bundle/backup/rclone-recovery.py", "")
+        for name in ("rclone-recovery.py", "aes-install.sh", "aes_archive.py", "aes-requirements.txt"):
+            self.write(f"bundle/backup/{name}", "")
         for path in ("recovery/recover.sh", "recovery/inventory.sh", "recovery/stage.py", "recovery/apply.sh", "recovery/restore-data.py",
+                     "recovery/restore-adguard.sh",
                      "docs/07-RECOVERY.md"):
             self.write("bundle/" + path, "")
         self.write("bundle/backup/install.sh",
-                   '[[ $1 == --no-start ]] && echo upgraded > "$FIXTURE/opt/tx3-backup/backup.sh"\n')
+                   '[[ $1 == --no-start ]] && echo upgraded > "$FIXTURE/opt/tx3-backup/backup.sh"\necho upgraded > "$FIXTURE/opt/tx3-backup/aes_archive.py"\n')
         self.write("bundle/monitor/install.sh",
                    '[[ $1 == --no-start ]] && echo upgraded > "$FIXTURE/opt/tx3-asf-monitor/collector.py"\n')
         self.write("bundle/control-panel/install.sh", 'exit "${PANEL_EXIT:-0}"\n')
@@ -60,14 +68,23 @@ esac
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.root / "etc/tx3-asf-monitor/config.json").read_text(), "original\n")
         self.assertEqual((self.root / "opt/tx3-backup/backup.sh").read_text(), "upgraded\n")
-        self.assertTrue((self.root / "opt/tx3-recovery/recovery/recover.sh").is_file())
+        for path in ("recovery/recover.sh", "recovery/restore-adguard.sh",
+                     "backup/aes_archive.py", "backup/aes-install.sh", "backup/aes-requirements.txt"):
+            self.assertTrue((self.root / "opt/tx3-recovery" / path).is_file())
+        for unit in ("asf", "AdGuardHome"):
+            dropin = self.root / f"etc/systemd/system/{unit}.service.d/tx3-hardening.conf"
+            self.assertEqual(dropin.read_text(), "[Service]\n")
+            self.assertEqual(dropin.stat().st_mode & 0o777, 0o644)
 
     def test_panel_failure_restores_previous_backup_and_monitor(self):
         result = self.install(1)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Previous suite files restored", result.stderr)
-        for path in ("opt/tx3-backup/backup.sh", "opt/tx3-asf-monitor/collector.py",
-                     "etc/systemd/system/tx3-backup.timer"):
+        for path in ("opt/tx3-backup/backup.sh", "opt/tx3-backup/aes_archive.py",
+                     "opt/tx3-asf-monitor/collector.py",
+                     "etc/systemd/system/tx3-backup.timer",
+                     "etc/systemd/system/asf.service.d/tx3-hardening.conf"):
             self.assertEqual((self.root / path).read_text(), "original\n")
         self.assertFalse((self.root / "opt/tx3-recovery").exists())
+        self.assertFalse((self.root / "etc/systemd/system/AdGuardHome.service.d/tx3-hardening.conf").exists())
         self.assertIn("start tx3-backup.timer", (self.root / "calls").read_text())

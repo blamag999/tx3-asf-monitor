@@ -196,7 +196,7 @@ preflight_checks() {
 
 install_dependencies() {
     local missing=()
-    for pkg in python3 curl unzip openssl rclone vnstat ca-certificates iproute2 iptables; do
+    for pkg in python3 python3-venv curl unzip openssl rclone vnstat ca-certificates iproute2 iptables; do
         command -v "${pkg%%2}" >/dev/null 2>&1 || dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx 'install ok installed' || missing+=("$pkg")
     done
     if ! dpkg-query -W -f='${Status}' libicu72 2>/dev/null | grep -qx 'install ok installed'; then
@@ -253,23 +253,20 @@ install_tailscale_if_needed() {
     echo "Tailscale not found; install via https://tailscale.com/download/linux and run 'sudo tailscale up' manually."
 }
 
-install_adguard_if_needed() {
+install_service_hardening() {
+    local asf_dropin=/etc/systemd/system/asf.service.d
+    local adguard_dropin=/etc/systemd/system/AdGuardHome.service.d
+    if [[ -x /opt/asf/ArchiSteamFarm ]]; then
+        [[ ! -L $asf_dropin && ! -L $asf_dropin/tx3-hardening.conf ]] || return 1
+        install -d -m 755 "$asf_dropin"
+        install -m 644 "$SCRIPT_DIR/asf/systemd/asf.service.d/tx3-hardening.conf" "$asf_dropin/"
+    fi
     if [[ -x /opt/AdGuardHome/AdGuardHome ]]; then
-        if [[ -f "$SCRIPT_DIR/extensions/home-server/tx3-adguard-firewall.service" && ! -f /etc/systemd/system/tx3-adguard-firewall.service ]]; then
-            install -m 755 "$SCRIPT_DIR/extensions/home-server/firewall.sh" /usr/local/sbin/tx3-adguard-firewall
-            install -m 644 "$SCRIPT_DIR/extensions/home-server/tx3-adguard-firewall.service" /etc/systemd/system/
-            install -d -m 755 /etc/systemd/system/AdGuardHome.service.d
-            install -m 644 "$SCRIPT_DIR/extensions/home-server/AdGuardHome.service.d/firewall.conf" /etc/systemd/system/AdGuardHome.service.d/
-            systemctl daemon-reload
-        fi
-        return 0
+        [[ ! -L $adguard_dropin && ! -L $adguard_dropin/tx3-hardening.conf ]] || return 1
+        install -d -m 755 "$adguard_dropin"
+        install -m 644 "$SCRIPT_DIR/extensions/home-server/AdGuardHome.service.d/tx3-hardening.conf" "$adguard_dropin/"
     fi
-    if [[ -n "$LAN_IP" && -n "$ROUTER_IP" && -f "$SCRIPT_DIR/extensions/home-server/install-lan.sh" ]]; then
-        bash "$SCRIPT_DIR/extensions/home-server/install-lan.sh" "$LAN_IP" "$ROUTER_IP" || {
-            echo "AdGuard Home setup failed; DNS left untouched." >&2
-            return 1
-        }
-    fi
+    systemctl daemon-reload
 }
 
 write_manifest() {
@@ -375,7 +372,7 @@ if (( WITH_HOME_TOOLS )) && [[ -f "$SCRIPT_DIR/extensions/home-server/lan_tools.
     install -m 755 "$SCRIPT_DIR/extensions/home-server/lan_tools.py" /opt/tx3-home-server/
 fi
 
-install_adguard_if_needed
+install_service_hardening
 
 if [[ -n "$LAN_IP" && ! -f /etc/tx3-panel-lan/config.json && -f /opt/tx3-panel/configure.py ]]; then
     python3 -B /opt/tx3-panel/configure.py lan "$LAN_IP" || echo "LAN HTTPS setup skipped (configure manually with configure.py lan $LAN_IP)" >&2

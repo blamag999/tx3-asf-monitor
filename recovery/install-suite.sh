@@ -13,9 +13,13 @@ exec 9>/run/lock/tx3-suite-install.lock
 flock -n 9
 
 timers=(tx3-asf-monitor.timer tx3-backup.timer tx3-backup-queue.timer)
+asf_dropin=/etc/systemd/system/asf.service.d
+adguard_dropin=/etc/systemd/system/AdGuardHome.service.d
 paths=(
+    "$asf_dropin/tx3-hardening.conf" "$adguard_dropin/tx3-hardening.conf"
     /opt/tx3-asf-monitor/collector.py /opt/tx3-asf-monitor/asf.py /opt/tx3-asf-monitor/metrics.py
-    /opt/tx3-backup/backup.sh /opt/tx3-backup/registry.json /opt/tx3-backup/rclone-recovery.py /opt/tx3-recovery
+    /opt/tx3-backup/backup.sh /opt/tx3-backup/registry.json /opt/tx3-backup/rclone-recovery.py
+    /opt/tx3-backup/aes_archive.py /opt/tx3-recovery
     /etc/systemd/system/tx3-asf-monitor.{service,timer}
     /etc/systemd/system/tx3-backup.{service,timer}
     /etc/systemd/system/tx3-backup-queue.{service,timer}
@@ -25,6 +29,7 @@ for path in "${paths[@]}"; do
     [[ ! -L $path ]] || { echo "Managed path is a symlink: $path" >&2; exit 1; }
 done
 [[ ! -L /opt/tx3-asf-monitor && ! -L /opt/tx3-backup ]]
+[[ ! -L $asf_dropin && ! -L $adguard_dropin ]]
 old=$(mktemp -d /var/backups/tx3-suite-install.XXXXXX)
 declare -A active enabled
 for unit in "${timers[@]}"; do
@@ -87,10 +92,20 @@ rollback_armed=1
 systemctl stop tx3-asf-monitor.timer tx3-asf-monitor.service
 bash monitor/install.sh --no-start
 install -d -m 755 /opt/tx3-recovery/{recovery,backup,docs}
-install -m 644 recovery/{recover.sh,inventory.sh,stage.py,apply.sh,restore-data.py} /opt/tx3-recovery/recovery/
-install -m 644 backup/registry.json backup/rclone-recovery.py /opt/tx3-recovery/backup/
+install -m 644 recovery/{recover.sh,inventory.sh,stage.py,apply.sh,restore-data.py,restore-adguard.sh} /opt/tx3-recovery/recovery/
+install -m 644 backup/{registry.json,rclone-recovery.py,aes-install.sh,aes_archive.py,aes-requirements.txt} /opt/tx3-recovery/backup/
 install -m 644 docs/07-RECOVERY.md /opt/tx3-recovery/docs/
 bash /opt/tx3-recovery/recovery/recover.sh --help >/dev/null
+
+if [[ -x /opt/asf/ArchiSteamFarm ]]; then
+    install -d -m 755 "$asf_dropin"
+    install -m 644 asf/systemd/asf.service.d/tx3-hardening.conf "$asf_dropin/"
+fi
+if [[ -x /opt/AdGuardHome/AdGuardHome ]]; then
+    install -d -m 755 "$adguard_dropin"
+    install -m 644 extensions/home-server/AdGuardHome.service.d/tx3-hardening.conf "$adguard_dropin/"
+fi
+systemctl daemon-reload
 
 if [[ ${active[tx3-asf-monitor.timer]} == active ]]; then
     systemctl start tx3-asf-monitor.timer
