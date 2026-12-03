@@ -1,25 +1,29 @@
 # 07 — Vận hành, xử lý sự cố, phục hồi khi thiết bị hỏng
 
-> Baseline trước security hardening. ZIP mới dùng Drive trực tiếp; các lệnh `backupcrypt:`/TAR dưới đây chỉ áp dụng kho legacy. Xác định remote/format thực tế trước khi chạy. AES recovery chưa phát hành. Xem [Backup](../backup/README.md) và [Security plan](SECURITY-IMPLEMENTATION-PLAN.md).
+> Tài liệu cập nhật theo kiến trúc hiện hành (`v1.5.x`): bản sao lưu dùng **AES-256 ZIP** (`tx3-YYYY-MM-DD_HHMMSS.zip`), cấu hình Rclone tại `/etc/tx3-backup/rclone.conf` (mode `600`, tách biệt `[gdrive]`, `[backupcrypt]`, `[tx3recovery]`), mật khẩu tại `/etc/tx3-backup/passwords.json` (8–256 ký tự), và quản trị trực tiếp qua **Control Panel → Quản trị → Sao lưu**. Xem thêm [Backup](../backup/README.md) và [Release Workflow](RELEASE-WORKFLOW.md).
 
-## 1. Kiểm tra tổng hợp — TX3 SSH
+## 1. Kiểm tra tổng hợp — TX3 SSH / Control Panel
+
+Trên Control Panel (**Quản trị → Sao lưu**):
+- Dùng **Cấu hình Rclone** để xem/tạo/tùy chỉnh/xóa remote, tạo nhanh `[tx3recovery]` hoặc kiểm tra kết nối.
+- Dùng **Mật khẩu gói sao lưu** để đặt mật khẩu mới (8–256 ký tự).
+- Dùng **Tạo bản sao lưu**, **Đồng bộ**, **Xác minh**, và **Danh sách bản sao** để kiểm tra local/cloud và trạng thái `rclone_recovery`.
+
+Kiểm tra nhanh qua SSH trên TX3:
 
 ```bash
-systemctl is-active asf
-systemctl is-active tailscaled
-systemctl is-active tx3-asf-monitor.timer
-systemctl is-active tx3-backup.timer
-systemctl is-enabled tx3-backup.timer
+systemctl is-active asf tailscaled tx3-panel.service
+systemctl is-active tx3-asf-monitor.timer tx3-backup.timer
 systemctl list-timers --all --no-pager
-free -h
-df -h /
+free -h && df -h /
 sudo ls -lh /var/backups/tx3/
-rclone lsl backupcrypt:
+sudo rclone --config /etc/tx3-backup/rclone.conf lsl backupcrypt:
+sudo rclone --config /etc/tx3-backup/rclone.conf lsl tx3recovery:
 sudo journalctl -u tx3-backup.service -n 35 --no-pager
 sudo journalctl -u tx3-asf-monitor.service -n 25 --no-pager
 ```
 
-Timer là lịch; sau khi oneshot hoàn tất thành công, service thường `inactive`, **không phải hỏng**. Dấu hiệu backup online thành công: `BACKUP SUCCESS`, `0 differences found`, `N matching files` và cloud có file mới.
+Timer là lịch; sau khi oneshot hoàn tất thành công, service thường `inactive`, **không phải hỏng**. Dấu hiệu backup thành công: `tx3-backup.service` kết thúc exit 0, `rclone-recovery.json` có `"state": "verified"`, và có file `.zip` mới trên cả `/var/backups/tx3/` lẫn cloud.
 
 ## 2. Hướng dẫn xử lý lỗi theo triệu chứng
 
@@ -29,48 +33,53 @@ Timer là lịch; sau khi oneshot hoàn tất thành công, service thường `i
 | ASF không `active` | `journalctl -u asf -n 80` | Phụ thuộc libicu, cấu hình JSON, quyền `/opt/asf`; khởi động sau khi sửa |
 | ASF `active` nhưng không farm | ASF UI qua tunnel, bot login, Steam Guard | Xác thực Steam và điều kiện thẻ; không khởi động trùng instance |
 | Monitor không có dữ liệu | `journalctl -u tx3-asf-monitor.service`, `timedatectl`, Google deployment | Kiểm secret `KEY_tx3`, mạng, đúng `/exec`; giữ state queue |
-| Cloud backup lỗi 403 | `journalctl -u tx3-backup.service` | Giữ bản local, upload trực tiếp với `--tpslimit 1` và retry |
+| Backup lỗi `tx3recovery` / Rclone | **Control Panel → Sao lưu → Cấu hình Rclone** hoặc `journalctl -u tx3-backup.service` | Bấm **Tạo nhanh `[tx3recovery]`** hoặc **Kiểm tra** remote; đảm bảo `/etc/tx3-backup/rclone.conf` mode `600` |
+| Cloud backup lỗi 403 / rate limit | `journalctl -u tx3-backup.service` | Giữ bản local, chạy lại **Đồng bộ** hoặc upload với `--tpslimit 1` |
 | Nhiệt độ tăng | Cảm biến, thông gió, tải | Tắt máy nếu quá nóng/không ổn định, kiểm nguồn và tản nhiệt |
-| Ổ gần đầy | `df -h /`, `du -sh /var/backups/tx3` | Kiểm retention, logs; không xóa thư mục state/ASF tùy tiện |
+| Ổ gần đầy | `df -h /`, `du -sh /var/backups/tx3` | Dùng **Bảo trì → Dọn ngay** trên Control Panel; không xóa thư mục state/ASF tùy tiện |
 
-## 3. Phục hồi từng file từ Google Drive (tránh ghi đè ngay)
+## 3. Phục hồi từng file từ Google Drive (AES ZIP & Recovery Bundle)
 
-**Chuẩn bị:** máy Linux mới đã cài Rclone, có bản `rclone.conf` được lưu ngoài TX3 và có quyền truy cập Google Drive. Không cần còn thiết bị cũ.
+**Chuẩn bị:** máy Linux có `rclone`, `python3`, và thư mục ảo AES (`backup/aes-requirements.txt` hoặc `/opt/tx3-backup-aes/.../bin/python`).
+
+1. Nếu chưa có `/etc/tx3-backup/rclone.conf` và `passwords.json`, tải file `tx3-recovery-*.zip` mới nhất từ thư mục `TX3-Recovery` trên Google Drive và giải nén bằng mật khẩu backup:
+
+```bash
+/opt/tx3-backup-aes/pyzipper-0.4.0-pycryptodomex-3.24.2/bin/python \
+  backup/rclone-recovery.py --unpack tx3-recovery-YYYYMMDDTHHMMSSZ-SHA256.zip "$HOME/tx3-creds"
+```
+
+2. Liệt kê và tải bản sao lưu AES ZIP mới nhất từ `backupcrypt:` (hoặc `tx3-YYYY-MM-DD_HHMMSS.tar.gz` nếu là bản legacy):
 
 ```bash
 mkdir -p "$HOME/tx3-restore"
-rclone --config "$HOME/.config/rclone/rclone.conf" lsl backupcrypt:
-rclone --config "$HOME/.config/rclone/rclone.conf" copyto \
-  backupcrypt:tx3-YYYY-MM-DD_HHMMSS.tar.gz \
-  "$HOME/tx3-restore/tx3-backup.tar.gz"
-tar -tzf "$HOME/tx3-restore/tx3-backup.tar.gz" | head -60
+rclone --config "$HOME/tx3-creds/rclone.conf" lsl backupcrypt:
+rclone --config "$HOME/tx3-creds/rclone.conf" copyto \
+  backupcrypt:tx3-YYYY-MM-DD_HHMMSS.zip \
+  "$HOME/tx3-restore/tx3-backup.zip"
 ```
 
-Thay tên đúng từ danh sách. **Không** giải nén archive của nguồn chưa tin cậy trực tiếp vào `/`. Kiểm tra tên từng path, symlink và nội dung trước khi áp dụng:
+3. Kiểm tra và giải nén vào thư mục staging cách ly (**không** giải nén trực tiếp vào `/`):
 
 ```bash
-mkdir -p "$HOME/tx3-restore/extracted"
-tar -xzf "$HOME/tx3-restore/tx3-backup.tar.gz" \
-  -C "$HOME/tx3-restore/extracted" --no-same-owner
-find "$HOME/tx3-restore/extracted" -maxdepth 5 -type f | head -50
+python3 recovery/stage.py "$HOME/tx3-restore/tx3-backup.zip" \
+  --password-registry "$HOME/tx3-creds/passwords.json" \
+  --stage "$HOME/tx3-restore/staged"
 ```
 
-Chỉ phục hồi các file có thể đối chiếu, quyền/chủ sở hữu chính xác. Nếu cần đưa lại ASF config: **dừng ASF trước khi ghi**, đặt chủ sở hữu là user chạy ASF; kiểm lại sau khi start. Với state của monitor: **dừng monitor timer/service**, đối chiếu path của `StateDirectory` và quyền dynamic user (không hardcode UID), chỉ chép file sau khi xác định đúng mục tiêu. Cách an toàn hơn khi chưa hiểu DynamicUser là giữ state mới thay vì cố chép đè vào `/var/lib/private`.
+Chỉ phục hồi các file đã đối chiếu đúng path và quyền/chủ sở hữu. Khi đưa lại ASF config: **dừng `asf.service` trước khi ghi**, đặt đúng chủ sở hữu rồi mới start lại.
 
 ## 4. Khôi phục toàn bộ sau khi hỏng eMMC
 
 1. Chuẩn bị microSD boot được theo [01 — Armbian](../armbian/README.md), boot và xác minh đúng thiết bị.
-2. Chuyển OS sang eMMC (nếu đã xác minh phần cứng/boot), tạo user có sudo, SSH, timezone [02](../armbian/SSH.md).
-3. Cài ASF ARM64 từ nguồn **chính thức** theo [03](../asf/README.md); chưa bật bot/ASF cho tới khi khôi phục đúng config đã kiểm.
-4. Cài Rclone trên TX3, chép `rclone.conf` từ backup an toàn vào `~/.config/rclone/rclone.conf` (chmod 600), kiểm `rclone lsl backupcrypt:`.
-5. Tải bản archive mã hóa qua remote; giải nén vào folder cách ly và **đọc nội dung trước khi chép vào vị trí hệ thống** như mục 3.
-6. Dừng dịch vụ liên quan, phục hồi `/opt/asf/config`, `/etc/tx3-asf-monitor/config.json`, mã nguồn monitor/unit nếu đúng phiên bản, SSH hardening và DNS từng phần, bảo toàn file nhạy cảm và permissions. Với AdGuard Home, dùng quy trình ở mục 7; không chép binary hoặc credential từ nguồn chưa xác minh.
-7. Cài lại Tailscale và đăng nhập vào tailnet; nếu muốn nhận lại IP/hostname cũ, thực hiện quản lý thiết bị qua Tailscale.
-8. Kiểm monitor trên Sheets, kiểm ASF UI và Steam Guard; nếu có dữ liệu queue cũ phải hiểu giới hạn 24h mới khôi phục.
-9. Cài lại script/unit backup từ bản đã kiểm tra, khôi phục `rclone.conf`, **chạy thủ công thành công rồi mới bật timer**.
-10. Đối chiếu [08 — checklist](08-ACCEPTANCE.md), reboot và xác minh autostart.
+2. Chuyển OS sang eMMC (nếu cần), tạo user có sudo, cấu hình SSH, timezone [02](../armbian/SSH.md).
+3. Chạy bộ cài đặt suite (`tx3-install.sh` hoặc checkout repo đã xác minh) và tải bundle `tx3-recovery-*.zip` từ Drive để lấy lại `rclone.conf` + `passwords.json`.
+4. Tải bản sao lưu AES ZIP mới nhất từ `backupcrypt:` và chạy `recovery/recover.sh` (kèm `--rclone-conf` và `--password-registry`) để stage và áp dụng dữ liệu đã kiểm chứng.
+5. Cài lại/kiểm tra Tailscale, ASF, AdGuard Home (mục bên dưới), và kiểm tra trạng thái trên **Control Panel**.
+6. Chạy **Tạo bản sao lưu** và **Xác minh** trên Control Panel để xác nhận backup mới hoạt động bình thường.
+7. Đối chiếu [08 — checklist](08-ACCEPTANCE.md), reboot và xác minh autostart.
 
-**Không thể khôi phục 1:1 image OS từ tar cấu hình;** cần cài lại bản Armbian tương thích. Khi mất mật khẩu Crypt và không có `rclone.conf` phục hồi, dữ liệu cloud có thể không giải mã được.
+**Lưu ý:** Không thể khôi phục 1:1 image OS từ gói cấu hình; luôn cần cài Armbian nền trước. Luôn giữ lại mật khẩu backup (tối thiểu 8 ký tự) để giải mã `tx3-recovery-*.zip` và các gói `.zip`.
 
 ## 5. Lấy tài liệu backup script từ máy hiện tại, không đưa bí mật lên GitHub
 

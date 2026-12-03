@@ -241,8 +241,8 @@ def validate(payload):
         if set(args) != {"password"} or not isinstance(password, str):
             raise ValueError("invalid backup password")
         encoded = password.encode("utf-8")
-        if not 24 <= len(encoded) <= 256 or any(b in encoded for b in (b"\0", b"\n", b"\r")):
-            raise ValueError("Backup password must be 24-256 UTF-8 bytes without line breaks")
+        if not 8 <= len(encoded) <= 256 or any(b in encoded for b in (b"\0", b"\n", b"\r")):
+            raise ValueError("Backup password must be 8-256 UTF-8 bytes without line breaks")
         return [], 10
     raise ValueError("unknown action")
 

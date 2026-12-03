@@ -37,7 +37,7 @@ const adminCopy = {
     working:"Đang thực hiện…", done:"Đã hoàn tất.", error:"Thao tác thất bại. Kiểm tra trạng thái trên TX3.",
     confirm:"Xác nhận thao tác: ", busy:"Đang có thao tác khác. Thử lại sau.", monitor:"Lịch Monitor",
     rcloneConfig:"Cấu hình Rclone", rcloneQuickRecovery:"Tạo nhanh [tx3recovery]", rcloneNew:"+ Tạo remote mới", rcloneEdit:"Tùy chỉnh", rcloneDelete:"Xóa", rcloneTestShort:"Kiểm tra", cancel:"Đóng", rcloneSave:"Lưu remote", rcloneTest:"Kiểm tra kết nối", rcloneRemoteName:"Tên remote", rcloneFolderId:"Root Folder ID (Drive)", rcloneTarget:"Remote đích (Crypt)", rcloneToken:"Token JSON (để trống nếu giữ nguyên)", rcloneCloneFrom:"Dùng chung OAuth từ",
-    backupPassTitle:"Mật khẩu gói sao lưu", backupPassLabel:"Mật khẩu mới (24–256 ký tự)", backupPassConfirm:"Nhập lại mật khẩu", backupPassMismatch:"Mật khẩu nhập lại không khớp.", backupPassSave:"Đặt mật khẩu",
+    backupPassTitle:"Mật khẩu gói sao lưu", backupPassLabel:"Mật khẩu mới (8–256 ký tự)", backupPassConfirm:"Nhập lại mật khẩu", backupPassMismatch:"Mật khẩu nhập lại không khớp.", backupPassSave:"Đặt mật khẩu",
     readOnly:"Thông tin chỉ đọc", available:"Chưa có dữ liệu", refresh:"Làm mới"
   },
   en: { maintenanceGroup:"Maintenance & Backup",
@@ -76,7 +76,7 @@ const adminCopy = {
     working:"Working…", done:"Completed.", error:"The action failed. Check the host for details.",
     confirm:"Confirm action: ", busy:"Another action is running. Try again later.", monitor:"Monitor schedule",
     rcloneConfig:"Rclone configuration", rcloneQuickRecovery:"Quick setup [tx3recovery]", rcloneNew:"+ New remote", rcloneEdit:"Edit", rcloneDelete:"Delete", rcloneTestShort:"Test", cancel:"Close", rcloneSave:"Save remote", rcloneTest:"Test connection", rcloneRemoteName:"Remote name", rcloneFolderId:"Root Folder ID (Drive)", rcloneTarget:"Target remote (Crypt)", rcloneToken:"Token JSON (leave blank to keep)", rcloneCloneFrom:"Clone OAuth from",
-    backupPassTitle:"Backup password", backupPassLabel:"New password (24–256 characters)", backupPassConfirm:"Confirm password", backupPassMismatch:"Passwords do not match.", backupPassSave:"Set password",
+    backupPassTitle:"Backup password", backupPassLabel:"New password (8–256 characters)", backupPassConfirm:"Confirm password", backupPassMismatch:"Passwords do not match.", backupPassSave:"Set password",
     readOnly:"Read-only information", available:"Unavailable", refresh:"Refresh"
   }
 };
@@ -407,12 +407,12 @@ function renderAdmin() {
   passForm.className = "password-form";
   const passIn = node("input");
   passIn.type = "password";
-  passIn.minLength = 24;
+  passIn.minLength = 8;
   passIn.maxLength = 256;
   passIn.required = true;
   const passConfirm = node("input");
   passConfirm.type = "password";
-  passConfirm.minLength = 24;
+  passConfirm.minLength = 8;
   passConfirm.maxLength = 256;
   passConfirm.required = true;
   const passWrap = (labelText, control) => {

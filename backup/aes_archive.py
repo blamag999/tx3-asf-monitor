@@ -54,8 +54,8 @@ def key_bytes(password):
     if not isinstance(password, str):
         raise ValueError("Invalid backup password")
     value = password.encode()
-    if not 24 <= len(value) <= 256 or any(c in value for c in (b"\0", b"\n", b"\r")):
-        raise ValueError("Backup password must be 24–256 UTF-8 bytes without line breaks")
+    if not 8 <= len(value) <= 256 or any(c in value for c in (b"\0", b"\n", b"\r")):
+        raise ValueError("Backup password must be 8–256 UTF-8 bytes without line breaks")
     return value
 
 
