@@ -120,7 +120,12 @@ jobs:
           else
             asset="$RUNNER_TEMP/tx3-control-$TAG.tar.gz"
             suite_asset="$RUNNER_TEMP/tx3-suite-$TAG.tar.gz"
-            git archive --format=tar.gz --output="$asset" "$GITHUB_SHA" control-panel/
+            stage=$(mktemp -d)
+            git archive "$GITHUB_SHA" control-panel/ monitor/ | tar -x -C "$stage"
+            mkdir -p "$stage/control-panel/modules"
+            mv "$stage/monitor" "$stage/control-panel/modules/monitor"
+            tar -czf "$asset" -C "$stage" control-panel
+            rm -rf "$stage"
             git archive --format=tar.gz --output="$suite_asset" "$GITHUB_SHA" \
               tx3-install.sh control-panel/ backup/ recovery/ monitor/ extensions/home-server/ docs/07-RECOVERY.md
             assets=("$asset" "$suite_asset")

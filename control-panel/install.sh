@@ -71,6 +71,7 @@ PYTHON
 stage=$(mktemp -d /opt/.tx3-panel-stage.XXXXXX)
 old=$(mktemp -d /var/backups/tx3-panel-install.XXXXXX)
 rollback_needed=0
+monitor_changed=0
 had_app=0
 was_active=0
 was_enabled=0
@@ -79,6 +80,9 @@ cleanup() {
     trap - EXIT
     if (( rc && rollback_needed )); then
         set +e
+        if (( monitor_changed )); then
+            cp -a "$old/collector.py" /opt/tx3-asf-monitor/collector.py
+        fi
         systemctl stop tx3-panel.service tx3-panel-helper.socket
         if (( ! was_enabled )); then systemctl disable tx3-panel.service; fi
         if (( had_app )); then
@@ -107,7 +111,7 @@ trap 'exit 143' TERM
 
 chmod 755 "$stage"
 install -d -m 755 "$stage/static"
-install -m 644 access.py asf_summary.py adguard.py cmdlog.py configure.py admin.py maintenance.py resources.py server.py helper.py update.py VERSION "$stage/"
+install -m 644 access.py asf_summary.py adguard.py adguard_toggle.py cmdlog.py configure.py admin.py maintenance.py resources.py server.py helper.py update.py VERSION "$stage/"
 install -m 644 static/* "$stage/static/"
 if [[ -d "$app" ]]; then
     cp -a -- "$app" "$old/app"
@@ -149,6 +153,12 @@ done
 curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8780/admin.js -o /dev/null
 systemctl is-active --quiet tx3-panel.service
 systemctl is-active --quiet tx3-panel-helper.socket
+if [[ -f modules/monitor/collector.py && -f /opt/tx3-asf-monitor/collector.py ]]; then
+    cp -a /opt/tx3-asf-monitor/collector.py "$old/collector.py"
+    monitor_changed=1
+    install -m 644 modules/monitor/collector.py /opt/tx3-asf-monitor/.collector.new
+    mv -f /opt/tx3-asf-monitor/.collector.new /opt/tx3-asf-monitor/collector.py
+fi
 rollback_needed=0
 if systemctl is-active --quiet tx3-backup-queue.timer && [ -x /opt/tx3-backup/backup.sh ]; then
     /opt/tx3-backup/backup.sh request || echo "Could not queue a backup" >&2

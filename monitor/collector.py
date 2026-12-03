@@ -55,7 +55,7 @@ def main():
     except OSError:
         values['dnsAvailable'] = 0
     # Opt-in only; a failed optional probe never blocks core telemetry.
-    if cfg.get('adguard_enabled') is True:
+    if cfg.get('adguard_enabled') is True or Path('/etc/systemd/system/tx3-asf-monitor.service.d/adguard.conf').is_file():
         try:
             sys.path.insert(0, '/opt/tx3-panel')
             import adguard

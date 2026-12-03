@@ -116,7 +116,7 @@ function controlForm(key, value, handler) {
 
 function actionArea(action) {
   if (action === "backup-inventory") return "archives";
-  if (action === "service") return "services";
+  if (action === "service" || action === "adguard-toggle") return "services";
   if (action.startsWith("backup")) return "backup";
   if (action.startsWith("journal") || action.startsWith("maintenance")) return "maintenance";
   if (action.startsWith("update")) return "updates";
@@ -331,7 +331,9 @@ function renderAdmin() {
     }
     return group;
   });
-  el("admin-services").replaceChildren(...services);
+  el("admin-services").replaceChildren(...services,
+    toggle("adguard-telemetry", language === "vi" ? "Gửi thống kê AdGuard tới Personal Hub" : "Send AdGuard statistics to Personal Hub",
+      admin.adguardTelemetry === true, value => runAction("adguard-toggle", {value}, "AdGuard telemetry", true)));
   el("admin-backup").replaceChildren(actionGroup(
     actionButton(tr("runBackup"), () => runAction("backup", null, tr("runBackup"), true)),
     actionButton(tr("sync"), () => runAction("backup-sync", null, tr("sync"), true)),

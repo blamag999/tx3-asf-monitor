@@ -14,7 +14,7 @@ MANAGED = ("asf.service", "tx3-asf-monitor.timer")
 OPERATIONS = ("start", "stop", "restart", "enable", "disable")
 ARCHIVE = re.compile(r"tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.(?:zip|tar\.gz)")
 CONFIRMED = {"service", "hostname", "timezone", "ntp",
-             "backup", "backup-sync", "journal-clean", "maintenance-run", "maintenance-toggle", "update-install"}
+             "backup", "backup-sync", "journal-clean", "maintenance-run", "maintenance-toggle", "update-install", "adguard-toggle"}
 
 
 def query(command, limit=200, fallback=None):
@@ -100,6 +100,7 @@ def inventory():
         except (OSError, ValueError):
             continue
     return {
+        "adguardTelemetry": Path("/etc/systemd/system/tx3-asf-monitor.service.d/adguard.conf").is_file(),
         "units": [{"unit": unit, "enabled": state, "active": unit_state.get(unit),
                    "managed": unit in MANAGED} for unit, state in sorted(enabled.items())],
         "time": dict(line.split("=", 1) for line in time_fields if "=" in line),
@@ -119,10 +120,16 @@ def validate(payload):
         if payload.get("confirm") is not True:
             raise ValueError("confirmation required")
     args = payload.get("args", {})
-    if action in {"service", "hostname", "timezone", "ntp", "maintenance-toggle", "update-install"}:
+    if action in {"service", "hostname", "timezone", "ntp", "maintenance-toggle", "update-install", "adguard-toggle"}:
         fields.add("args")
     if set(payload) != fields or not isinstance(args, dict):
         raise ValueError("unexpected fields")
+    if action == "adguard-toggle":
+        if set(args) != {"value"} or type(args["value"]) is not bool:
+            raise ValueError("invalid AdGuard toggle")
+        return [RUN, "--quiet", "--wait", "--collect", "--property=RuntimeMaxSec=20s",
+                "/usr/bin/python3", "-B", "/opt/tx3-panel/adguard_toggle.py",
+                "on" if args["value"] else "off"], 25
     if action == "update-install":
         if set(args) != {"tag"}:
             raise ValueError("invalid update request")
