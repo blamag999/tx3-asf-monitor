@@ -1,9 +1,9 @@
-?asf/systemd/asf.service.d/tx3-hardening.conf
-?backup/aes-install.sh
-?backup/aes-requirements.txt
-?backup/aes_archive.py
-?extensions/home-server/AdGuardHome.service.d/tx3-hardening.conf
-?extensions/home-server/tx3-management-firewall.service
+asf/systemd/asf.service.d/tx3-hardening.conf
+backup/aes-install.sh
+backup/aes-requirements.txt
+backup/aes_archive.py
+extensions/home-server/AdGuardHome.service.d/tx3-hardening.conf
+extensions/home-server/tx3-management-firewall.service
 backup/README.md
 backup/backup.sh
 backup/install.sh
