@@ -78,6 +78,7 @@ PasswordAuthentication yes
 KbdInteractiveAuthentication no
 PubkeyAuthentication yes
 MaxAuthTries 3
+X11Forwarding no
 PermitEmptyPasswords no
 LoginGraceTime 30
 AllowUsers operator
@@ -86,7 +87,7 @@ sudo /usr/sbin/sshd -t
 sudo systemctl reload ssh
 ```
 
-Nếu `sshd -t` lỗi, **không reload**; sửa file. Dùng cửa sổ PowerShell khác thử `ssh tx3` thành công trước khi đóng phiên cũ. Kiểm tra cấu hình thực hiệu lực: `sudo sshd -T | grep -E 'permitrootlogin|passwordauthentication|allowusers'`. Trên máy khác, thay tên user trong `AllowUsers`.
+Nếu `sshd -t` lỗi, **không reload**; sửa file. Dùng cửa sổ PowerShell khác thử `ssh tx3` thành công trước khi đóng phiên cũ. Kiểm tra cấu hình thực hiệu lực: `sudo sshd -T | grep -E 'permitrootlogin|passwordauthentication|allowusers|x11forwarding|allowtcpforwarding'`. Trên máy khác, thay tên user trong `AllowUsers`.
 
 ## 5. Tài nguyên và dịch vụ Linux
 

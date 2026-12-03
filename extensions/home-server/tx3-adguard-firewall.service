@@ -8,7 +8,9 @@ After=network-pre.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+EnvironmentFile=-/etc/tx3-adguard-firewall.conf
 ExecStart=/usr/local/sbin/tx3-adguard-firewall start
+ExecReload=/usr/local/sbin/tx3-adguard-firewall start
 ExecStop=/usr/local/sbin/tx3-adguard-firewall stop
 
 [Install]
