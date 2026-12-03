@@ -1,18 +1,29 @@
-"""Maintain two verified copies of rclone.conf in an owner-only Drive folder."""
+"""Rotate backup credentials through verified encrypted Drive recovery bundles."""
 
 import argparse
+import datetime
+import fcntl
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import tempfile
 import urllib.request
+import zipfile
+
+from aes_archive import (
+    KEY_FILE, MAX_METADATA, atomic_private, decode_registry, key_bytes,
+    prompt_password, protected_read, reader, writer, zip_generation,
+)
 
 REMOTE = "tx3recovery"
-INDEX = "recovery.json"
-OBJECT = re.compile(r"rclone-[0-9a-f]{64}\.conf")
+BUNDLE = re.compile(r"tx3-recovery-[0-9]{8}T[0-9]{6}Z-([0-9a-f]{64})\.zip")
+BUNDLE_MEMBERS = {"passwords.json", "rclone.conf"}
+BUNDLE_LIMIT = MAX_METADATA + 1024 * 1024
 DRIVE = "https://www.googleapis.com/drive/v3/files/"
 
 
@@ -45,6 +56,11 @@ def private_folder(conf):
     return folder, token
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def check_permissions(folder, token):
     if not re.fullmatch(r"[A-Za-z0-9_-]{10,}", folder):
         raise ValueError("Invalid Drive identifier")
@@ -52,7 +68,7 @@ def check_permissions(folder, token):
         DRIVE + folder + "/permissions?fields=nextPageToken,permissions(type,role,deleted)",
         headers={"Authorization": "Bearer " + token},
     )
-    with urllib.request.urlopen(request, timeout=15) as response:
+    with urllib.request.build_opener(NoRedirect).open(request, timeout=15) as response:
         data = json.loads(response.read(256 * 1024))
     permissions = data["permissions"]
     if (data.get("nextPageToken") or len(permissions) != 1
@@ -60,65 +76,6 @@ def check_permissions(folder, token):
             or permissions[0].get("role") != "owner"
             or permissions[0].get("deleted")):
         raise ValueError("Drive folder or file has additional permissions")
-
-
-def synchronize(conf, work):
-    location = private_folder(conf)
-    if location is None:
-        return "unconfigured"
-    folder, token = location
-    check_permissions(folder, token)
-    remote = REMOTE + ":"
-    entries = {}
-    for item in json.loads(run_rclone(conf, "lsjson", remote)):
-        name = item["Name"]
-        if name != INDEX and not OBJECT.fullmatch(name):
-            continue
-        if item["IsDir"] or item["Path"] != name or name in entries:
-            raise ValueError("Ambiguous recovery object")
-        check_permissions(item["ID"], token)
-        entries[name] = item["ID"]
-
-    def read(name):
-        return run_rclone(conf, "cat", remote + name)
-
-    def write(path, name, immutable):
-        option = "--immutable" if immutable else "--ignore-times"
-        run_rclone(conf, "copyto", option, str(path), remote + name)
-        if read(name) != path.read_bytes():
-            raise ValueError("Uploaded recovery data differs from source")
-
-    index = json.loads(read(INDEX)) if INDEX in entries else {}
-    if set(index) - {"current", "previous"}:
-        raise ValueError("Unexpected recovery index")
-    for name in index.values():
-        if not isinstance(name, str) or not OBJECT.fullmatch(name) or name not in entries:
-            raise ValueError("Missing indexed recovery object")
-        if hashlib.sha256(read(name)).hexdigest() != name[7:-5]:
-            raise ValueError("Indexed recovery object failed verification")
-
-    content = conf.read_bytes()
-    name = "rclone-" + hashlib.sha256(content).hexdigest() + ".conf"
-    current = index.get("current")
-    if current == name:
-        return "verified"
-    with tempfile.TemporaryDirectory(prefix=".rclone-recovery-", dir=work) as directory:
-        candidate = Path(directory) / "rclone.conf"
-        candidate.write_bytes(content)
-        write(candidate, name, immutable=True)
-        if not immutable_object_private(conf, remote, folder, token, name):
-            raise ValueError("Uploaded object could not be checked")
-        updated = {"current": name}
-        if current:
-            updated["previous"] = current
-        candidate.write_text(json.dumps(updated) + "\n")
-        write(candidate, INDEX, immutable=False)
-        if not immutable_object_private(conf, remote, folder, token, INDEX):
-            raise ValueError("Recovery index could not be checked")
-    previous = index.get("previous")
-    if previous and previous not in updated.values():
-        run_rclone(conf, "deletefile", remote + previous)
-    return "verified"
 
 
 def immutable_object_private(conf, remote, folder, token, name):
@@ -131,20 +88,179 @@ def immutable_object_private(conf, remote, folder, token, name):
     return True
 
 
+def registry_bytes(registry):
+    return json.dumps(registry, sort_keys=True).encode() + b"\n"
+
+
+def unpack_bundle(content, password=None):
+    credentials = (lambda _: password) if password else None
+    with reader(io.BytesIO(content), credentials) as (archive, generation):
+        members = archive.infolist()
+        if (
+            not generation or len(members) != len(BUNDLE_MEMBERS)
+            or {entry.filename for entry in members} != BUNDLE_MEMBERS
+            or any(entry.file_size > MAX_METADATA for entry in members)
+        ):
+            raise ValueError("Invalid recovery bundle inventory")
+        keys = archive.read("passwords.json")
+        config = archive.read("rclone.conf")
+    if decode_registry(keys)["active"] != generation:
+        raise ValueError("Recovery bundle generation mismatch")
+    return keys, config
+
+
+def read_remote_bundle(conf, name):
+    content = run_rclone(conf, "cat", "--count", str(BUNDLE_LIMIT + 1), REMOTE + ":" + name)
+    if len(content) > BUNDLE_LIMIT or hashlib.sha256(content).hexdigest() != BUNDLE.fullmatch(name)[1]:
+        raise ValueError("Recovery bundle ciphertext mismatch")
+    return content
+
+
+def publish_bundle(conf, registry_path, *, rotate=False, pin=None):
+    # This transaction runs under the backup lock. All old objects and keys
+    # remain available until reference completeness can be established.
+    location = private_folder(conf)
+    if location is None:
+        raise ValueError("Configure a dedicated owner-only tx3recovery Drive folder")
+    folder, token = location
+    check_permissions(folder, token)
+    pending = registry_path.with_name(registry_path.name + ".pending")
+    current = registry_path.with_name(registry_path.name + ".bundle")
+    active_bytes = protected_read(registry_path) if registry_path.exists() else None
+    if pending.exists():
+        if pin:
+            raise ValueError("Reconcile the pending rotation before pinning a generation")
+        candidate_bytes = protected_read(pending)
+        candidate = decode_registry(candidate_bytes)
+    else:
+        candidate = decode_registry(active_bytes) if active_bytes else None
+        if rotate:
+            password = prompt_password("New backup password: ")
+            if password != prompt_password("Confirm new backup password: "):
+                raise ValueError("Passwords differ")
+            if candidate is None:
+                candidate = {"passwords": {}, "pins": [], "fingerprint_key": secrets.token_hex(32)}
+            if password.decode() in candidate["passwords"].values():
+                raise ValueError("Use a new backup password")
+            generation = secrets.token_hex(16)
+            candidate["active"] = generation
+            candidate["passwords"][generation] = password.decode()
+        if candidate is None:
+            raise ValueError("Initialize backup passwords with --rotate")
+        if pin:
+            if pin not in candidate["passwords"]:
+                raise ValueError("Unknown offline password generation")
+            candidate["pins"] = sorted(set(candidate["pins"]) | {pin})
+        candidate_bytes = registry_bytes(candidate)
+        if candidate_bytes != active_bytes:
+            atomic_private(pending, candidate_bytes)
+
+    generation = candidate["active"]
+    password = key_bytes(candidate["passwords"][generation])
+    config = protected_read(conf)
+    if current.exists():
+        name = protected_read(current, limit=256).decode().strip()
+        if not BUNDLE.fullmatch(name):
+            raise ValueError("Invalid last verified recovery bundle")
+        if not immutable_object_private(conf, REMOTE + ":", folder, token, name):
+            raise ValueError("Previously verified recovery bundle is missing")
+        prior = read_remote_bundle(conf, name)
+        with zipfile.ZipFile(io.BytesIO(prior)) as snapshot:
+            prior_password = key_bytes(candidate["passwords"][zip_generation(snapshot)])
+        if unpack_bundle(prior, prior_password) == (candidate_bytes, config):
+            if candidate_bytes != active_bytes:
+                atomic_private(registry_path, candidate_bytes)
+            pending.unlink(missing_ok=True)
+            return name
+
+    # Only the AES ZIP is stored in this temporary directory. The private
+    # registry remains pending until the ciphertext and ACL are verified.
+    with tempfile.TemporaryDirectory(prefix=".tx3-bundle-", dir=registry_path.parent) as directory:
+        archive = Path(directory) / "recovery.zip"
+        with writer(archive, generation, password) as snapshot:
+            snapshot.writestr("passwords.json", candidate_bytes)
+            snapshot.writestr("rclone.conf", config)
+        ciphertext = archive.read_bytes()
+        if len(ciphertext) > BUNDLE_LIMIT:
+            raise ValueError("Recovery bundle exceeds its size limit")
+        timestamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        name = f"tx3-recovery-{timestamp}-{hashlib.sha256(ciphertext).hexdigest()}.zip"
+        run_rclone(conf, "copyto", "--immutable", str(archive), REMOTE + ":" + name)
+        if not immutable_object_private(conf, REMOTE + ":", folder, token, name):
+            raise ValueError("Uploaded recovery bundle is missing")
+        uploaded = read_remote_bundle(conf, name)
+        if uploaded != ciphertext or unpack_bundle(uploaded, password) != (candidate_bytes, config):
+            raise ValueError("Uploaded recovery bundle did not decrypt to the intended contents")
+    # The new pointer can survive an interruption before activation. Pending
+    # credential history includes both the old and candidate generations.
+    atomic_private(current, (name + "\n").encode())
+    atomic_private(registry_path, candidate_bytes)
+    pending.unlink(missing_ok=True)
+    return name
+
+
+def restore_bundle(path, destination):
+    if path.stat().st_size > BUNDLE_LIMIT:
+        raise ValueError("Recovery bundle exceeds its size limit")
+    with path.open("rb") as source:
+        content = source.read(BUNDLE_LIMIT + 1)
+    if len(content) > BUNDLE_LIMIT:
+        raise ValueError("Recovery bundle exceeds its size limit")
+    name = BUNDLE.fullmatch(path.name)
+    if name is not None and hashlib.sha256(content).hexdigest() != name[1]:
+        raise ValueError("Recovery bundle ciphertext mismatch")
+    keys, config = unpack_bundle(content)
+    # Publish both files together only into a new operator-controlled directory.
+    if os.path.lexists(destination):
+        raise ValueError("Recovery destination already exists")
+    with tempfile.TemporaryDirectory(prefix=".tx3-recovery-", dir=destination.parent) as parent:
+        temporary = Path(parent) / "ready"
+        temporary.mkdir(mode=0o700)
+        atomic_private(temporary / "passwords.json", keys)
+        atomic_private(temporary / "rclone.conf", config)
+        temporary.rename(destination)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("conf", type=Path)
-    parser.add_argument("backup_dir", type=Path)
+    parser.add_argument("conf", type=Path, help="rclone config, or downloaded ZIP with --unpack")
+    parser.add_argument("backup_dir", type=Path, help="backup status directory, or new directory with --unpack")
+    parser.add_argument("--registry", type=Path, default=KEY_FILE)
+    parser.add_argument("--lock", type=Path, default=Path("/run/lock/tx3-backup.lock"))
+    parser.add_argument("--lock-held", action="store_true", help=argparse.SUPPRESS)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--rotate", action="store_true")
+    mode.add_argument("--pin")
+    mode.add_argument("--unpack", action="store_true")
     args = parser.parse_args()
     os.umask(0o077)
     try:
-        state = synchronize(args.conf, args.backup_dir)
-    except (ValueError, OSError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
-        state = "failed"
-    with tempfile.NamedTemporaryFile(mode="w", dir=args.backup_dir, delete=False) as stream:
-        stream.write(json.dumps({"state": state}) + "\n")
-    os.replace(stream.name, args.backup_dir / "rclone-recovery.json")
-    return 1 if state == "failed" else 0
+        if args.unpack:
+            restore_bundle(args.conf, args.backup_dir)
+            return 0
+        if os.geteuid() != 0:
+            raise ValueError("Root is required")
+        protected_read(args.conf)
+        args.registry.parent.mkdir(mode=0o700, exist_ok=True)
+        if args.registry.parent.is_symlink() or args.registry.parent.stat().st_uid != 0:
+            raise ValueError("Credential registry directory must be owned by root")
+        if args.registry.parent.stat().st_mode & 0o077:
+            raise ValueError("Credential registry directory must be owner-only")
+        if args.lock_held:
+            lock = os.fdopen(os.dup(9), "w")
+        else:
+            lock = args.lock.open("a")
+        with lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            name = publish_bundle(args.conf, args.registry, rotate=args.rotate, pin=args.pin)
+            atomic_private(
+                args.backup_dir / "rclone-recovery.json",
+                (json.dumps({"state": "verified", "bundle": name}) + "\n").encode(),
+            )
+    except (ValueError, OSError, RuntimeError, KeyError, TypeError, ImportError, AttributeError,
+            zipfile.BadZipFile, subprocess.SubprocessError):
+        parser.exit(1, "TX3 encrypted recovery bundle operation failed\n")
+    return 0
 
 
 if __name__ == "__main__":

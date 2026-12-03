@@ -29,6 +29,9 @@ HOST = "127.0.0.1:8780"
 ORIGIN = f"http://{HOST}"
 ACTION = "journal-usage"
 SESSION_SECONDS = 1800
+LOGIN_BACKOFF_MAX = 8
+LOGIN_IDLE_RESET = 60
+LOGIN_TRACKED_SOURCES = 256
 STATIC_ROOT = Path(__file__).with_name("static")
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -141,7 +144,7 @@ class Panel(HTTPServer):
         self.sessions = OrderedDict()
         self.jobs = OrderedDict()
         self.executor = ThreadPoolExecutor(max_workers=1)
-        self.next_login = 0
+        self.login_attempts = OrderedDict()
         self.next_password_change = 0
         self.resources = Resources()
         self.snapshot = None
@@ -184,13 +187,15 @@ class Handler(BaseHTTPRequestHandler):
         # Request URLs and headers may contain user-supplied secrets.
         pass
 
-    def reply(self, status, data, cookie=None):
+    def reply(self, status, data, cookie=None, retry_after=None):
         body = json.dumps(data).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if retry_after is not None:
+            self.send_header("Retry-After", str(retry_after))
         if cookie:
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
@@ -214,8 +219,11 @@ class Handler(BaseHTTPRequestHandler):
         return 'https://' + self.server.proxy_host if self.proxy_request() else self.server.origin
 
     def session(self):
+        headers = self.headers.get_all("Cookie", [])
+        if len(headers) != 1:
+            return None, None
         try:
-            cookie = SimpleCookie(self.headers.get("Cookie", ""))
+            cookie = SimpleCookie(headers[0])
             token = cookie["tx3_session"].value
         except (CookieError, KeyError):
             return None, None
@@ -234,7 +242,14 @@ class Handler(BaseHTTPRequestHandler):
                 len(length) != 1 or not re.fullmatch(r"[0-9]{1,4}", length[0]) or
                 not 0 < int(length[0]) <= 1024):
             raise ValueError
-        data = json.loads(self.rfile.read(int(length[0])))
+        size = int(length[0])
+        raw = self.rfile.read(size)
+        if len(raw) != size:
+            raise ValueError
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except RecursionError as error:
+            raise ValueError from error
         if not isinstance(data, dict):
             raise ValueError
         return data
@@ -361,6 +376,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reject(503)
         panel.check_password = verifier(credential)
         panel.sessions.clear()
+        panel.login_attempts.clear()
         logging.info("panel password changed")
         self.reply(200, {}, self.cookie("", 0))
 
@@ -368,20 +384,46 @@ class Handler(BaseHTTPRequestHandler):
         secure = "; Secure" if self.server.secure or self.proxy_request() else ""
         return f"tx3_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
 
+    def login_source(self):
+        if self.proxy_request():
+            # Serve removes incoming Tailscale identity headers and sets the verified login
+            # for user-owned nodes. Keep tagged/identity-less nodes in a separate bucket.
+            identity = self.headers.get_all("Tailscale-User-Login", [])
+            if len(identity) == 1 and re.fullmatch(r"[!-~]{1,256}", identity[0]):
+                return ("serve", identity[0].lower())
+            return ("serve", None)
+        return ("direct", self.client_address[0])
+
     def login(self):
+        attempts = self.server.panel.login_attempts
+        source = self.login_source()
         now = time.monotonic()
-        if now < self.server.panel.next_login:
-            return self.reject(429)
-        self.server.panel.next_login = now + 1
+        previous = attempts.get(source)
+        if previous and now < previous[1]:
+            retry_after = max(1, int(previous[1] - now + 0.999))
+            return self.reply(429, {"error": HTTPStatus(429).phrase}, retry_after=retry_after)
         try:
             data = self.body()
         except (ValueError, TimeoutError):
             return self.reject(400)
         password = data.get("password")
-        if (set(data) != {"password"} or not isinstance(password, str) or
-                not self.server.panel.check_password(password.encode("utf-8", errors="replace"))):
+        if set(data) != {"password"} or not isinstance(password, str):
+            return self.reject(400)
+        try:
+            candidate = password.encode("utf-8")
+        except UnicodeEncodeError:
+            return self.reject(400)
+        if not self.server.panel.check_password(candidate):
+            delay = 1
+            if previous and now - previous[1] < LOGIN_IDLE_RESET:
+                delay = min(previous[0] * 2, LOGIN_BACKOFF_MAX)
+            attempts[source] = (delay, time.monotonic() + delay)
+            attempts.move_to_end(source)
+            if len(attempts) > LOGIN_TRACKED_SOURCES:
+                attempts.popitem(last=False)
             logging.info("login denied")
             return self.reject(401)
+        attempts.pop(source, None)
         old, _ = self.session()
         self.server.panel.sessions.pop(old, None)
         sessions = self.server.panel.sessions

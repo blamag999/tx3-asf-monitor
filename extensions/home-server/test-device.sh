@@ -2,13 +2,14 @@
 set -Eeuo pipefail
 unit=AdGuardHome.service
 fw_unit=tx3-adguard-firewall.service
-dns_host=192.168.31.11
+dns_host=${1:?Usage: sudo bash test-device.sh TX3_PRIVATE_IPV4}
 dns_port=53
 web_port=3003
 
 systemctl is-active --quiet "$unit"
 systemctl is-active --quiet "$fw_unit"
-iptables -w 5 -S TX3_ADGUARD >/dev/null
+iptables -w 5 -t mangle -C INPUT -j TX3_DNS
+ip6tables -w 5 -t mangle -C INPUT -j TX3_DNS
 
 if command -v dig >/dev/null 2>&1; then
   query() { dig @"$dns_host" -p "$dns_port" +time=2 +tries=1 "$@"; }
@@ -32,4 +33,4 @@ for port in (dns_port, web_port):
 PY
 
 systemctl show "$unit" -p ActiveState -p MemoryCurrent -p MemoryPeak -p CPUUsageNSec
-echo 'PASS: AdGuard Home service, TX3_ADGUARD firewall, DNS :53 and Web UI :3003 verified'
+echo 'PASS: AdGuard Home service, TX3_DNS IPv4 and IPv6 hooks, DNS :53 and Web UI :3003 verified'

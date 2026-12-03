@@ -26,6 +26,15 @@ class AdGuardRestoreTest(unittest.TestCase):
             "usr/local/sbin/tx3-adguard-firewall": "#!/bin/sh\n",
         }.items():
             self.write(self.stage / name, data)
+        self.trusted = self.root / "trusted"
+        self.write(self.trusted / "firewall.sh", "#!/bin/sh\n# trusted firewall\n")
+        self.write(self.trusted / "tx3-adguard-firewall.service", "[Unit]\n# trusted unit\n")
+        self.write(self.trusted / "AdGuardHome.service.d/firewall.conf", "[Unit]\n")
+        firewall_config = self.write(
+            self.root / "etc/tx3-adguard-firewall.conf",
+            "TX3_LAN_IF=eth0\nTX3_ROUTER_IPV4=192.0.2.1\n",
+        )
+        firewall_config.chmod(0o600)
         self.write(self.root / "opt/AdGuardHome/AdGuardHome", "old binary\n")
         release = self.root / "release.tar.gz"
         payload = b"#!/bin/sh\necho 'AdGuard Home, version v1.0.1'\n"
@@ -83,7 +92,7 @@ exec /usr/bin/install "${args[@]}"
 
     def run_restore(self, fail=False):
         return subprocess.run(
-            ["bash", str(self.script), str(self.stage)],
+            ["bash", str(self.script), str(self.stage), str(self.trusted)],
             env=self.env | {"FAIL_START": "1" if fail else "0"},
             capture_output=True, text=True, timeout=15,
         )
@@ -93,6 +102,7 @@ exec /usr/bin/install "${args[@]}"
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         yaml = self.root / "opt/AdGuardHome/AdGuardHome.yaml"
         self.assertEqual(yaml.stat().st_mode & 0o777, 0o600)
+        self.assertIn("trusted firewall", (self.root / "usr/local/sbin/tx3-adguard-firewall").read_text())
         calls = (self.root / "calls").read_text()
         self.assertLess(calls.index("start tx3-adguard-firewall.service"),
                         calls.index("start AdGuardHome.service"))

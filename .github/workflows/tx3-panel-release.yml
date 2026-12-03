@@ -82,7 +82,17 @@ jobs:
           python3 -B -m unittest discover -s backup/tests -v
           (cd monitor && python3 -B -m unittest discover -s tests -v && node --test tests/ingestion.js)
 
-      - name: Package and sign
+      - name: Build and validate candidate
+        if: steps.version.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/tx3-release"
+          bash .github/build-release.sh "$GITHUB_SHA" "$TAG" "$RUNNER_TEMP/tx3-release"
+          python3 -B .github/check-release.py "$GITHUB_SHA" "$TAG" "$RUNNER_TEMP/tx3-release"
+
+      - name: Sign validated candidate
         if: steps.version.outputs.publish == 'true'
         env:
           TAG: ${{ steps.version.outputs.tag }}
@@ -104,40 +114,15 @@ jobs:
             echo "::error::Signing key does not match the TX3 public key fingerprint."
             exit 1
           fi
-          if [[ "$TAG" == recovery-v* ]]; then
-            asset="$RUNNER_TEMP/tx3-$TAG.tar.gz"
-            git archive --format=tar.gz --output="$asset" "$GITHUB_SHA" backup/ recovery/ docs/07-RECOVERY.md
-            assets=("$asset")
-          elif [[ "$TAG" == panel-v1.2.1 ]]; then
-            asset="$RUNNER_TEMP/tx3-suite-$TAG.tar.gz"
-            git archive --format=tar.gz --output="$asset" "$GITHUB_SHA" \
-              control-panel/ backup/ recovery/ monitor/ docs/07-RECOVERY.md
-            assets=("$asset")
-          elif [[ "$TAG" == panel-v1.2.2 ]]; then
-            asset="$RUNNER_TEMP/tx3-control-$TAG.tar.gz"
-            bash recovery/package-panel-suite.sh "$GITHUB_SHA" "$asset"
-            assets=("$asset")
-          else
-            asset="$RUNNER_TEMP/tx3-control-$TAG.tar.gz"
-            suite_asset="$RUNNER_TEMP/tx3-suite-$TAG.tar.gz"
-            stage=$(mktemp -d)
-            git archive "$GITHUB_SHA" control-panel/ monitor/ | tar -x -C "$stage"
-            mkdir -p "$stage/control-panel/modules"
-            mv "$stage/monitor" "$stage/control-panel/modules/monitor"
-            tar -czf "$asset" -C "$stage" control-panel
-            rm -rf "$stage"
-            git archive --format=tar.gz --output="$suite_asset" "$GITHUB_SHA" \
-              tx3-install.sh control-panel/ backup/ recovery/ monitor/ extensions/home-server/ docs/07-RECOVERY.md
-            assets=("$asset" "$suite_asset")
-          fi
-          sig_files=()
+          shopt -s nullglob
+          assets=("$RUNNER_TEMP/tx3-release/"*.tar.gz)
+          (( ${#assets[@]} > 0 ))
           for item in "${assets[@]}"; do
             openssl dgst -sha256 -sign "$keydir/private.pem" -out "$item.sig" "$item"
             openssl dgst -sha256 -verify "$keydir/public.pem" -signature "$item.sig" "$item"
-            sig_files+=("$item" "$item.sig")
           done
-          cp "$keydir/public.pem" "$RUNNER_TEMP/tx3-release.pub"
-          cd "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/tx3-release"
+          cp "$keydir/public.pem" "$RUNNER_TEMP/tx3-release/tx3-release.pub"
           sha256sum "${assets[@]##*/}" > "tx3-$TAG.sha256"
           sha256sum --check "tx3-$TAG.sha256"
 
@@ -150,22 +135,22 @@ jobs:
         run: |
           title="TX3 Control Panel ${TAG#panel-}"
           if [[ "$TAG" == recovery-v* ]]; then
-            upload=("$RUNNER_TEMP/tx3-$TAG.tar.gz" "$RUNNER_TEMP/tx3-$TAG.tar.gz.sig")
+            upload=("$RUNNER_TEMP/tx3-release/tx3-$TAG.tar.gz" "$RUNNER_TEMP/tx3-release/tx3-$TAG.tar.gz.sig")
             latest=false
             title="TX3 Recovery ${TAG#recovery-}"
           elif [[ "$TAG" == panel-v1.2.1 ]]; then
-            upload=("$RUNNER_TEMP/tx3-suite-$TAG.tar.gz" "$RUNNER_TEMP/tx3-suite-$TAG.tar.gz.sig")
+            upload=("$RUNNER_TEMP/tx3-release/tx3-suite-$TAG.tar.gz" "$RUNNER_TEMP/tx3-release/tx3-suite-$TAG.tar.gz.sig")
             latest=false
           elif [[ "$TAG" == panel-v1.2.2 ]]; then
-            upload=("$RUNNER_TEMP/tx3-control-$TAG.tar.gz" "$RUNNER_TEMP/tx3-control-$TAG.tar.gz.sig")
+            upload=("$RUNNER_TEMP/tx3-release/tx3-control-$TAG.tar.gz" "$RUNNER_TEMP/tx3-release/tx3-control-$TAG.tar.gz.sig")
             latest=true
           else
             upload=(
-              "$RUNNER_TEMP/tx3-control-$TAG.tar.gz" "$RUNNER_TEMP/tx3-control-$TAG.tar.gz.sig"
-              "$RUNNER_TEMP/tx3-suite-$TAG.tar.gz" "$RUNNER_TEMP/tx3-suite-$TAG.tar.gz.sig"
+              "$RUNNER_TEMP/tx3-release/tx3-control-$TAG.tar.gz" "$RUNNER_TEMP/tx3-release/tx3-control-$TAG.tar.gz.sig"
+              "$RUNNER_TEMP/tx3-release/tx3-suite-$TAG.tar.gz" "$RUNNER_TEMP/tx3-release/tx3-suite-$TAG.tar.gz.sig"
             )
             latest=true
           fi
           gh release create "$TAG" "${upload[@]}" \
-            "$RUNNER_TEMP/tx3-$TAG.sha256" "$RUNNER_TEMP/tx3-release.pub" --repo "$GITHUB_REPOSITORY" \
+            "$RUNNER_TEMP/tx3-release/tx3-$TAG.sha256" "$RUNNER_TEMP/tx3-release/tx3-release.pub" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" "--latest=$latest" --title "$title" --generate-notes

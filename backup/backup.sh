@@ -2,12 +2,12 @@
 set -Eeuo pipefail
 umask 077
 DIR=${TX3_BACKUP_DIR:-/var/backups/tx3}
-fallback_conf=/home/hung/.config/rclone/rclone.conf
-if [[ -r /etc/tx3-backup/rclone.conf ]]; then fallback_conf=/etc/tx3-backup/rclone.conf; fi
-CONF=${TX3_RCLONE_CONF:-$fallback_conf}
-BASE=${TX3_BASELINE:-tx3-2026-12-02_030000.tar.gz}
-BASE_LEGACY=tx3-2026-12-02_030000.tar.gz
-BASE_LEGACY_SHA=bd2c440f8de3ae5db05dd93852e0b24454a104eca1d7186c9927139fca927841
+CONF=${TX3_RCLONE_CONF:-/etc/tx3-backup/rclone.conf}
+BASE=${TX3_BASELINE:-}
+BASE_SHA=${TX3_BASELINE_SHA256:-}
+KEYS=${TX3_PASSWORD_REGISTRY:-/etc/tx3-backup/passwords.json}
+script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
+aes_python=${TX3_BACKUP_PYTHON:-/opt/tx3-backup-aes/pyzipper-0.4.0-pycryptodomex-3.24.2/bin/python}
 MODE=${1:-backup}
 case "$MODE" in backup|sync|verify|request|queued) ;; *) echo "Usage: $0 [backup|sync|verify|request|queued]" >&2; exit 2;; esac
 [[ $# -le 1 ]] || exit 2
@@ -38,13 +38,14 @@ PRUNE=${TX3_PRUNE:-1}
 [[ "$PRUNE" == 0 || "$PRUNE" == 1 ]] || exit 2
 exec 9>"${TX3_LOCK:-/run/lock/tx3-backup.lock}"
 flock -w "${TX3_LOCK_WAIT:-0}" 9 || { echo "TX3 backup lock is busy" >&2; exit 1; }
-test -r "$CONF"
-if [[ -e "$DIR/$BASE" ]]; then
-    test -f "$DIR/$BASE"
-    test ! -L "$DIR/$BASE"
-    if [[ "$BASE" == "$BASE_LEGACY" ]]; then
-        echo "$BASE_LEGACY_SHA  $DIR/$BASE" | sha256sum -c -
-    fi
+# rclone can refresh its token, so keep the config owner-writeable.
+[[ -f $CONF && ! -L $CONF && -O $CONF && $(stat -c '%a' "$CONF") == 600 ]] ||
+    { echo "rclone config must be an owner-only regular file (mode 600)" >&2; exit 1; }
+if [[ -n "$BASE$BASE_SHA" ]]; then
+    [[ "$BASE" =~ ^tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.(zip|tar\.gz)$ &&
+        "$BASE_SHA" =~ ^[0-9a-f]{64}$ ]] || exit 1
+    [[ -f "$DIR/$BASE" && ! -L "$DIR/$BASE" ]]
+    printf '%s  %s\n' "$BASE_SHA" "$DIR/$BASE" | sha256sum -c --status
 fi
 
 R=(rclone --config "$CONF" --tpslimit 1 --tpslimit-burst 1 --retries 3 --retries-sleep 60s --low-level-retries 5 --contimeout 15s --timeout 60s)
@@ -133,7 +134,9 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 if [[ "$MODE" == backup ]]; then
-    registry=$(dirname -- "$0")/registry.json
+    # Verify that a standalone recovery copy is ready before stopping services.
+    "$aes_python" "$script_dir/rclone-recovery.py" "$CONF" "$DIR" --registry "$KEYS" --lock-held
+    registry="$script_dir/registry.json"
     paths=$(python3 - "$registry" <<'REGISTRY'
 import json
 import re
@@ -228,19 +231,32 @@ MANIFEST
     if [[ "$adguard_state" == active ]]; then D=1; systemctl stop AdGuardHome.service; fi
     if [[ "$vnstat_state" == active ]]; then V=1; systemctl stop vnstat.service; fi
 
-    python3 - "/" "$TMP" "$META" "${files[@]}" <<'ZIPBACKUP'
+    fingerprint=$("$aes_python" - "/" "$TMP" "$META" "$KEYS" "$script_dir" "${files[@]}" <<'ZIPBACKUP'
 import fnmatch
 import hashlib
+import hmac
+import json
 import os
 from pathlib import Path, PurePosixPath
-import stat
 import sys
-import zipfile
 
 root = Path(sys.argv[1])
 out_zip = Path(sys.argv[2])
 meta_dir = Path(sys.argv[3])
-req_paths = sys.argv[4:]
+sys.path.insert(0, sys.argv[5])
+from aes_archive import add_file, key_bytes, read_registry, verify, writer
+
+keys = read_registry(Path(sys.argv[4]))
+generation = keys["active"]
+req_paths = sys.argv[6:]
+fingerprint = hmac.new(bytes.fromhex(keys["fingerprint_key"]), digestmod=hashlib.sha256)
+fingerprint.update(generation.encode())
+for name in ("manifest.json", "registry.json"):
+    data = json.loads((meta_dir / ".tx3" / name).read_text(encoding="utf-8"))
+    if name == "manifest.json":
+        del data["created_at"]
+        del data["archive"]
+    fingerprint.update(json.dumps(data, sort_keys=True, separators=(",", ":")).encode())
 
 SENSITIVE_OR_BINARY = {
     "etc/tx3-panel/panel-password",
@@ -249,10 +265,11 @@ SENSITIVE_OR_BINARY = {
     "opt/asf/ArchiSteamFarm",
     "opt/AdGuardHome/AdGuardHome",
     "opt/asf/config/logs",
+    "etc/tx3-backup/passwords.json",
 }
 
 def is_excluded(rel_posix: str, name: str) -> bool:
-    if name == "__pycache__" or name == "rclone.conf":
+    if name in {"__pycache__", "rclone.conf", "tx3-release.key", "tx3-release.pem"}:
         return True
     if fnmatch.fnmatch(name, "*.pyc") or fnmatch.fnmatch(name, "*.log"):
         return True
@@ -264,35 +281,34 @@ def is_excluded(rel_posix: str, name: str) -> bool:
 seen_entries = set()
 inventory_lines = []
 
-def write_dir_entry(zf: zipfile.ZipFile, arcname: str, st_mode: int):
+def record_mode(name, mode, digest=None):
+    if any(ord(character) < 32 for character in name):
+        raise ValueError("Invalid control character in backup path")
+    fingerprint.update(json.dumps([name, mode & 0o777, digest]).encode())
+
+
+def write_dir_entry(zf, arcname, st_mode):
     arc_dir = arcname.rstrip("/") + "/"
     if arc_dir in seen_entries:
         return
     seen_entries.add(arc_dir)
-    info = zipfile.ZipInfo(arc_dir)
+    info = zf.zipinfo_cls(arc_dir)
     info.external_attr = ((st_mode & 0xFFFF) << 16) | 0x10
-    zf.writestr(info, b"")
+    zf.writestr(info, b"", compress_type=zf.compression, compresslevel=zf.compresslevel)
+    record_mode(arc_dir, st_mode)
 
-def write_file_entry(zf: zipfile.ZipFile, src: Path, arcname: str, record_sha: bool):
+
+def write_file_entry(zf, src, arcname, record_sha):
     if arcname in seen_entries:
         return
     seen_entries.add(arcname)
-    st = src.lstat()
-    info = zipfile.ZipInfo.from_file(src, arcname)
-    info.external_attr = (st.st_mode & 0xFFFF) << 16
-    h = hashlib.sha256()
-    with src.open("rb") as f, zf.open(info, "w") as dst:
-        while True:
-            chunk = f.read(1024 * 1024)
-            if not chunk:
-                break
-            if record_sha:
-                h.update(chunk)
-            dst.write(chunk)
+    digest = add_file(zf, src, arcname)
     if record_sha:
-        inventory_lines.append((arcname, h.hexdigest()))
+        inventory_lines.append((arcname, digest))
+        record_mode(arcname, src.stat().st_mode, digest)
 
-with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+
+with writer(out_zip, generation, key_bytes(keys["passwords"][generation])) as zf:
     for rel in req_paths:
         rel_clean = PurePosixPath(rel).as_posix().strip("/")
         if is_excluded(rel_clean, PurePosixPath(rel_clean).name):
@@ -331,30 +347,43 @@ with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslev
     for fn in sorted(("manifest.json", "registry.json", "inventory.sha256")):
         write_file_entry(zf, tx3_dir / fn, f".tx3/{fn}", record_sha=False)
 
-with zipfile.ZipFile(out_zip, "r") as zf:
-    bad = zf.testzip()
-    if bad is not None:
-        sys.exit(f"Local ZIP verification failed on entry: {bad}")
+verify(out_zip, Path(sys.argv[4]))
+print(fingerprint.hexdigest())
 ZIPBACKUP
-
-    mv -T -- "$TMP" "$FILE"
+    )
+    # Hash the candidate's ciphertext before publishing the dedup pointer.
+    # A missing or changed prior archive forces a fresh archive.
+    digest=$(sha256sum -- "$TMP")
+    cache="$DIR/.last-aes-snapshot"
+    prior_fingerprint= prior_name= prior_digest=
+    if [[ -f "$cache" && ! -L "$cache" && -O "$cache" &&
+          $(stat -c '%a' "$cache") == 600 ]]; then
+        read -r prior_fingerprint prior_name prior_digest < "$cache" || true
+    fi
+    if [[ "$fingerprint" == "$prior_fingerprint" &&
+          "$prior_name" =~ ^tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.zip$ &&
+          "$prior_digest" =~ ^[0-9a-f]{64}$ &&
+          -f "$DIR/$prior_name" && ! -L "$DIR/$prior_name" ]] &&
+        printf '%s  %s\n' "$prior_digest" "$DIR/$prior_name" | sha256sum -c --status; then
+        rm -- "$TMP"
+    else
+        mv -T -- "$TMP" "$FILE"
+        TMP=$(mktemp "$DIR/.dedup.XXXXXX")
+        printf '%s %s %s\n' "$fingerprint" "${FILE##*/}" "${digest%% *}" > "$TMP"
+        mv -T -- "$TMP" "$cache"
+    fi
     TMP=
     restore
 fi
 
 verify_local_archive() {
-    local path=$1
-    if [[ "$path" == *.zip ]]; then
-        python3 - "$path" <<'VERIFYZIP'
-import sys, zipfile
-with zipfile.ZipFile(sys.argv[1], "r") as zf:
-    bad = zf.testzip()
-    if bad is not None:
-        sys.exit(f"Corrupt ZIP entry {bad} in {sys.argv[1]}")
-VERIFYZIP
+    local path=$1 name=$2
+    if [[ "$name" == *.zip ]]; then
+        "$aes_python" "$script_dir/aes_archive.py" verify "$path" --registry "$KEYS"
     else
-        gzip -t -- "$path"
-        tar -tzf "$path" >/dev/null
+        gzip -t -- "$path" || return
+        tar -tzf "$path" >/dev/null || return
+        echo legacy
     fi
 }
 
@@ -385,12 +414,13 @@ print(*sorted(names, reverse=True), sep="\n")
 
 export LC_ALL=C
 shopt -s nullglob
+declare -A kinds=()
 local_names=()
 for p in "$DIR"/tx3-*.zip "$DIR"/tx3-*.tar.gz; do
     n=${p##*/}
     [[ "$n" =~ ^tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.(zip|tar\.gz)$ ]] || continue
     [[ -f "$p" && ! -L "$p" ]] || exit 1
-    verify_local_archive "$p"
+    kinds["$n"]=$(verify_local_archive "$p" "$n")
     local_names+=("$n")
 done
 if (( ${#local_names[@]} > 0 )); then
@@ -404,7 +434,7 @@ fi
 remote_inventory=$(inventory_remote "$DRIVE_REMOTE" "$require_drive_base")
 if [[ "$MODE" != verify ]]; then
     for n in "${local_names[@]}"; do
-        if [[ "$n" == *.zip ]]; then
+        if [[ "${kinds[$n]}" != legacy ]]; then
             "${R[@]}" copyto --immutable "$DIR/$n" "$DRIVE_REMOTE$n"
         fi
     done
@@ -414,7 +444,10 @@ fi
 declare -A verified=() digests=()
 for n in "${local_names[@]}"; do
     if [[ "$n" == *.zip ]]; then
-        grep -Fxq -- "$n" <<< "$remote_inventory"
+        if ! grep -Fxq -- "$n" <<< "$remote_inventory"; then
+            [[ "${kinds[$n]}" == legacy ]] && continue
+            exit 1
+        fi
         "${R[@]}" cat "$DRIVE_REMOTE$n" | cmp - "$DIR/$n"
         verified["$n"]=1
         if [[ $MODE == backup ]]; then
@@ -440,8 +473,15 @@ for n in "${remote_names[@]}"; do
     clean_remote_names+=("$n")
     if [[ -n "${verified[$n]:-}" ]]; then continue; fi
     TMP=$(mktemp "$DIR/.verify.XXXXXX")
-    "${R[@]}" cat "$DRIVE_REMOTE$n" > "$TMP"
-    verify_local_archive "$TMP"
+    free=$(df -PB1 -- "$DIR" | awk 'END {print $4}')
+    limit=$((16 * 1024 * 1024 * 1024))
+    if (( free - 64 * 1024 * 1024 < limit )); then
+        limit=$((free - 64 * 1024 * 1024))
+    fi
+    (( limit > 0 ))
+    "${R[@]}" cat --count "$((limit + 1))" "$DRIVE_REMOTE$n" > "$TMP"
+    (( $(stat -c '%s' "$TMP") <= limit ))
+    kinds["$n"]=$(verify_local_archive "$TMP" "$n")
     verified["$n"]=1
     if [[ $MODE == backup ]]; then
         hash=$(sha256sum -- "$TMP")
@@ -483,11 +523,6 @@ STATUS
     mv -T -- "$TMP" "$DIR/status.json"
     TMP=
 }
-recovery_sync=$(dirname -- "$0")/rclone-recovery.py
-if [[ "$MODE" == backup && -f "$recovery_sync" ]]; then
-    python3 "$recovery_sync" "$CONF" "$DIR" ||
-        { echo "Rclone recovery copy failed. Check Drive folder permissions and OAuth." >&2; exit 1; }
-fi
 if [[ "$MODE" == verify || "$PRUNE" == 0 ]]; then
     publish_status "${remote_names[@]}"
     COMPLETED=1
@@ -497,7 +532,7 @@ fi
 
 count=0
 for n in "${local_names[@]}"; do
-    [[ "$n" == "$BASE" ]] && continue
+    [[ "$n" == "$BASE" || "${kinds[$n]}" == legacy ]] && continue
     [[ -n "${verified[$n]:-}" ]] || continue
     count=$((count+1))
     if (( count > 2 )); then rm -- "$DIR/$n"; fi
@@ -512,6 +547,10 @@ done
 count=0
 for n in "${remote_names[@]}"; do
     [[ "$n" == "$BASE" ]] && continue
+    if [[ "${kinds[$n]}" == legacy ]]; then
+        retained_cloud+=("$n")
+        continue
+    fi
     count=$((count+1))
     if (( count > 3 )) && [[ ! -e "$DIR/$n" && ! -L "$DIR/$n" ]] && [[ -n "${verified[$n]:-}" ]]; then
         "${R[@]}" deletefile "$DRIVE_REMOTE$n"

@@ -101,6 +101,25 @@ class AdGuardTest(unittest.TestCase):
         self.assertEqual(summary["latency_ms"], 4.25)
         self.assertEqual(summary["web_url"], "http://192.168.31.11:3003")
 
+    def test_invalid_metrics_and_nonlocal_endpoint(self):
+        config = {"url": "http://127.0.0.1:3003", "web_url": "http://127.0.0.1:3003",
+                  "username": "test", "password": "fixture"}
+        stats = {"num_dns_queries": float("inf"), "num_blocked_filtering": 2 ** 53,
+                 "avg_processing_time": float("nan")}
+        with patch.object(adguard, "unit_state"), patch.object(adguard, "_get_json", side_effect=[{}, stats]):
+            summary = adguard.fetch_summary(config)
+        self.assertTrue(summary["api_ok"])
+        for key in ("queries", "blocked", "blocked_percent", "latency_ms"):
+            self.assertIsNone(summary[key])
+        config["url"] = "https://example.test:3003"
+        with patch.object(adguard, "unit_state"), patch.object(adguard, "_get_json") as get:
+            self.assertFalse(adguard.fetch_summary(config)["api_ok"])
+            get.assert_not_called()
+
+    def test_declines_redirect_callback(self):
+        handler = adguard.NoRedirects()
+        self.assertIsNone(handler.redirect_request(None, None, 302, None, {}, "https://example.test/"))
+
     def test_auth_failure_sets_api_ok_false_without_leaking(self):
         server = HTTPServer(("127.0.0.1", 0), _MockAdGuardHandler)
         self.addCleanup(server.server_close)

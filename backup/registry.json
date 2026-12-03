@@ -77,7 +77,6 @@
       "required": [],
       "optional": [
         "etc/ssh/sshd_config.d",
-        "home/hung/.ssh/authorized_keys",
         "etc/systemd/resolved.conf.d",
         "etc/hostname",
         "etc/hosts"

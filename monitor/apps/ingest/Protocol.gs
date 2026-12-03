@@ -6,6 +6,7 @@ function keys_(o, keys) {
   check_(Object.keys(o).length === keys.length && keys.every(k => Object.hasOwnProperty.call(o,k)));
 }
 function nullable_(x, test) { return x === null || test(x); }
+function array_(max) { return x => Array.isArray(x) && x.length <= max; }
 function count_(x) { return Number.isSafeInteger(x) && x >= 0; }
 function label_(x) {
   return typeof x === 'string' && x.length <= 512 && !/[\x00-\x1f]/.test(x)
@@ -21,16 +22,16 @@ function sample_(s, e, now) {
   if(Object.hasOwnProperty.call(s.metrics,'dnsAvailable'))check_([0,1].includes(s.metrics.dnsAvailable));
   METRICS.forEach(k => check_(nullable_(s.metrics[k], n => Number.isFinite(n) && (k==='temp'||n>=0))));
   keys_(s.asf,['Version','ProcessStartTime','bots']);
-  check_(nullable_(s.asf.Version,x=>typeof x==='string' && /^\d+(\.\d+){2,3}$/.test(x)));
-  check_(nullable_(s.asf.ProcessStartTime,x=>typeof x==='string' && /^\d{4}-\d\d-\d\dT[\d:.+Z-]+$/.test(x)));
-  check_(nullable_(s.asf.bots,Array.isArray));
+  check_(nullable_(s.asf.Version,x=>typeof x==='string' && x.length<=32 && /^\d+(\.\d+){2,3}$/.test(x)));
+  check_(nullable_(s.asf.ProcessStartTime,x=>typeof x==='string' && x.length<=64 && /^\d{4}-\d\d-\d\dT[\d:.+Z-]+$/.test(x)));
+  check_(nullable_(s.asf.bots,array_(256)));
   (s.asf.bots||[]).forEach(b=>{
     keys_(b,['BotName','IsConnectedAndLoggedOn','NowFarming','Paused','CurrentGamesFarming','GamesToFarm','TimeRemaining','remaining']);
-    check_(nullable_(b.BotName,label_) && nullable_(b.TimeRemaining,x=>typeof x==='string' && /^[\d.:]+$/.test(x)));
+    check_(nullable_(b.BotName,label_) && nullable_(b.TimeRemaining,x=>typeof x==='string' && x.length<=32 && /^[\d.:]+$/.test(x)));
     ['IsConnectedAndLoggedOn','NowFarming','Paused'].forEach(k=>check_(nullable_(b[k],x=>typeof x==='boolean')));
     const cards=new Map();
     ['GamesToFarm','CurrentGamesFarming'].forEach(k=>{
-      check_(nullable_(b[k],Array.isArray));
+      check_(nullable_(b[k],array_(512)));
       (b[k]||[]).forEach(g=>{
         keys_(g,['AppID','GameName','CardsRemaining','HoursPlayed']);
         check_(count_(g.AppID) && nullable_(g.GameName,label_) && nullable_(g.CardsRemaining,count_)
@@ -39,8 +40,9 @@ function sample_(s, e, now) {
       });
     });
     const counts=Array.from(cards.values());
-    check_(b.remaining === (b.GamesToFarm && b.CurrentGamesFarming && counts.every(count_) ?
-      counts.reduce((a,n)=>a+n,0) : null));
+    const remaining=b.GamesToFarm && b.CurrentGamesFarming && counts.every(count_) ?
+      counts.reduce((a,n)=>a+n,0) : null;
+    check_(b.remaining === (count_(remaining) ? remaining : null));
   });
 }
 function verify_(e, now, secret) {

@@ -116,3 +116,40 @@ sudo tailscale serve --https=8444 off
 ```
 
 Không chạy serve reset vì sẽ xóa các cấu hình khác. Không cần mở port router, reboot hay thay đổi DNS. Không đưa IP, hostname, tài khoản thật, authkey hoặc output status chưa che thông tin vào repo.
+
+## 6. Staged network hardening
+
+Activate on TX3 only after recovery readiness and owner authorization. Capture effective SSH settings, listening ports, the LAN management source CIDRs and interface, and the IPv4/IPv6 mangle and filter rules privately. Confirm iptables-nft, a local console or independent LAN rescue session, and working non-root sudo. Keep the original session open through reconnect checks.
+
+The DNS service inserts `TX3_DNS` at the top of each mangle INPUT chain, before the filter table and `ts-input`. It permits the configured IPv4 router on the discovered LAN interface and loopback for local resolvers. Other interfaces and IPv6 clients cannot reach local TCP/UDP 53. `install-lan.sh TX3_PRIVATE_IPV4 ROUTER_PRIVATE_IPV4 --activate-lan` refreshes the DNS rules only after verifying the existing listener and replaces the legacy IPv4 jump after the new guards are in place. For rollback, confirm the router is on its approved fallback, then run `sudo bash stop-lan.sh` from the extension directory. Confirm fallback resolution before any reactivation.
+
+The management service owns a separate `TX3_MGMT` mangle INPUT chain for TCP 22, 1242, 3003 and 8780. Use only after checking these ports against `sudo ss -lntup`. Loopback, `tailscale0`, and explicitly scoped LAN traffic return to normal filtering. Forwarded packets, Tailscale transport and Serve listeners continue through their existing paths. The service stays active during AdGuard changes.
+
+For initial installation, run from the verified checkout. The rollback command applies to an initially inactive service. On updates, retain the previous root-only config and test the restoration procedure before arming rollback.
+
+```sh
+sudo install -m 0755 extensions/home-server/firewall.sh /usr/local/sbin/tx3-network-firewall
+sudo install -m 0644 extensions/home-server/tx3-management-firewall.service /etc/systemd/system/
+sudo install -m 0600 /dev/null /etc/tx3-management-firewall.conf
+sudoedit /etc/tx3-management-firewall.conf
+sudo systemd-analyze verify /etc/systemd/system/tx3-management-firewall.service
+sudo systemctl daemon-reload
+sudo systemd-run --unit=tx3-management-rollback --on-active=5min /usr/bin/systemctl stop tx3-management-firewall.service
+sudo systemctl start tx3-management-firewall.service
+```
+
+Set `TX3_LAN_IF` and `TX3_MANAGEMENT_IPV4` to the verified interface and rescue source CIDR. Set `TX3_MANAGEMENT_IPV6` only if a verified IPv6 LAN rescue source CIDR needs access. Leaving it unset keeps IPv6 management access through loopback and tailnet.
+
+From separate sessions, check LAN rescue, tailnet SSH with password and key, TCP forwarding, the three Serve endpoints, and subnet forwarding. Check that untrusted sources cannot connect to the managed ports. Confirm router TCP/UDP DNS, direct DNS denial from LAN and tailnet including via the advertised LAN subnet, and IPv6 DNS denial where available. Confirm fallback, recovery and watchdog behavior through the existing router test path. Restart tailscaled and verify reconnects and a single owned INPUT jump per chain in each family. After successful reconnects, stop `tx3-management-rollback.timer` and then enable `tx3-management-firewall.service`. With local console access available, reboot and repeat the key checks. If access fails on reboot, disable and stop the management service from the console.
+
+Disable OpenSSH X11 forwarding separately and check effective SSH settings with `sshd -T` for both LAN and tailnet connection contexts. The following activation assumes the dedicated drop-in path is absent. The independent timer removes just that drop-in and reloads SSH.
+
+```sh
+sudo test ! -e /etc/ssh/sshd_config.d/00-tx3-no-x11.conf &&
+sudo systemd-run --unit=tx3-ssh-x11-rollback --on-active=5min /bin/sh -c 'rm -f /etc/ssh/sshd_config.d/00-tx3-no-x11.conf && /usr/sbin/sshd -t && /usr/bin/systemctl reload ssh' &&
+sudo install -m 0644 armbian/ssh/00-tx3-no-x11.conf /etc/ssh/sshd_config.d/ &&
+sudo /usr/sbin/sshd -t &&
+sudo systemctl reload ssh
+```
+
+Cancel `tx3-ssh-x11-rollback.timer` after separate reconnects verify password, key and TCP forwarding. Test `ssh` and `tailscale ssh` separately before any later change to direct tailnet root access. After sudo and LAN rescue are proven, prepare the tailnet policy with an explicit non-root SSH account and owner device scope. Inspect all grants, SSH rules and approved routes together. Remove a broad grant only when replacement grants preserve Serve and required subnet access. Keep Funnel off and leave the router unchanged.

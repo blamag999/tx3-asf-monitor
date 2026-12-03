@@ -7,6 +7,7 @@ import http.client
 import ipaddress
 import json
 import os
+import stat
 import socket
 import ssl
 import subprocess
@@ -58,6 +59,37 @@ def set_password():
         subprocess.run(["/usr/bin/systemctl", "restart", "tx3-panel.service"], check=True)
         raise
     print("Passphrase updated")
+
+
+def migrate_password(*, restart=True):
+    """Preserve the existing passphrase while replacing its cleartext storage."""
+    with PASSWORD.with_name(".password.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        descriptor = os.open(PASSWORD, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(descriptor, "rb") as source:
+            info = os.fstat(source.fileno())
+            if info.st_uid != 0 or not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
+                raise ValueError("Panel credential must be a root-only regular file")
+            previous = source.read(513)
+        if len(previous) > 512:
+            raise ValueError("Panel credential exceeds its size limit")
+        original = previous.rstrip(b"\n")
+        verifier(original)
+        if original.startswith(PREFIX):
+            return False
+        try:
+            credential = protect(original.decode("utf-8"))
+        except UnicodeError:
+            raise ValueError("Legacy panel credential is not valid UTF-8") from None
+        atomic_write(PASSWORD, credential + b"\n", 0o600)
+        if restart:
+            try:
+                subprocess.run(["/usr/bin/systemctl", "restart", "tx3-panel.service"], check=True)
+            except subprocess.CalledProcessError:
+                atomic_write(PASSWORD, previous, 0o600)
+                subprocess.run(["/usr/bin/systemctl", "restart", "tx3-panel.service"], check=True)
+                raise
+        return True
 
 
 def discover(address):
@@ -178,6 +210,7 @@ def main():
     command = argparse.ArgumentParser()
     commands = command.add_subparsers(dest="mode", required=True)
     commands.add_parser("password")
+    commands.add_parser("migrate-password")
     enable = commands.add_parser("lan")
     enable.add_argument("address")
     commands.add_parser("disable-lan")
@@ -191,6 +224,9 @@ def main():
     try:
         if args.mode == "password":
             set_password()
+        elif args.mode == "migrate-password":
+            if migrate_password():
+                print("Panel credential migrated. The passphrase is unchanged.")
         elif args.mode == "lan":
             enable_lan(args.address)
         elif args.mode == "disable-lan":

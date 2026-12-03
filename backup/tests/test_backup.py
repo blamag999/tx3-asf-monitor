@@ -5,15 +5,21 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
+import pyzipper
 import zipfile
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1]
 BASE = "tx3-2026-12-02_030000.tar.gz"
-DIGEST = "bd2c440f8de3ae5db05dd93852e0b24454a104eca1d7186c9927139fca927841"
+GENERATION = "a" * 32
+PASSWORD = b"synthetic backup test credential"
+
+sys.path.insert(0, str(SOURCE))
+from aes_archive import writer
 V1_FILES = (
     "opt/tx3-backup/backup.sh",
     "etc/systemd/system/tx3-backup.service",
@@ -42,6 +48,13 @@ class BackupTest(unittest.TestCase):
             (self.root / unit).write_text("inactive")
         config = self.root / "mock.conf"
         config.write_text("[backupdrive]\ntype = drive\n")
+        config.chmod(0o600)
+        self.keys = self.root / "passwords.json"
+        self.keys.write_text(json.dumps({
+            "active": GENERATION, "passwords": {GENERATION: PASSWORD.decode()},
+            "pins": [], "fingerprint_key": "f" * 64,
+        }))
+        self.keys.chmod(0o600)
         tools = self.root / "bin"
         tools.mkdir()
         for name in ("rclone", "systemctl", "install", "tar", "python3"):
@@ -55,6 +68,9 @@ class BackupTest(unittest.TestCase):
             TX3_BACKUP_DIR=str(self.local),
             TX3_RCLONE_CONF=str(config),
             TX3_LOCK=str(self.lock),
+            TX3_BACKUP_PYTHON=str(tools / "python3"),
+            TX3_TEST_PYTHON=sys.executable,
+            TX3_PASSWORD_REGISTRY=str(self.keys),
         )
         self.env.pop("TX3_PRUNE", None)
         self.env.pop("FAIL", None)
@@ -68,15 +84,19 @@ class BackupTest(unittest.TestCase):
         self.src.mkdir()
         shutil.copytree(SOURCE / "systemd", self.src / "systemd")
         shutil.copyfile(SOURCE / "registry.json", self.src / "registry.json")
-        shutil.copyfile(SOURCE / "rclone-recovery.py", self.src / "rclone-recovery.py")
+        shutil.copyfile(SOURCE / "aes_archive.py", self.src / "aes_archive.py")
+        # Device/Drive transactions have independent mocked integration tests.
+        (self.src / "rclone-recovery.py").write_text("raise SystemExit(0)\n")
         # Change only deployment addresses, the root gate and the fixed digest
-        # in copies under the fixture. Commands and control flow stay intact.
-        backup = (SOURCE / "backup.sh").read_text().replace(DIGEST, digest)
+        # in fixture copies; keep the commands and control flow intact.
+        backup = (SOURCE / "backup.sh").read_text()
         backup = backup.replace('"/$p"', f'"{self.root}/$p"')
-        backup = backup.replace('python3 - "/" ', f'python3 - "{self.root}" ')
+        backup = backup.replace(' - "/" "$TMP"', f' - "{self.root}" "$TMP"')
         (self.src / "backup.sh").write_text(backup)
-        installer = (SOURCE / "install.sh").read_text().replace(DIGEST, digest)
+        installer = (SOURCE / "install.sh").read_text()
         installer = installer.replace("[[ $EUID == 0 ]]", "[[ -n $FIXTURE ]]")
+        installer = installer.replace("/etc/tx3-backup/passwords.json", str(self.keys))
+        self.env.update(TX3_BASELINE=BASE, TX3_BASELINE_SHA256=digest)
         for path in ("/opt/tx3-backup", "/etc/systemd/system", "/var/backups", "/run/lock"):
             installer = installer.replace(path, f"{self.root}{path}")
         (self.src / "install.sh").write_text(installer)
@@ -95,9 +115,12 @@ class BackupTest(unittest.TestCase):
             path.write_text(f"V1 {name}")
         (self.root / V1_FILES[0]).chmod(0o750)
 
-    def add_archive(self, name, directory):
+    def add_archive(self, name, directory, legacy=False):
         if name.endswith(".zip"):
-            with zipfile.ZipFile(directory / name, "w", compression=zipfile.ZIP_DEFLATED) as output:
+            output = zipfile.ZipFile(directory / name, "w") if legacy else writer(
+                directory / name, GENERATION, PASSWORD,
+            )
+            with output:
                 output.write(self.payload, arcname="payload")
         else:
             with tarfile.open(directory / name, "w:gz") as output:
@@ -114,7 +137,8 @@ class BackupTest(unittest.TestCase):
 
     @staticmethod
     def names(directory):
-        return {p.name for p in directory.iterdir() if p.name not in {"status.json", "verified.sha256", "rclone-recovery.json"}}
+        return {p.name for p in directory.iterdir() if not p.name.startswith(".")
+                and p.name not in {"status.json", "verified.sha256", "rclone-recovery.json"}}
 
     def seed(self):
         for month in range(1, 5):
@@ -190,18 +214,30 @@ class BackupTest(unittest.TestCase):
         zip_base = "tx3-2026-12-02_030000.zip"
         self.add_archive(zip_base, self.local)
         zip_baseline = (self.local / zip_base).read_bytes()
+        overrides = {"TX3_BASELINE": zip_base, "TX3_BASELINE_SHA256": hashlib.sha256(zip_baseline).hexdigest()}
         self.add_archive(archive(1), self.local)
         self.payload.write_text("different")
         self.add_archive(zip_base, self.cloud)
-        calls = self.run_script("backup.sh", "sync", success=False, TX3_BASELINE=zip_base)
+        calls = self.run_script("backup.sh", "sync", success=False, **overrides)
         self.assertNotIn("deletefile", calls)
         self.assertEqual((self.local / zip_base).read_bytes(), zip_baseline)
         (self.cloud / zip_base).unlink()
-        calls = self.run_script("backup.sh", "sync", success=False, TX3_BASELINE=zip_base)
+        calls = self.run_script("backup.sh", "sync", success=False, **overrides)
         self.assertNotIn("copyto", calls)
         (self.local / BASE).write_text("broken")
         calls = self.run_script("backup.sh", "sync", success=False)
         self.assertEqual(calls, "")
+
+    def test_legacy_archives_are_retained_without_uploading_plaintext(self):
+        local_only = archive(7)
+        retained_cloud = archive(8)
+        self.add_archive(local_only, self.local, legacy=True)
+        self.add_archive(retained_cloud, self.cloud, legacy=True)
+        self.seed()
+        calls = self.run_script("backup.sh", "sync")
+        self.assertNotIn("copyto --immutable " + str(self.local / local_only), calls)
+        self.assertTrue((self.local / local_only).is_file())
+        self.assertTrue((self.cloud / retained_cloud).is_file())
 
     def test_verify_failure_preserves_all_archives(self):
         self.seed()
@@ -262,7 +298,8 @@ class BackupTest(unittest.TestCase):
             path.write_text("synthetic configuration")
         self.run_script("backup.sh", "backup")
         snapshot, = self.local.glob("*.zip")
-        with zipfile.ZipFile(snapshot, "r") as data:
+        with pyzipper.AESZipFile(snapshot, "r") as data:
+            data.setpassword(PASSWORD)
             names = set(data.namelist())
             self.assertTrue(set(paths).issubset(names))
             for secret in excluded:
@@ -274,13 +311,36 @@ class BackupTest(unittest.TestCase):
             self.assertIn("opt/tx3-home-server", manifest["paths"])
         self.stage_snapshot(snapshot, self.root / "staging")
 
+    def test_aes_snapshot_rejects_wrong_password_and_modified_ciphertext(self):
+        self.run_script("backup.sh", "backup")
+        snapshot, = self.local.glob("*.zip")
+        with pyzipper.AESZipFile(snapshot) as source:
+            for entry in source.infolist():
+                self.assertEqual(entry.wz_aes_strength, 3)
+                self.assertEqual(entry.wz_aes_version, 2)
+                self.assertEqual(entry.compress_type, zipfile.ZIP_DEFLATED)
+                self.assertTrue(entry.flag_bits & 1)
+            entry = source.getinfo(".tx3/manifest.json")
+            source.setpassword(b"synthetic but incorrect password")
+            with self.assertRaises(RuntimeError):
+                source.read(entry)
+        ciphertext = bytearray(snapshot.read_bytes())
+        offset = entry.header_offset
+        name_bytes = int.from_bytes(ciphertext[offset + 26 : offset + 28], "little")
+        extra_bytes = int.from_bytes(ciphertext[offset + 28 : offset + 30], "little")
+        ciphertext[offset + 30 + name_bytes + extra_bytes + 18] ^= 1
+        modified = self.root / "tampered.zip"
+        modified.write_bytes(ciphertext)
+        self.stage_snapshot(modified, self.root / "invalid", success=False)
+
     def test_registry_includes_adguard_and_excludes_blocky(self):
         dropin = self.root / "etc/systemd/system/tx3-adguard-firewall.service.d/order.conf"
         dropin.parent.mkdir(parents=True)
         dropin.write_text("[Unit]\nBefore=AdGuardHome.service\n")
         self.run_script("backup.sh", "backup")
         snapshot, = self.local.glob("*.zip")
-        with zipfile.ZipFile(snapshot, "r") as data:
+        with pyzipper.AESZipFile(snapshot, "r") as data:
+            data.setpassword(PASSWORD)
             names = set(data.namelist())
             self.assertIn("opt/AdGuardHome/AdGuardHome.yaml", names)
             self.assertIn("opt/AdGuardHome/data/filters/filter.txt", names)
@@ -290,7 +350,8 @@ class BackupTest(unittest.TestCase):
     def stage_snapshot(self, archive, destination, success=True):
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         result = subprocess.run(
-            ["python3", "-B", str(SOURCE.parent / "recovery" / "stage.py"), str(archive),
+            [sys.executable, "-B", str(SOURCE.parent / "recovery" / "stage.py"), str(archive),
+             "--password-registry", str(self.keys),
              "--sha256", digest, "--stage", str(destination)],
             capture_output=True, text=True, timeout=10,
         )
@@ -330,7 +391,8 @@ class BackupTest(unittest.TestCase):
         remote.write_bytes(b"corrupt download")
         state = self.root / "recovery-state"
         command = ["bash", str(SOURCE.parent / "recovery/recover.sh"),
-                   "--rclone-conf", self.env["TX3_RCLONE_CONF"]]
+                   "--rclone-conf", self.env["TX3_RCLONE_CONF"],
+                   "--password-registry", str(self.keys)]
         env = self.env | {"TX3_RECOVERY_STATE": str(state)}
         failed = subprocess.run(command + ["--stage-only"], env=env,
                                 capture_output=True, text=True, timeout=15)

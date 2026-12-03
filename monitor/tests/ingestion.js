@@ -37,3 +37,18 @@ for(const invalid of [{...sample,SteamID:'private'},{...sample,metrics:{...sampl
   {...sample,asf:{...sample.asf,GlobalConfig:{}}}])assert.equal(post(sign(invalid)).ok,false);
 assert.equal(rows.length,1);
 console.log('PASS ingestion schema and privacy allowlist');
+
+const game={AppID:7,GameName:'Fixture',CardsRemaining:2,HoursPlayed:1};
+const bot={BotName:'Fixture',IsConnectedAndLoggedOn:true,NowFarming:false,Paused:false,
+  CurrentGamesFarming:[],GamesToFarm:[game],TimeRemaining:'00:10:00',remaining:2};
+const ag={aghRunning:1,aghQueries:4,aghBlocked:2,aghPercent:50,aghLatency:1.99};
+const extended={...sample,id:'c'.repeat(32),metrics:{...sample.metrics,...ag},
+  asf:{...sample.asf,Version:'1.2.3',bots:[bot]}};
+assert.equal(post(sign(extended)).ok,true);
+for(const change of [
+  {asf:{...extended.asf,Version:'1'.repeat(33)+'.2.3'}},
+  {asf:{...extended.asf,bots:[{...bot,TimeRemaining:'1'.repeat(33)}]}},
+  {asf:{...extended.asf,bots:[{...bot,GamesToFarm:Array(513).fill({...game,GameName:null})}]}},
+  {metrics:{...extended.metrics,aghPercent:101}},
+])assert.equal(post(sign({...extended,...change})).ok,false);
+console.log('PASS optional AdGuard scalars and ASF bounds');
