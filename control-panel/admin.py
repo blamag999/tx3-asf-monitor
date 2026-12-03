@@ -3,6 +3,7 @@ import configparser
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -13,7 +14,7 @@ import maintenance as maint
 
 SYSTEMCTL = "/usr/bin/systemctl"
 RUN = "/usr/bin/systemd-run"
-RCLONE = "/usr/bin/rclone"
+RCLONE = shutil.which("rclone") or "/usr/bin/rclone"
 RCLONE_CONF = Path("/etc/tx3-backup/rclone.conf")
 MANAGED = ("asf.service", "tx3-asf-monitor.timer")
 OPERATIONS = ("start", "stop", "restart", "enable", "disable")
@@ -193,7 +194,8 @@ def validate(payload):
         name = args.get("name", "")
         if set(args) != {"name"} or not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
             raise ValueError("invalid remote name")
-        return [RCLONE, "--config", str(RCLONE_CONF), "about", name + ":"], 20
+        return [RUN, "--quiet", "--wait", "--collect", "--property=RuntimeMaxSec=20s",
+                RCLONE, "--config", str(RCLONE_CONF), "about", name + ":"], 25
     if action == "rclone-setup-recovery":
         folder_id = args.get("root_folder_id", "")
         if set(args) - {"root_folder_id"} or not isinstance(folder_id, str) or (
@@ -385,12 +387,16 @@ def rclone_setup_recovery(args):
         raise ValueError("No existing Google Drive remote found to clone credentials from")
     folder_id = args.get("root_folder_id", "")
     if not folder_id:
-        subprocess.run([RCLONE, "--config", str(RCLONE_CONF), "mkdir", f"{base}:TX3-Recovery"],
-                       env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, timeout=15, check=True)
-        listing = subprocess.run([RCLONE, "--config", str(RCLONE_CONF), "lsjson", f"{base}:", "--dirs-only"],
-                                 env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                 stderr=subprocess.DEVNULL, text=True, timeout=15, check=True)
+        subprocess.run(
+            [RUN, "--quiet", "--wait", "--collect", "--property=RuntimeMaxSec=20s",
+             RCLONE, "--config", str(RCLONE_CONF), "mkdir", f"{base}:TX3-Recovery"],
+            env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, timeout=25, check=True)
+        listing = subprocess.run(
+            [RUN, "--quiet", "--wait", "--pipe", "--collect", "--property=RuntimeMaxSec=20s",
+             RCLONE, "--config", str(RCLONE_CONF), "lsjson", f"{base}:", "--dirs-only"],
+            env={"LC_ALL": "C"}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True, timeout=25, check=True)
         folder_id = next((item["ID"] for item in json.loads(listing.stdout) if item.get("Name") == "TX3-Recovery"), "")
         if not folder_id:
             raise ValueError("Could not resolve TX3-Recovery folder ID")

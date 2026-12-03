@@ -425,6 +425,7 @@ function renderRclone() {
     quickGroup.append(actionButton(tr("rcloneQuickRecovery"), () => runAction("rclone-setup-recovery", {}, tr("rcloneQuickRecovery"), true)));
   }
   const form = node("form");
+  form.className = "password-form";
   const nameIn = node("input");
   nameIn.placeholder = "tx3recovery";
   nameIn.required = true;
@@ -448,10 +449,11 @@ function renderRclone() {
   }
   const tokenIn = node("input");
   tokenIn.placeholder = '{"access_token":...}';
-  const wrap = (labelKey, control) => {
-    const p = node("p");
-    p.append(node("label", tr(labelKey)), control);
-    return p;
+  const wrap = (labelText, control) => {
+    const box = node("div");
+    box.className = "rclone-field";
+    box.append(node("label", labelText), control);
+    return box;
   };
   const syncFields = () => {
     const isDrive = typeSel.value === "drive";
@@ -461,14 +463,14 @@ function renderRclone() {
     targetIn.parentElement.hidden = isDrive;
   };
   form.append(
-    wrap("rcloneRemoteName", nameIn),
-    wrap("rcloneCloneFrom", cloneSel),
-    wrap("rcloneFolderId", folderIn),
-    wrap("rcloneTarget", targetIn),
-    wrap("rcloneToken", tokenIn),
+    wrap(tr("rcloneRemoteName"), nameIn),
+    wrap("Type", typeSel),
+    wrap(tr("rcloneCloneFrom"), cloneSel),
+    wrap(tr("rcloneFolderId"), folderIn),
+    wrap(tr("rcloneTarget"), targetIn),
+    wrap(tr("rcloneToken"), tokenIn),
     actionGroup(Object.assign(node("button", tr("rcloneSave")), {type: "submit"}))
   );
-  form.insertBefore(typeSel, form.children[1]);
   typeSel.addEventListener("change", syncFields);
   syncFields();
   form.addEventListener("submit", event => {
