@@ -47,6 +47,10 @@ The dependency check covered pyzipper 0.4.0 (CVE-2026-44722 fixed), pycryptodome
 
 Tested candidate `ba1e420bec1beb76ff6afa6423bc6dc4bf6572f2` adds the G02 audit and the G03 cold rollback procedure. Four targeted bundle tests passed. A fixture drill captured, hashed and restored two regular-file images after simulated partial apply, rejected a corrupt image before writing and verified restored bytes with `cmp`. The drill used synthetic files and did not boot an Armbian system. Package inventory and ephemeral signature checks passed again. The rollback baseline, isolated boot/data media, and evidence checklist are documented in [Recovery](07-RECOVERY.md).
 
+For G02 UAT, use an existing verified bundle with independently retained upload evidence. Creating a bundle requires separate authorization if one is unavailable. If the owner also tests unpacking into a private destination, record the 0700 directory and 0600 file modes.
+
+For G03 UAT, boot a restored baseline copy before apply and use isolated endpoints. Exercise rollback after dependency provisioning, account creation, service stop, application installation, data restore, AdGuard activation and final enablement. Compare package/account inventory, managed files and modes, unit enablement and active state, and management connectivity after boot. Perform a separate successful clean restore. Full rollback is an operator-run storage recovery. Resume continues a partial apply, and external side effects require separate handling.
+
 ## Package, update and rollback
 
 The unpublished suite uses the existing `panel-v1.4.5` version for offline packaging. SHA-256 `7f4b2013a9d5e5356dc44f0e74fe02c6899471a4bbe06187ded6e12be0a713f6`. The version is already published at a different commit, so a future owner-authorized release needs a new version. Existing releases and tags remain intact.
