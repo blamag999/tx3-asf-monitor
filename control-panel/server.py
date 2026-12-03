@@ -129,6 +129,13 @@ class Panel(HTTPServer):
         self.host = HOST
         self.origin = ORIGIN
         self.secure = False
+        self.proxy_host = None
+        try:
+            name = (Path(__file__).parent / 'tailscale-host').read_text().strip()
+            if re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.ts\.net', name):
+                self.proxy_host = name + ':9443'
+        except OSError:
+            pass
         self.panel = self
         self.helper_path = helper_path
         self.sessions = OrderedDict()
@@ -195,7 +202,16 @@ class Handler(BaseHTTPRequestHandler):
     def valid_host(self):
         hosts = self.headers.get_all("Host") or []
         accepted = getattr(self.server, "accepted_hosts", {self.server.host})
-        return len(hosts) == 1 and hosts[0] in accepted
+        return len(hosts) == 1 and (hosts[0] in accepted or self.proxy_request())
+
+    def proxy_request(self):
+        host = getattr(self.server, 'proxy_host', None)
+        return bool(host and self.client_address[0] == '127.0.0.1' and
+                    self.headers.get_all('Host') == [host] and
+                    self.headers.get_all('X-Forwarded-Proto') == ['https'])
+
+    def request_origin(self):
+        return 'https://' + self.server.proxy_host if self.proxy_request() else self.server.origin
 
     def session(self):
         try:
@@ -205,7 +221,7 @@ class Handler(BaseHTTPRequestHandler):
             return None, None
         entry = self.server.panel.sessions.get(token)
         if entry and entry[0] > time.monotonic():
-            if entry[2] == self.server.origin:
+            if entry[2] == self.request_origin():
                 return token, entry[1]
             return None, None
         self.server.panel.sessions.pop(token, None)
@@ -289,7 +305,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, future.result() if future.done() else {"state": "running"})
 
     def do_POST(self):
-        if not self.valid_host() or self.headers.get_all("Origin") != [self.server.origin]:
+        if not self.valid_host() or self.headers.get_all("Origin") != [self.request_origin()]:
             return self.reject(403)
         if self.path == "/api/login":
             return self.login()
@@ -349,7 +365,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {}, self.cookie("", 0))
 
     def cookie(self, token, max_age):
-        secure = "; Secure" if self.server.secure else ""
+        secure = "; Secure" if self.server.secure or self.proxy_request() else ""
         return f"tx3_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
 
     def login(self):
@@ -372,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
         if len(sessions) >= 16:
             sessions.popitem(last=False)
         token, csrf = secrets.token_hex(32), secrets.token_hex(32)
-        sessions[token] = (now + SESSION_SECONDS, csrf, self.server.origin)
+        sessions[token] = (now + SESSION_SECONDS, csrf, self.request_origin())
         logging.info("login accepted")
         self.reply(200, {"csrf": csrf}, self.cookie(token, SESSION_SECONDS))
 

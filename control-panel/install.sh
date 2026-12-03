@@ -113,6 +113,15 @@ chmod 755 "$stage"
 install -d -m 755 "$stage/static"
 install -m 644 access.py asf_summary.py adguard.py adguard_toggle.py cmdlog.py configure.py admin.py maintenance.py resources.py server.py helper.py update.py VERSION "$stage/"
 install -m 644 static/* "$stage/static/"
+# Discover only the local node's MagicDNS name, never trust request headers.
+if command -v tailscale >/dev/null; then
+    if name=$(timeout 5 tailscale status --json 2>/dev/null | /usr/bin/python3 -c 'import json,sys,re; n=json.load(sys.stdin)["Self"]["DNSName"].rstrip(".").lower(); assert re.fullmatch(r"[a-z0-9-]+\.[a-z0-9-]+\.ts\.net",n); print(n)' 2>/dev/null); then
+        printf '%s\n' "$name" > "$stage/tailscale-host"
+        chmod 644 "$stage/tailscale-host"
+    elif [[ -f "$app/tailscale-host" ]]; then
+        install -m 644 "$app/tailscale-host" "$stage/tailscale-host"
+    fi
+fi
 if [[ -d "$app" ]]; then
     cp -a -- "$app" "$old/app"
     had_app=1

@@ -73,3 +73,12 @@ Cài Tailscale trên Android, đăng nhập cùng tài khoản/tailnet; bật k�
 - Tailscale không thay thế mật khẩu của SSH và không thay thế backup.
 
 Tiếp theo: [06 — Backup](../backup/README.md).
+
+## Control Panel qua Tailscale Serve
+
+```bash
+sudo tailscale serve --bg --https=9443 http://127.0.0.1:8780
+tailscale serve status
+```
+
+Mở URL HTTPS được in ra trên thiết bị cùng tailnet. Control Panel v1.4.5 nhận hostname MagicDNS của chính TX3 khi cài cập nhật; giữ kiểm tra Host, Origin, CSRF và cookie Secure. Nếu đổi MagicDNS, cần cập nhật lại cấu hình panel. Không dùng Funnel hoặc serve reset.
