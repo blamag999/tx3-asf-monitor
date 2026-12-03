@@ -54,14 +54,6 @@ case "${1:-install}" in
     *) exit 2 ;;
 esac
 
-patch_base=
-if [[ -f PATCH-BASE ]]; then
-    [[ $# == 0 && ! -e suite && ! -e modules ]]
-    patch_base=$(cat PATCH-BASE)
-    [[ $patch_base =~ ^panel-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-    [[ $(cat "$app/VERSION") == "$patch_base" && $(cat "$app/suite-version") == "$patch_base" ]]
-fi
-
 if [[ -z $restore ]]; then
     getent passwd tx3-panel >/dev/null ||
         useradd --system --user-group --no-create-home --shell /usr/sbin/nologin tx3-panel
@@ -197,13 +189,11 @@ if [[ -n $monitor_source ]]; then
     done
     if systemctl is-active --quiet tx3-asf-monitor.timer; then monitor_timer_active=1; fi
 fi
-if [[ -n $suite_snapshot || -n $patch_base ]]; then
-    install -m 644 VERSION "$stage/suite-version"
-fi
 if [[ -n $suite_snapshot ]]; then
     [[ -z $restore && $suite_snapshot =~ ^/var/backups/tx3-suite-install\.[[:alnum:]]{6}$ ]]
     [[ -f "$suite_snapshot/snapshot-ready" && -f "$old/app/VERSION" ]]
     install -m 644 "$old/app/VERSION" "$stage/rollback-version"
+    install -m 644 "$suite_snapshot/next-components.json" "$stage/suite-components.json"
     printf '%s\n' "${suite_snapshot##*/}" > "$stage/suite-rollback-id"
 fi
 rollback_needed=1

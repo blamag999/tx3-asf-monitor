@@ -272,7 +272,9 @@ function renderUpdates(restoreFocus = false) {
   const versions = node("dl");
   versions.className = "update-versions";
   function row(label, value) {
-    versions.append(node("dt", tr(label)), node("dd", value));
+    const displayed = /^panel-v[0-9]+\.[0-9]+\.0$/.test(value)
+      ? value.slice(7, -2) : value;
+    versions.append(node("dt", tr(label)), node("dd", displayed));
   }
   row("installedVersion", updateState?.installed || "—");
   if (updateState?.latest) row("latestVersion", updateState.latest);

@@ -241,10 +241,13 @@ thống dùng quy trình riêng trong [Recovery](../docs/07-RECOVERY.md).
 
 ### Cập nhật bộ TX3
 
-Từ v1.4.8, bản phát hành Panel mới mang bộ TX3 trong chính gói có chữ ký.
+Từ v1.5.0 (hiển thị 1.5), mỗi bản phát hành Panel có một gói suite có chữ ký.
+Installer so sánh mã băm của từng nhóm runtime với manifest đã cài. Máy chưa
+có manifest cài đầy đủ lần đầu. Những lần sau chỉ chạy installer cho nhóm có
+thay đổi và các nhóm dùng chung mã, đồng thời cập nhật phiên bản suite.
 Nút **Cập nhật** dùng gói này cho Panel, Monitor, Backup và Recovery,
 cùng các công cụ Home Server do TX3 quản lý nếu đã cài. Installer lưu
-snapshot cục bộ và giữ trạng thái timer. **Quay lại** dùng snapshot của
+snapshot cục bộ cho các nhóm bị thay đổi và giữ trạng thái timer. **Quay lại** dùng snapshot của
 cả bộ TX3 khi lần cài trước là cập nhật suite.
 
 Trước khi nâng cấp một Backup đang chạy, chuyển cấu hình rclone sang
@@ -258,11 +261,3 @@ tương thích sẽ được cập nhật file trên đĩa. Hệ thống chờ t
 hoạt riêng đối với chính sách mạng mới và máy còn cấu hình legacy.
 Những thành phần chạy trên Apps Script, Sheets hay dịch vụ bên thứ ba
 thuộc quy trình cập nhật riêng.
-
-
-Với bản phát hành chỉ thay đổi Control Panel, pipeline có thể thêm gói vá
-Panel có chữ ký dựa trên bản stable trước đó. Máy đã cài đúng suite nền
-tự chọn gói nhỏ này. Các runtime Monitor, Backup và Recovery giữ nguyên
-khi cài vá Panel. Khi bỏ qua phiên bản, thiếu gói vá đã ký hoặc có thay
-đổi ngoài Panel, trình cập nhật chọn gói suite đầy đủ. Bản vá đóng gói
-theo thành phần, giúp quy trình kiểm tra và Quay lại dùng cùng installer.

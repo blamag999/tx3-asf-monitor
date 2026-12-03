@@ -29,39 +29,6 @@ class UpdateTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 update.release()
 
-    def test_prefers_signed_patch_only_for_exact_suite_version(self):
-        base = "panel-v1.4.8"
-        tag = "panel-v1.4.9"
-        full = f"tx3-control-{tag}.tar.gz"
-        patch_name = f"tx3-patch-{base}-to-{tag}.tar.gz"
-        data = {"tag_name": tag, "assets": [
-            {"name": name} for name in (full, full + ".sig", patch_name, patch_name + ".sig")
-        ]}
-        with patch.object(update, "fetch", side_effect=lambda *_: json.dumps(data)):
-            self.assertEqual(update.release(tag, patch_from=base), (tag, patch_name))
-            self.assertEqual(update.release(tag, patch_from="panel-v1.4.7"), (tag, full))
-            data["assets"].pop()
-            self.assertEqual(update.release(tag, patch_from=base), (tag, full))
-
-    def test_signed_patch_with_wrong_base_cannot_start_installer(self):
-        base, tag = "panel-v1.4.8", "panel-v1.4.9"
-        with tempfile.TemporaryDirectory() as directory:
-            app = Path(directory)
-            (app / "VERSION").write_text(tag + "\n")
-            (app / "PATCH-BASE").write_text("panel-v1.4.7\n")
-            with patch.object(update.os, "geteuid", return_value=0), \
-                    patch.object(update, "key_ready", return_value=True), \
-                    patch.object(update, "installed", return_value=base), \
-                    patch.object(update, "patch_base", return_value=base), \
-                    patch.object(update, "release", return_value=(tag, f"tx3-patch-{base}-to-{tag}.tar.gz")), \
-                    patch.object(update, "fetch", return_value=b"fixture"), \
-                    patch.object(update, "unpack", return_value=app), \
-                    patch.object(update, "write_status"), \
-                    patch.object(update.subprocess, "run") as run:
-                with self.assertRaisesRegex(ValueError, "does not match"):
-                    update.apply(tag)
-                self.assertEqual(run.call_count, 1)
-
     def test_bridge_discovers_suite_without_changing_github_latest(self):
         def release(tag=None):
             return (tag or update.BRIDGE, "package")

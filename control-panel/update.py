@@ -72,7 +72,7 @@ def key_ready():
         return False
 
 
-def release(tag=None, *, patch_from=None):
+def release(tag=None):
     path = "/latest" if tag is None else "/tags/" + tag
     data = json.loads(fetch(API + path, 256 * 1024))
     if not isinstance(data, dict) or data.get("draft") or data.get("prerelease"):
@@ -89,10 +89,6 @@ def release(tag=None, *, patch_from=None):
              if isinstance(item, dict) and isinstance(item.get("name"), str)}
     if filename not in names or filename + ".sig" not in names:
         raise ValueError("Missing signed release package")
-    if patch_from and version(found) > version(patch_from) >= version(UNIFIED):
-        patch = f"tx3-patch-{patch_from}-to-{found}.tar.gz"
-        if {patch, patch + ".sig"} <= names:
-            return found, patch
     return found, filename
 
 
@@ -192,16 +188,6 @@ def write_status(tag, state):
     os.replace(output.name, STATUS)
 
 
-def patch_base():
-    try:
-        current = installed()
-        if (ROOT / "suite-version").read_text().strip() == current:
-            return current
-    except OSError:
-        pass
-    return None
-
-
 def apply(tag):
     if os.geteuid() != 0 or not key_ready() or version(tag) <= version(installed()):
         raise ValueError("Update authorization or version check failed")
@@ -209,9 +195,7 @@ def apply(tag):
         raise ValueError("Install the bridge release before installing the suite")
     write_status(tag, "running")
     try:
-        base = patch_base()
-        _, filename = release(tag, patch_from=base) if base else release(tag)
-        is_patch = filename.startswith("tx3-patch-")
+        _, filename = release(tag)
         asset = RELEASES + "/download/" + tag + "/" + filename
         with tempfile.TemporaryDirectory(prefix="tx3-panel-release-") as temporary:
             target = Path(temporary)
@@ -224,13 +208,7 @@ def apply(tag):
             app = unpack(archive, target, suite=True) if tag == SUITE else unpack(archive, target)
             if (app / "VERSION").read_text().strip() != tag:
                 raise ValueError("Signed version differs from release")
-            if is_patch:
-                if ((app / "PATCH-BASE").read_text().strip() != base
-                        or patch_base() != base
-                        or (app / "suite").exists()
-                        or (app / "modules").exists()):
-                    raise ValueError("Signed Panel patch does not match the installed suite")
-            elif version(tag) >= version(UNIFIED):
+            if version(tag) >= version(UNIFIED):
                 suite = app / "suite"
                 if (not (suite / "recovery" / "install-suite.sh").is_file()
                         or (suite / "control-panel" / "VERSION").read_text().strip() != tag):

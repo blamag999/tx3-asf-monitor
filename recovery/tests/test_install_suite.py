@@ -26,7 +26,7 @@ class SuiteInstallTest(unittest.TestCase):
         self.write("etc/systemd/system/asf.service.d/tx3-hardening.conf", "original\n")
         self.write("bundle/asf/systemd/asf.service.d/tx3-hardening.conf", "[Service]\n")
         self.write("bundle/extensions/home-server/AdGuardHome.service.d/tx3-hardening.conf", "[Service]\n")
-        self.write("bundle/control-panel/VERSION", "panel-v1.4.8\n")
+        self.write("bundle/control-panel/VERSION", "panel-v1.5.0\n")
         for name in ("firewall.sh", "install-lan.sh", "stop-lan.sh", "notify.py", "status.py",
                      "lan_tools.py", "tx3-adguard-firewall.service", "tx3-management-firewall.service"):
             self.write(f"bundle/extensions/home-server/{name}", "")
@@ -47,6 +47,8 @@ class SuiteInstallTest(unittest.TestCase):
                    '[[ -f "$TX3_SUITE_SNAPSHOT/snapshot-ready" ]] || exit 1\n'
                    'printf "%s\\n" "${TX3_SUITE_SNAPSHOT##*/}" > "$FIXTURE/opt/tx3-panel/suite-rollback-id"\n'
                    'cp "$TX3_SUITE_SNAPSHOT$FIXTURE/opt/tx3-panel/VERSION" "$FIXTURE/opt/tx3-panel/rollback-version"\n'
+                    'cp "$TX3_SUITE_SNAPSHOT/next-components.json" "$FIXTURE/opt/tx3-panel/suite-components.json"\n'
+                   'echo panel >> "$FIXTURE/installs"\n'
                    'cp control-panel/VERSION "$FIXTURE/opt/tx3-panel/VERSION"\n')
         mock = self.write("bin/systemctl", """#!/bin/bash
 printf '%s\\n' "$*" >> "$FIXTURE/calls"
@@ -109,3 +111,33 @@ esac
         self.assertEqual((self.root / "opt/tx3-backup/backup.sh").read_text(), "original\n")
         self.assertEqual((self.root / "opt/tx3-asf-monitor/collector.py").read_text(), "original\n")
         self.assertFalse((self.root / "opt/tx3-recovery").exists())
+
+    def test_panel_change_does_not_replace_backup_or_restart_monitor(self):
+        initial = self.install(0)
+        self.assertEqual(initial.returncode, 0, initial.stderr)
+        self.write("opt/tx3-backup/backup.sh", "keep local backup\n")
+        self.write("opt/tx3-asf-monitor/collector.py", "keep local monitor\n")
+        self.write("bundle/control-panel/VERSION", "panel-v1.5.1\n")
+        self.write("bundle/control-panel/static/admin.js", "// Panel-only change\n")
+        self.write("calls", "")
+        result = self.install(0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "installs").read_text().splitlines(), ["panel", "panel"])
+        self.assertEqual((self.root / "opt/tx3-panel/VERSION").read_text(), "panel-v1.5.1\n")
+        self.assertEqual((self.root / "opt/tx3-backup/backup.sh").read_text(), "keep local backup\n")
+        self.assertEqual((self.root / "opt/tx3-asf-monitor/collector.py").read_text(), "keep local monitor\n")
+        self.assertNotIn("tx3-asf-monitor", (self.root / "calls").read_text())
+
+    def test_monitor_change_keeps_panel_runtime_and_backup(self):
+        initial = self.install(0)
+        self.assertEqual(initial.returncode, 0, initial.stderr)
+        self.write("opt/tx3-backup/backup.sh", "keep local backup\n")
+        self.write("bundle/control-panel/VERSION", "panel-v1.5.1\n")
+        self.write("bundle/monitor/collector.py", "# Monitor-only change\n")
+        self.write("calls", "")
+        result = self.install(0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "installs").read_text().splitlines(), ["panel"])
+        self.assertEqual((self.root / "opt/tx3-panel/VERSION").read_text(), "panel-v1.5.1\n")
+        self.assertEqual((self.root / "opt/tx3-backup/backup.sh").read_text(), "keep local backup\n")
+        self.assertNotIn("tx3-backup", (self.root / "calls").read_text())

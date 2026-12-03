@@ -100,23 +100,11 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         env:
           TAG: ${{ steps.version.outputs.tag }}
-          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/tx3-release"
           bash .github/build-release.sh "$GITHUB_SHA" "$TAG" "$RUNNER_TEMP/tx3-release"
-          options=()
-          if [[ "$TAG" == panel-v* ]]; then
-            base=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name' 2>/dev/null || true)
-            if [[ "$base" =~ ^panel-v[0-9]+\.[0-9]+\.[0-9]+$ && "$base" != "$TAG" ]]; then
-              if git fetch --no-tags --unshallow origin "refs/tags/$base:refs/tags/$base"; then
-                options+=(--patch-base "$base")
-              else
-                echo "::warning::Could not fetch patch baseline; publishing the full package only."
-              fi
-            fi
-          fi
-          python3 -B .github/check-release.py "$GITHUB_SHA" "$TAG" "$RUNNER_TEMP/tx3-release" "${options[@]}"
+          python3 -B .github/check-release.py "$GITHUB_SHA" "$TAG" "$RUNNER_TEMP/tx3-release"
 
       - name: Sign validated candidate
         if: steps.version.outputs.publish == 'true'

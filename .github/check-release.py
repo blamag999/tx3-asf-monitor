@@ -1,7 +1,6 @@
 """Validate the source and exact release inventory before exposing the signing key."""
 import argparse
 import hashlib
-import io
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -128,46 +127,11 @@ def verify_archive(archive, expected):
         raise ValueError("Archive is missing required files")
 
 
-def panel_patch_base(commit, tag, base):
-    if not TAG.fullmatch(base) or not base.startswith("panel-v") or not tag.startswith("panel-v"):
-        raise ValueError("Invalid base for Panel patch")
-    base_version = tuple(map(int, base.removeprefix("panel-v").split(".")))
-    target_version = tuple(map(int, tag.removeprefix("panel-v").split(".")))
-    if not (1, 4, 8) <= base_version < target_version:
-        return None
-    ref = f"refs/tags/{base}"
-    if git("show", f"{ref}:control-panel/VERSION").decode("ascii").strip() != base:
-        raise ValueError("Patch base does not match its tag")
-    if subprocess.run(["git", "merge-base", "--is-ancestor", ref, commit]).returncode != 0:
-        return None
-    changed = git("diff", "--no-renames", "--name-only", "-z", ref, commit).split(b"\0")
-    if any(path and not path.startswith(b"control-panel/") for path in changed):
-        return None
-    return ref
-
-
-def write_panel_patch(commit, tag, base, destination):
-    if not panel_patch_base(commit, tag, base):
-        return None
-    name = f"tx3-patch-{base}-to-{tag}.tar.gz"
-    marker = (base + "\n").encode("ascii")
-    panel = git("-c", "tar.umask=0022", "archive", "--format=tar", commit, "control-panel/")
-    with tarfile.open(fileobj=io.BytesIO(panel)) as source, tarfile.open(destination / name, "w:gz") as output:
-        for member in source:
-            output.addfile(member, source.extractfile(member) if member.isfile() else None)
-        item = tarfile.TarInfo("control-panel/PATCH-BASE")
-        item.mode = 0o644
-        item.size = len(marker)
-        output.addfile(item, io.BytesIO(marker))
-    return name, (len(marker), hashlib.sha256(marker).digest(), 0o644)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("commit")
     parser.add_argument("tag")
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--patch-base")
     args = parser.parse_args()
 
     commit = git("rev-parse", "--verify", args.commit + "^{commit}").decode("ascii").strip()
@@ -187,20 +151,10 @@ def main():
     if not required <= files.keys():
         raise ValueError("Required source files are missing")
     packages = package_layout(args.tag, required | (optional & files.keys()))
-    expected = {
-        archive: {path: files[source] for path, source in paths.items()}
-        for archive, paths in packages.items()
-    }
-    if args.patch_base:
-        patch = write_panel_patch(commit, args.tag, args.patch_base, args.directory)
-        if patch:
-            name, marker = patch
-            expected[name] = {path: info for path, info in files.items() if path.startswith("control-panel/")}
-            expected[name]["control-panel/PATCH-BASE"] = marker
-    if {path.name for path in args.directory.glob("*.tar.gz")} != expected.keys():
+    if {path.name for path in args.directory.glob("*.tar.gz")} != packages.keys():
         raise ValueError("Release output contains an unexpected archive set")
-    for archive, paths in expected.items():
-        verify_archive(args.directory / archive, paths)
+    for archive, paths in packages.items():
+        verify_archive(args.directory / archive, {path: files[source] for path, source in paths.items()})
         print(f"Validated {archive} ({len(paths)} files)")
     print(f"Scanned {len(files)} tracked files for credential indicators")
 

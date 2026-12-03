@@ -40,37 +40,134 @@ flock -n 9
 jobs=$(systemctl list-units 'tx3-panel-helper@*.service' --state=activating,active,deactivating --no-legend --no-pager)
 [[ -z $jobs ]] || { echo "Wait for the running Control Panel job" >&2; exit 1; }
 
-timers=(tx3-asf-monitor.timer tx3-backup.timer tx3-backup-queue.timer)
-units=("${timers[@]}" tx3-panel.service tx3-panel-helper.socket tx3-maintenance.timer)
 asf_dropin=/etc/systemd/system/asf.service.d
 adguard_dropin=/etc/systemd/system/AdGuardHome.service.d
 home=/opt/tx3-home-server
 fw=/usr/local/sbin
-paths=(
+panel_units=(tx3-panel.service tx3-panel-helper.socket tx3-maintenance.timer)
+panel_paths=(
     /opt/tx3-panel
     /etc/systemd/system/tx3-panel.service
     /etc/systemd/system/tx3-panel-helper.socket /etc/systemd/system/tx3-panel-helper@.service
     /etc/systemd/system/tx3-maintenance.{service,timer}
+)
+network_paths=(
     "$home"/{notify.py,status.py,lan_tools.py}
     /etc/systemd/system/tx3-home-status.{service,timer}
     "$fw"/{tx3-adguard-firewall,tx3-network-firewall}
     /etc/systemd/system/tx3-{adguard,management}-firewall.service
     "$adguard_dropin/firewall.conf"
     "$asf_dropin/tx3-hardening.conf" "$adguard_dropin/tx3-hardening.conf"
-    /opt/tx3-asf-monitor/collector.py /opt/tx3-asf-monitor/asf.py /opt/tx3-asf-monitor/metrics.py
-    /opt/tx3-backup/backup.sh /opt/tx3-backup/registry.json /opt/tx3-backup/rclone-recovery.py
-    /opt/tx3-backup/aes_archive.py /opt/tx3-recovery
+)
+monitor_paths=(
+    /opt/tx3-asf-monitor/{collector.py,asf.py,metrics.py}
     /etc/systemd/system/tx3-asf-monitor.{service,timer}
+)
+backup_paths=(
+    /opt/tx3-backup/{backup.sh,registry.json,rclone-recovery.py,aes_archive.py}
     /etc/systemd/system/tx3-backup.{service,timer}
     /etc/systemd/system/tx3-backup-queue.{service,timer}
 )
+recovery_paths=(/opt/tx3-recovery)
+
+old=$(mktemp -d /var/backups/tx3-suite-install.XXXXXX)
+if [[ -n $restore ]]; then
+    # Snapshot metadata is root-owned. Validate groups again before any writes.
+    [[ -f "$restore/groups" && ! -L "$restore/groups" ]]
+    mapfile -t groups < "$restore/groups"
+else
+    python3 - "$old" <<'PYTHON'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+snapshot = Path(sys.argv[1])
+previous_file = Path("/opt/tx3-panel/suite-components.json")
+components = {
+    "panel": ["control-panel/*.py", "control-panel/install.sh", "control-panel/static/**", "control-panel/systemd/**"],
+    "monitor": ["monitor/*.py", "monitor/*.sh", "monitor/config.example.json", "monitor/systemd/**",
+                "control-panel/adguard.py"],
+    "backup": ["backup/*.sh", "backup/*.py", "backup/registry.json", "backup/aes-requirements.txt",
+               "backup/systemd/**"],
+    "recovery": ["recovery/*.py", "recovery/*.sh", "backup/*.py", "backup/aes-install.sh",
+                 "backup/aes-requirements.txt", "backup/registry.json", "docs/07-RECOVERY.md",
+                 "extensions/home-server/*.py", "extensions/home-server/*.sh",
+                 "extensions/home-server/*.service", "extensions/home-server/AdGuardHome.service.d/**",
+                 "armbian/ssh/**"],
+    "network": ["extensions/home-server/*.py", "extensions/home-server/*.sh",
+                "extensions/home-server/*.service", "extensions/home-server/*.timer",
+                "extensions/home-server/AdGuardHome.service.d/**", "asf/systemd/**", "armbian/ssh/**"],
+}
+root = Path.cwd()
+digests = {}
+for group, patterns in components.items():
+    paths = set()
+    for pattern in patterns:
+        # A recursive directory pattern needs the trailing wildcard for files.
+        pattern = pattern + "/*" if pattern.endswith("/**") else pattern
+        paths.update(path for path in root.glob(pattern) if path.is_file())
+    entries = [(path.relative_to(root).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest())
+               for path in sorted(paths)]
+    digests[group] = hashlib.sha256(json.dumps(entries).encode()).hexdigest()
+
+previous = {}
+try:
+    if not previous_file.is_symlink():
+        data = json.loads(previous_file.read_text())
+        if data["schema"] == 1 and data["version"] == (previous_file.parent / "VERSION").read_text().strip():
+            previous = data["components"]
+except (OSError, ValueError, KeyError, TypeError):
+    pass
+if not isinstance(previous, dict):
+    previous = {}
+required_runtime = {
+    "monitor": "/opt/tx3-asf-monitor/collector.py",
+    "backup": "/opt/tx3-backup/aes_archive.py",
+    "recovery": "/opt/tx3-recovery/recovery/install-suite.sh",
+}
+for group, path in required_runtime.items():
+    if not Path(path).is_file():
+        previous.pop(group, None)
+(snapshot / "groups").write_text("".join(name + "\n" for name in digests if previous.get(name) != digests[name]))
+(snapshot / "next-components.json").write_text(json.dumps({
+    "schema": 1, "version": Path("control-panel/VERSION").read_text().strip(), "components": digests,
+}) + "\n")
+PYTHON
+    mapfile -t groups < "$old/groups"
+fi
+declare -A changed=()
+paths=("${panel_paths[@]}")
+timers=()
+services=()
+for group in "${groups[@]}"; do
+    [[ ! ${changed[$group]+present} ]] || exit 1
+    changed[$group]=1
+    case "$group" in
+        panel) ;;
+        backup)
+            paths+=("${backup_paths[@]}")
+            timers+=(tx3-backup.timer tx3-backup-queue.timer)
+            services+=(tx3-backup.service tx3-backup-queue.service)
+            ;;
+        monitor)
+            paths+=("${monitor_paths[@]}")
+            timers+=(tx3-asf-monitor.timer)
+            services+=(tx3-asf-monitor.service)
+            ;;
+        recovery) paths+=("${recovery_paths[@]}");;
+        network) paths+=("${network_paths[@]}");;
+        *) exit 1;;
+    esac
+done
+if [[ -n $restore ]]; then cp -- "$restore/groups" "$old/groups"; fi
+units=("${timers[@]}" "${panel_units[@]}")
 [[ -f /etc/tx3-asf-monitor/config.json && -d /opt/tx3-asf-monitor ]]
 for path in "${paths[@]}"; do
     [[ ! -L $path ]] || { echo "Managed path is a symlink: $path" >&2; exit 1; }
 done
 [[ ! -L /opt/tx3-asf-monitor && ! -L /opt/tx3-backup ]]
 [[ ! -L $asf_dropin && ! -L $adguard_dropin && ! -L $home ]]
-old=$(mktemp -d /var/backups/tx3-suite-install.XXXXXX)
 declare -A active enabled
 for unit in "${units[@]}"; do
     active[$unit]=$(systemctl show -p ActiveState --value "$unit" 2>/dev/null || true)
@@ -89,7 +186,7 @@ apply_snapshot() {
     for unit in "${units[@]}"; do
         if systemctl is-active --quiet "$unit"; then systemctl stop "$unit" || failed=1; fi
     done
-    for unit in tx3-asf-monitor.service tx3-backup.service tx3-backup-queue.service; do
+    for unit in "${services[@]}"; do
         if systemctl is-active --quiet "$unit"; then systemctl stop "$unit" || failed=1; fi
     done
     while read -r unit state mode; do
@@ -147,52 +244,60 @@ if [[ -n $restore ]]; then
     exit 0
 fi
 
-# The Backup installer validates credentials before replacing its runtime.
-if [[ -f /opt/tx3-backup/backup.sh ]]; then
-    bash backup/install.sh --no-start
-else
-    bash backup/install.sh --fresh --no-start
+# Back up the affected files before replacing any component.
+if [[ ${changed[backup]+present} ]]; then
+    if [[ -f /opt/tx3-backup/backup.sh ]]; then
+        bash backup/install.sh --no-start
+    else
+        bash backup/install.sh --fresh --no-start
+    fi
 fi
 rollback_armed=1
-systemctl stop tx3-asf-monitor.timer tx3-asf-monitor.service
-bash monitor/install.sh --no-start
-install -d -m 755 /opt/tx3-recovery/{recovery,backup,docs,extensions/home-server,armbian/ssh}
-install -m 644 recovery/{recover.sh,inventory.sh,stage.py,apply.sh,restore-data.py,restore-adguard.sh,install-suite.sh} /opt/tx3-recovery/recovery/
-install -m 644 backup/{registry.json,rclone-recovery.py,aes-install.sh,aes_archive.py,aes-requirements.txt} /opt/tx3-recovery/backup/
-install -m 644 docs/07-RECOVERY.md /opt/tx3-recovery/docs/
-install -m 644 extensions/home-server/{firewall.sh,install-lan.sh,stop-lan.sh,notify.py,status.py,lan_tools.py,tx3-adguard-firewall.service,tx3-management-firewall.service} /opt/tx3-recovery/extensions/home-server/
-install -d -m 755 /opt/tx3-recovery/extensions/home-server/AdGuardHome.service.d
-install -m 644 extensions/home-server/AdGuardHome.service.d/*.conf /opt/tx3-recovery/extensions/home-server/AdGuardHome.service.d/
-install -m 644 armbian/ssh/00-tx3-no-x11.conf /opt/tx3-recovery/armbian/ssh/
-bash /opt/tx3-recovery/recovery/recover.sh --help >/dev/null
+if [[ ${changed[monitor]+present} ]]; then
+    systemctl stop tx3-asf-monitor.timer tx3-asf-monitor.service
+    bash monitor/install.sh --no-start
+fi
+if [[ ${changed[recovery]+present} ]]; then
+    install -d -m 755 /opt/tx3-recovery/{recovery,backup,docs,extensions/home-server,armbian/ssh}
+    install -m 644 recovery/{recover.sh,inventory.sh,stage.py,apply.sh,restore-data.py,restore-adguard.sh,install-suite.sh} /opt/tx3-recovery/recovery/
+    install -m 644 backup/{registry.json,rclone-recovery.py,aes-install.sh,aes_archive.py,aes-requirements.txt} /opt/tx3-recovery/backup/
+    install -m 644 docs/07-RECOVERY.md /opt/tx3-recovery/docs/
+    install -m 644 extensions/home-server/{firewall.sh,install-lan.sh,stop-lan.sh,notify.py,status.py,lan_tools.py,tx3-adguard-firewall.service,tx3-management-firewall.service} /opt/tx3-recovery/extensions/home-server/
+    install -d -m 755 /opt/tx3-recovery/extensions/home-server/AdGuardHome.service.d
+    install -m 644 extensions/home-server/AdGuardHome.service.d/*.conf /opt/tx3-recovery/extensions/home-server/AdGuardHome.service.d/
+    install -m 644 armbian/ssh/00-tx3-no-x11.conf /opt/tx3-recovery/armbian/ssh/
+    bash /opt/tx3-recovery/recovery/recover.sh --help >/dev/null
+fi
 
-for file in notify.py status.py lan_tools.py; do
-    if [[ -f "$home/$file" ]]; then install -m 644 "extensions/home-server/$file" "$home/"; fi
-done
-for unit in tx3-home-status.{service,timer}; do
-    if [[ -f "/etc/systemd/system/$unit" ]]; then install -m 644 "extensions/home-server/$unit" /etc/systemd/system/; fi
-done
-# Only replace compatible firewall installations. The staged policy remains
-# available for explicit activation when a legacy site has no policy config.
-if [[ -x "$fw/tx3-adguard-firewall" && -f /etc/tx3-adguard-firewall.conf ]]; then
-    install -m 755 extensions/home-server/firewall.sh "$fw/tx3-adguard-firewall"
-    install -m 644 extensions/home-server/tx3-adguard-firewall.service /etc/systemd/system/
-    install -d -m 755 "$adguard_dropin"
-    install -m 644 extensions/home-server/AdGuardHome.service.d/firewall.conf "$adguard_dropin/"
+if [[ ${changed[network]+present} ]]; then
+    for file in notify.py status.py lan_tools.py; do
+        if [[ -f "$home/$file" ]]; then install -m 644 "extensions/home-server/$file" "$home/"; fi
+    done
+    for unit in tx3-home-status.{service,timer}; do
+        if [[ -f "/etc/systemd/system/$unit" ]]; then install -m 644 "extensions/home-server/$unit" /etc/systemd/system/; fi
+    done
+    # Only replace compatible firewall installations. The staged policy remains
+    # available for explicit activation when a legacy site has no policy config.
+    if [[ -x "$fw/tx3-adguard-firewall" && -f /etc/tx3-adguard-firewall.conf ]]; then
+        install -m 755 extensions/home-server/firewall.sh "$fw/tx3-adguard-firewall"
+        install -m 644 extensions/home-server/tx3-adguard-firewall.service /etc/systemd/system/
+        install -d -m 755 "$adguard_dropin"
+        install -m 644 extensions/home-server/AdGuardHome.service.d/firewall.conf "$adguard_dropin/"
+    fi
+    if [[ -x "$fw/tx3-network-firewall" && -f /etc/tx3-management-firewall.conf ]]; then
+        install -m 755 extensions/home-server/firewall.sh "$fw/tx3-network-firewall"
+        install -m 644 extensions/home-server/tx3-management-firewall.service /etc/systemd/system/
+    fi
+    if [[ -x /opt/asf/ArchiSteamFarm ]]; then
+        install -d -m 755 "$asf_dropin"
+        install -m 644 asf/systemd/asf.service.d/tx3-hardening.conf "$asf_dropin/"
+    fi
+    if [[ -x /opt/AdGuardHome/AdGuardHome ]]; then
+        install -d -m 755 "$adguard_dropin"
+        install -m 644 extensions/home-server/AdGuardHome.service.d/tx3-hardening.conf "$adguard_dropin/"
+    fi
+    systemctl daemon-reload
 fi
-if [[ -x "$fw/tx3-network-firewall" && -f /etc/tx3-management-firewall.conf ]]; then
-    install -m 755 extensions/home-server/firewall.sh "$fw/tx3-network-firewall"
-    install -m 644 extensions/home-server/tx3-management-firewall.service /etc/systemd/system/
-fi
-if [[ -x /opt/asf/ArchiSteamFarm ]]; then
-    install -d -m 755 "$asf_dropin"
-    install -m 644 asf/systemd/asf.service.d/tx3-hardening.conf "$asf_dropin/"
-fi
-if [[ -x /opt/AdGuardHome/AdGuardHome ]]; then
-    install -d -m 755 "$adguard_dropin"
-    install -m 644 extensions/home-server/AdGuardHome.service.d/tx3-hardening.conf "$adguard_dropin/"
-fi
-systemctl daemon-reload
 
 for unit in "${timers[@]}"; do
     if [[ ${active[$unit]} == active ]]; then
@@ -202,6 +307,15 @@ for unit in "${timers[@]}"; do
 done
 # Publish the suite rollback pointer as part of the Panel's staged tree.
 touch "$old/snapshot-ready"
-TX3_SUITE_SNAPSHOT="$old" bash control-panel/install.sh
+if [[ ${changed[panel]+present} ]]; then
+    TX3_SUITE_SNAPSHOT="$old" bash control-panel/install.sh
+else
+    # Only version metadata changes when the Panel runtime is identical.
+    install -m 644 "$old/opt/tx3-panel/VERSION" /opt/tx3-panel/rollback-version
+    rm -f -- /opt/tx3-panel/rollback-id
+    printf '%s\n' "${old##*/}" > /opt/tx3-panel/suite-rollback-id
+    install -m 644 "$old/next-components.json" /opt/tx3-panel/suite-components.json
+    install -m 644 control-panel/VERSION /opt/tx3-panel/VERSION
+fi
 rollback_armed=0
 printf 'TX3 Suite installed. Saved files: %s\n' "$old"
