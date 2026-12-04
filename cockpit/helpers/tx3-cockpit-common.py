@@ -134,22 +134,21 @@ def run_cmd(argv: list[str], timeout: float = 10.0) -> subprocess.CompletedProce
 
 def atomic_write_json(path: Path, data: Any, mode: int = 0o600) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", dir=path.parent, prefix=f".{path.name}.", delete=False
-    ) as tmp:
-        tmp_path = Path(tmp.name)
-        try:
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as tmp:
             if hasattr(os, "chmod"):
                 os.chmod(tmp_path, mode)
             json.dump(data, tmp, indent=2, ensure_ascii=False)
             tmp.write("\n")
             tmp.flush()
             os.fsync(tmp.fileno())
-            tmp_path.replace(path)
-            if hasattr(os, "chmod"):
-                os.chmod(path, mode)
-        finally:
-            tmp_path.unlink(missing_ok=True)
+        tmp_path.replace(path)
+        if hasattr(os, "chmod"):
+            os.chmod(path, mode)
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
 
 def launch_systemd_job(
@@ -178,6 +177,12 @@ def launch_systemd_job(
         "--collect",
         f"--unit={unit}",
         f"--property=RuntimeMaxSec={runtime_max_sec}s",
+        "/usr/bin/python3",
+        "-B",
+        str(Path(__file__).resolve()),
+        "--run-job",
+        job_id,
+        "--",
         *argv,
     ]
     res = run_cmd(cmd, timeout=15.0)
@@ -197,7 +202,81 @@ def read_job_status(job_id: str) -> dict[str, Any]:
     job_file = JOB_DIR / f"{job_id}.json"
     if not job_file.is_file():
         return {"job_id": job_id, "state": "idle"}
-    return json.loads(job_file.read_text(encoding="utf-8"))
+    record = json.loads(job_file.read_text(encoding="utf-8"))
+    if record.get("state") == "running":
+        unit = record.get("unit") or f"tx3-cockpit-{job_id}"
+        res = run_cmd(
+            [
+                "/usr/bin/systemctl",
+                "show",
+                unit,
+                "-p",
+                "LoadState",
+                "-p",
+                "ActiveState",
+                "-p",
+                "Result",
+                "-p",
+                "ExecMainStatus",
+            ],
+            timeout=3.0,
+        )
+        if res.returncode == 0:
+            fields = dict(line.split("=", 1) for line in res.stdout.splitlines() if "=" in line)
+            load_state = fields.get("LoadState", "")
+            active_state = fields.get("ActiveState", "")
+            result = fields.get("Result", "")
+            exec_status = fields.get("ExecMainStatus", "")
+            if active_state in ("active", "activating", "deactivating"):
+                return record
+            if load_state == "not-found":
+                record["state"] = "failed"
+                record["finished_at"] = record.get("finished_at") or now_iso()
+                record["error"] = "Transient job exited without terminal status"
+                atomic_write_json(job_file, record, mode=0o644)
+            elif active_state == "failed" or result not in ("", "success"):
+                record["state"] = "failed"
+                record["finished_at"] = record.get("finished_at") or now_iso()
+                if exec_status.isdigit():
+                    record["exit_code"] = int(exec_status)
+                atomic_write_json(job_file, record, mode=0o644)
+            elif active_state == "inactive" and result == "success" and exec_status == "0":
+                record["state"] = "succeeded"
+                record["finished_at"] = record.get("finished_at") or now_iso()
+                record["exit_code"] = 0
+                atomic_write_json(job_file, record, mode=0o644)
+    return record
+
+
+def _run_job_wrapper(job_id: str, argv: list[str]) -> int:
+    if not re.fullmatch(r"[a-z0-9-]{2,48}", job_id) or not argv:
+        raise ValueError("Invalid job wrapper arguments")
+    job_file = JOB_DIR / f"{job_id}.json"
+    record = read_job_status(job_id) if job_file.is_file() else {
+        "job_id": job_id,
+        "unit": f"tx3-cockpit-{job_id}",
+        "started_at": now_iso(),
+    }
+    res = subprocess.run(
+        argv,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    tail = redact_secrets((res.stdout or "")[-4000:])
+    record["state"] = "succeeded" if res.returncode == 0 else "failed"
+    record["finished_at"] = now_iso()
+    record["exit_code"] = res.returncode
+    record["output"] = tail
+    atomic_write_json(job_file, record, mode=0o644)
+    return res.returncode
+
+
+if __name__ == "__main__":
+    if len(sys.argv) >= 5 and sys.argv[1] == "--run-job" and sys.argv[3] == "--":
+        raise SystemExit(_run_job_wrapper(sys.argv[2], sys.argv[4:]))
+    raise SystemExit(2)
 
 
 def discover_default_gateway() -> str | None:

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.join(__dirname, "..", "dist");
 const PACKAGES = [
+  "cockpit-compact-overview",
   "cockpit-home-server",
   "cockpit-backup",
   "cockpit-optimization",

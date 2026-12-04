@@ -36,3 +36,8 @@ Development baseline now Cockpit 337 / PatternFly 6 / Python 3.11 / ARM64 Debian
 - Updated `backup/backup.sh` and `backup/registry.json` for `/etc/tx3-backup/baseline.env` and optimization config/provenance backup.
 - Dev verification PASS: `node cockpit/tests/verify-bundles.mjs` (4 bundles, 16 checksums), `python -m unittest discover -s cockpit/tests -v` (7/7 tests).
 - **PENDING live TX3 gates**: Cockpit 337 browser UI visual check, live RAM/CPU measurement vs 15.8 MiB CP baseline, live backup/restore staging on TX3, PCP 7-day archive expiration. HOLD PRODUCTION DEPLOY until Owner acceptance.
+
+## R2 Checkpoint — 2026-12-04 (`task/COCKPIT-EXTENSIONS-01`)
+- **Stream A (F01–F08 Remediation):** Fixed terminal job state reconciliation (`tx3-cockpit-common.py`), full UI+helpers+optimization+metadata rollback, package allowlist & fail-closed `SHA256SUMS`, dynamic `installed.json` (`install-extensions.sh`), live/cached cloud inventory, fail-closed cloud/both delete, `restore-stage`/`restore-apply`/`rclone-save`/`rclone-delete` (`tx3-cockpit-backup.py`), and `update-apply`/`logs` (`tx3-cockpit-maintenance.py`).
+- **Stream B (`cockpit-compact-overview`):** Added 5th independent extension (`manifest.json`, `NOTICE` LGPL-2.1-or-later, `SystemCard`, `CurrentMetrics` using native `cockpit.metrics` with visibility/unmount cleanup).
+- **Dev Verification PASS:** `node cockpit/tests/verify-bundles.mjs` (5 bundles, 21 `SHA256SUMS` entries) and `python -m unittest discover -s cockpit/tests -v` (13/13 tests).

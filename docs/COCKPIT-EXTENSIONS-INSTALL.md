@@ -9,7 +9,8 @@ cd /tmp/tx3-cockpit-src
 sudo bash cockpit/install-extensions.sh --scope system --packages all --verify
 ```
 
-Access Cockpit at `https://<tx3-ip>:9090` and verify the 4 new menu items:
+Access Cockpit at `https://<tx3-ip>:9090` and verify the 5 new menu items:
+- **Overview (Compact)** (`tx3-compact-overview`)
 - **Home Server** (`tx3-home-server`)
 - **Backup & Recovery** (`tx3-backup`)
 - **System Optimization** (`tx3-optimization`)

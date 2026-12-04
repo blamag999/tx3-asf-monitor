@@ -22,9 +22,17 @@ PANEL_DIR = Path(os.environ.get("TX3_PANEL_DIR", "/opt/tx3-panel"))
 if not PANEL_DIR.is_dir():
     PANEL_DIR = HELPER_DIR.parent.parent / "control-panel"
 
+RECOVERY_DIR = Path(os.environ.get("TX3_RECOVERY_DIR", "/opt/tx3-recovery"))
+if not RECOVERY_DIR.is_dir():
+    RECOVERY_DIR = HELPER_DIR.parent.parent / "recovery"
+
 BACKUP_DIR = Path(os.environ.get("TX3_BACKUP_DIR", "/var/backups/tx3"))
 BACKUP_SCRIPT = Path(os.environ.get("TX3_BACKUP_SCRIPT", "/opt/tx3-backup/backup.sh"))
+AES_PYTHON = Path(os.environ.get("TX3_BACKUP_PYTHON", "/opt/tx3-backup-aes/pyzipper-0.4.0-pycryptodomex-3.24.2/bin/python"))
+AES_SCRIPT = Path(os.environ.get("TX3_AES_SCRIPT", "/opt/tx3-backup/aes_archive.py"))
+KEYS_PATH = Path(os.environ.get("TX3_PASSWORD_REGISTRY", "/etc/tx3-backup/passwords.json"))
 BASELINE_ENV = Path(os.environ.get("TX3_BASELINE_ENV", "/etc/tx3-backup/baseline.env"))
+RESTORE_STAGE_DIR = Path(os.environ.get("TX3_RESTORE_STAGE_DIR", "/var/lib/tx3-cockpit/restore-stage"))
 BACKUP_LOCK = common.LOCK_DIR / "tx3-backup.lock"
 RCLONE_CONF = Path(os.environ.get("TX3_RCLONE_CONF", "/etc/tx3-backup/rclone.conf"))
 ARCHIVE_RE = re.compile(r"^tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.(?:zip|tar\.gz)$")
@@ -70,16 +78,61 @@ def _is_baseline(name: str, baseline: dict[str, Any], local_path: Path | None = 
     return False
 
 
-def _list_local_archives(baseline: dict[str, Any]) -> list[dict[str, Any]]:
-    if not BACKUP_DIR.is_dir():
-        return []
-    items = []
-    for p in sorted(BACKUP_DIR.iterdir(), reverse=True):
-        if not ARCHIVE_RE.fullmatch(p.name) or not p.is_file() or p.is_symlink():
-            continue
-        st = p.stat()
-        items.append(
-            {
+def _detect_drive_remote() -> str | None:
+    if not RCLONE_CONF.is_file():
+        return None
+    res = common.run_cmd(["/usr/bin/rclone", "--config", str(RCLONE_CONF), "config", "dump"], timeout=5.0)
+    if res.returncode != 0:
+        return None
+    try:
+        cfg = json.loads(res.stdout or "{}")
+    except ValueError:
+        return None
+    if "backupdrive" in cfg and isinstance(cfg["backupdrive"], dict) and cfg["backupdrive"].get("type") == "drive":
+        return "backupdrive"
+    for name, item in cfg.items():
+        if name != "tx3recovery" and isinstance(item, dict) and item.get("type") == "drive":
+            return name
+    return None
+
+
+def _list_cloud_archives(drive_remote: str | None) -> tuple[dict[str, dict[str, Any]], str]:
+    cloud: dict[str, dict[str, Any]] = {}
+    if drive_remote:
+        res = common.run_cmd(
+            ["/usr/bin/rclone", "--config", str(RCLONE_CONF), "lsjson", f"{drive_remote}:"],
+            timeout=15.0,
+        )
+        if res.returncode == 0:
+            try:
+                for item in json.loads(res.stdout or "[]"):
+                    name = item.get("Name", "")
+                    if ARCHIVE_RE.fullmatch(name) and not item.get("IsDir"):
+                        cloud[name] = {"size": item.get("Size"), "mtime": item.get("ModTime")}
+                return cloud, "live"
+            except ValueError:
+                pass
+    status_file = BACKUP_DIR / "status.json"
+    if status_file.is_file():
+        try:
+            data = json.loads(status_file.read_text(encoding="utf-8"))
+            for name in data.get("cloud", []) or []:
+                if isinstance(name, str) and ARCHIVE_RE.fullmatch(name):
+                    cloud[name] = {"size": None, "mtime": None}
+            return cloud, "cached"
+        except (OSError, ValueError):
+            pass
+    return cloud, "unavailable"
+
+
+def _list_archives(baseline: dict[str, Any], drive_remote: str | None) -> tuple[list[dict[str, Any]], str]:
+    by_name: dict[str, dict[str, Any]] = {}
+    if BACKUP_DIR.is_dir():
+        for p in sorted(BACKUP_DIR.iterdir(), reverse=True):
+            if not ARCHIVE_RE.fullmatch(p.name) or not p.is_file() or p.is_symlink():
+                continue
+            st = p.stat()
+            by_name[p.name] = {
                 "name": p.name,
                 "local": True,
                 "cloud": False,
@@ -87,8 +140,21 @@ def _list_local_archives(baseline: dict[str, Any]) -> list[dict[str, Any]]:
                 "mtime": int(st.st_mtime),
                 "baseline": _is_baseline(p.name, baseline, p),
             }
-        )
-    return items
+    cloud_map, cloud_status = _list_cloud_archives(drive_remote)
+    for name, meta in cloud_map.items():
+        if name in by_name:
+            by_name[name]["cloud"] = True
+        else:
+            by_name[name] = {
+                "name": name,
+                "local": False,
+                "cloud": True,
+                "size": meta.get("size"),
+                "mtime": None,
+                "baseline": _is_baseline(name, baseline, None),
+            }
+    items = sorted(by_name.values(), key=lambda x: x["name"], reverse=True)
+    return items, cloud_status
 
 
 def _rclone_remotes() -> list[dict[str, Any]]:
@@ -117,7 +183,8 @@ def _rclone_remotes() -> list[dict[str, Any]]:
 
 def cmd_status() -> None:
     baseline = _read_baseline()
-    archives = _list_local_archives(baseline)
+    drive_remote = _detect_drive_remote()
+    archives, cloud_status = _list_archives(baseline, drive_remote)
     timer_res = common.run_cmd(
         ["/usr/bin/systemctl", "show", "tx3-backup.timer", "-p", "ActiveState", "-p", "NextElapseUSecRealtime"],
         timeout=2.0,
@@ -129,8 +196,10 @@ def cmd_status() -> None:
             "collected_at": common.now_iso(),
             "baseline": baseline,
             "archives": archives,
-            "local_count": len(archives),
+            "local_count": sum(1 for a in archives if a.get("local")),
             "cloud_count": sum(1 for a in archives if a.get("cloud")),
+            "cloud_remote": drive_remote,
+            "cloud_status": cloud_status,
             "timer": {
                 "active": timer_info.get("ActiveState", "unknown"),
                 "next": timer_info.get("NextElapseUSecRealtime") or None,
@@ -138,8 +207,35 @@ def cmd_status() -> None:
             "remotes": _rclone_remotes(),
             "job": common.read_job_status("backup"),
             "check_job": common.read_job_status("backup-check"),
+            "restore_job": common.read_job_status("restore"),
         }
     )
+
+
+def _run_check_job_wrapper() -> int:
+    job_file = common.JOB_DIR / "backup-check.json"
+    sync_res = common.run_cmd(["/bin/bash", str(BACKUP_SCRIPT), "sync"], timeout=1700.0)
+    verify_res = common.run_cmd(["/bin/bash", str(BACKUP_SCRIPT), "verify"], timeout=1700.0)
+    overall_ok = sync_res.returncode == 0 and verify_res.returncode == 0
+    record = {
+        "job_id": "backup-check",
+        "unit": "tx3-cockpit-backup-check",
+        "state": "succeeded" if overall_ok else "failed",
+        "finished_at": common.now_iso(),
+        "exit_code": 0 if overall_ok else 1,
+        "sync": {
+            "ok": sync_res.returncode == 0,
+            "exit_code": sync_res.returncode,
+            "output": common.redact_secrets((sync_res.stdout or sync_res.stderr or "")[-1500:]),
+        },
+        "verify": {
+            "ok": verify_res.returncode == 0,
+            "exit_code": verify_res.returncode,
+            "output": common.redact_secrets((verify_res.stdout or verify_res.stderr or "")[-1500:]),
+        },
+    }
+    common.atomic_write_json(job_file, record, mode=0o644)
+    return 0 if overall_ok else 1
 
 
 def cmd_run() -> None:
@@ -160,11 +256,7 @@ def cmd_run() -> None:
     else:
         rec = common.launch_systemd_job(
             "backup-check",
-            [
-                "/bin/bash",
-                "-c",
-                f'"{BACKUP_SCRIPT}" sync && "{BACKUP_SCRIPT}" verify',
-            ],
+            ["/usr/bin/python3", "-B", str(Path(__file__).resolve()), "--run-check-job"],
             runtime_max_sec=1800,
             meta={"mode": "check"},
         )
@@ -218,13 +310,84 @@ def cmd_archive_delete() -> None:
         target = BACKUP_DIR / name
         if _is_baseline(name, baseline, target if target.exists() else None):
             raise PermissionError("Cannot delete protected baseline archive")
+
         deleted_local = False
-        if tier in ("local", "both") and target.is_file() and not target.is_symlink():
-            target.unlink()
-            deleted_local = True
-        common.emit_json({"ok": True, "deleted": name, "deleted_local": deleted_local, "tier": tier})
+        deleted_cloud = False
+
+        if tier in ("local", "both"):
+            if target.is_file() and not target.is_symlink():
+                target.unlink()
+                deleted_local = True
+            elif tier == "local":
+                raise FileNotFoundError(f"Local archive not found: {name}")
+
+        if tier in ("cloud", "both"):
+            remote = _detect_drive_remote()
+            if not remote:
+                raise RuntimeError("No cloud drive remote configured")
+            res = common.run_cmd(
+                ["/usr/bin/rclone", "--config", str(RCLONE_CONF), "deletefile", f"{remote}:{name}"],
+                timeout=30.0,
+            )
+            if res.returncode != 0:
+                raise RuntimeError(common.redact_secrets(res.stderr.strip() or f"rclone deletefile failed for {name}"))
+            deleted_cloud = True
+
+        common.emit_json(
+            {
+                "ok": True,
+                "deleted": name,
+                "deleted_local": deleted_local,
+                "deleted_cloud": deleted_cloud,
+                "tier": tier,
+            }
+        )
     finally:
         common.release_lock(fp)
+
+
+def cmd_restore_stage() -> None:
+    common.require_root()
+    payload = common.read_json_stdin()
+    name = payload.get("name", "")
+    if payload.get("confirm") is not True or not isinstance(name, str) or not ARCHIVE_RE.fullmatch(name):
+        raise ValueError("Invalid archive name or missing confirmation")
+    target = BACKUP_DIR / name
+    if not target.is_file() or target.is_symlink():
+        raise FileNotFoundError("Archive must be present locally to stage restore")
+    if name.endswith(".zip"):
+        vres = common.run_cmd([str(AES_PYTHON), str(AES_SCRIPT), "verify", str(target), "--registry", str(KEYS_PATH)], timeout=60.0)
+        if vres.returncode != 0:
+            raise RuntimeError("Archive integrity verification failed")
+    stage_target = RESTORE_STAGE_DIR / name
+    stage_target.mkdir(parents=True, exist_ok=True)
+    sres = common.run_cmd(
+        ["/usr/bin/python3", "-B", str(RECOVERY_DIR / "stage.py"), str(target), str(stage_target)],
+        timeout=120.0,
+    )
+    if sres.returncode != 0:
+        raise RuntimeError(common.redact_secrets(sres.stderr.strip() or "Restore staging failed"))
+    common.emit_json({"ok": True, "archive": name, "verified": True, "staging_dir": str(stage_target)})
+
+
+def cmd_restore_apply() -> None:
+    common.require_root()
+    payload = common.read_json_stdin()
+    name = payload.get("name", "")
+    if payload.get("confirm") is not True or not isinstance(name, str) or not ARCHIVE_RE.fullmatch(name):
+        raise ValueError("Invalid archive name or missing confirmation")
+    if common.is_lock_held(BACKUP_LOCK):
+        raise RuntimeError("Backup lock is busy")
+    stage_target = RESTORE_STAGE_DIR / name
+    if not stage_target.is_dir():
+        raise FileNotFoundError("Archive must be staged before applying restore")
+    rec = common.launch_systemd_job(
+        "restore",
+        ["/usr/bin/python3", "-B", str(RECOVERY_DIR / "restore-data.py"), str(stage_target)],
+        runtime_max_sec=900,
+        meta={"archive": name},
+    )
+    common.emit_json({"ok": True, "job": rec})
 
 
 def cmd_schedule_set() -> None:
@@ -258,7 +421,38 @@ def cmd_rclone_test() -> None:
     common.emit_json({"ok": True, "name": name, "accessible": True})
 
 
+def cmd_rclone_save() -> None:
+    common.require_root()
+    payload = common.read_json_stdin()
+    if payload.get("confirm") is not True:
+        raise ValueError("Confirmation required")
+    if str(PANEL_DIR) not in sys.path:
+        sys.path.insert(0, str(PANEL_DIR))
+    import admin as panel_admin  # type: ignore
+
+    args = {k: v for k, v in payload.items() if k != "confirm"}
+    panel_admin.validate({"action": "rclone-save", "confirm": True, "args": args})
+    panel_admin.rclone_save(args)
+    common.emit_json({"ok": True, "remotes": _rclone_remotes()})
+
+
+def cmd_rclone_delete() -> None:
+    common.require_root()
+    payload = common.read_json_stdin()
+    name = payload.get("name", "")
+    if payload.get("confirm") is not True or not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
+        raise ValueError("Invalid remote name or missing confirmation")
+    if str(PANEL_DIR) not in sys.path:
+        sys.path.insert(0, str(PANEL_DIR))
+    import admin as panel_admin  # type: ignore
+
+    panel_admin.rclone_delete({"name": name})
+    common.emit_json({"ok": True, "remotes": _rclone_remotes()})
+
+
 def main() -> None:
+    if len(sys.argv) == 2 and sys.argv[1] == "--run-check-job":
+        raise SystemExit(_run_check_job_wrapper())
     if len(sys.argv) != 2:
         common.emit_error("usage", "Usage: tx3-cockpit-backup.py <subcommand>", exit_code=2)
     cmd = sys.argv[1]
@@ -273,10 +467,18 @@ def main() -> None:
             cmd_baseline_clear()
         elif cmd == "archive-delete":
             cmd_archive_delete()
+        elif cmd == "restore-stage":
+            cmd_restore_stage()
+        elif cmd == "restore-apply":
+            cmd_restore_apply()
         elif cmd == "schedule-set":
             cmd_schedule_set()
         elif cmd == "rclone-test":
             cmd_rclone_test()
+        elif cmd == "rclone-save":
+            cmd_rclone_save()
+        elif cmd == "rclone-delete":
+            cmd_rclone_delete()
         else:
             common.emit_error("usage", f"Unknown subcommand: {cmd}", exit_code=2)
     except PermissionError as exc:

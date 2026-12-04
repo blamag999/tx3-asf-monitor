@@ -9,6 +9,7 @@ const PACKAGES_DIR = path.join(__dirname, "packages");
 const DIST_DIR = path.join(__dirname, "dist");
 
 const ALL_PACKAGES = [
+  "cockpit-compact-overview",
   "cockpit-home-server",
   "cockpit-backup",
   "cockpit-optimization",
@@ -62,6 +63,10 @@ async function buildPackage(pkgName) {
 
   fs.copyFileSync(manifestSrc, path.join(outDir, "manifest.json"));
   fs.copyFileSync(htmlSrc, path.join(outDir, "index.html"));
+  const noticeSrc = path.join(pkgDir, "NOTICE");
+  if (fs.existsSync(noticeSrc)) {
+    fs.copyFileSync(noticeSrc, path.join(outDir, "NOTICE"));
+  }
   console.log(`Built ${pkgName} -> ${outDir}`);
 }
 

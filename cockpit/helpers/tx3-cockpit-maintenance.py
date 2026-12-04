@@ -99,6 +99,47 @@ def cmd_update_check() -> None:
     common.emit_json({"ok": True, "update": info})
 
 
+def cmd_update_apply() -> None:
+    common.require_root()
+    payload = common.read_json_stdin()
+    tag = payload.get("tag", "")
+    if payload.get("confirm") is not True or not isinstance(tag, str) or not tag.strip():
+        raise ValueError("Expected {'tag': str, 'confirm': true}")
+    if common.is_lock_held(common.LOCK_DIR / "tx3-panel-install.lock") or common.is_lock_held(
+        common.LOCK_DIR / "tx3-suite-install.lock"
+    ):
+        raise RuntimeError("Install lock is currently held")
+    if str(PANEL_DIR) not in sys.path:
+        sys.path.insert(0, str(PANEL_DIR))
+    import update as upd  # type: ignore
+
+    if not upd.key_ready():
+        raise RuntimeError("Release signing public key is not configured")
+    if upd.version(tag) <= upd.version(upd.installed()):
+        raise ValueError(f"Target tag {tag} is not newer than installed {upd.installed()}")
+    rec = common.launch_systemd_job(
+        "update-apply",
+        ["/usr/bin/python3", "-B", str(PANEL_DIR / "update.py"), tag],
+        runtime_max_sec=300,
+        meta={"tag": tag},
+    )
+    common.emit_json({"ok": True, "job": rec})
+
+
+def cmd_logs() -> None:
+    entries = []
+    if str(PANEL_DIR) not in sys.path:
+        sys.path.insert(0, str(PANEL_DIR))
+    try:
+        import cmdlog  # type: ignore
+
+        if hasattr(cmdlog, "recent"):
+            entries = cmdlog.recent(limit=25)
+    except Exception:
+        entries = []
+    common.emit_json({"ok": True, "logs": entries, "update_job": common.read_job_status("update-apply")})
+
+
 def cmd_rollback() -> None:
     common.require_root()
     payload = common.read_json_stdin()
@@ -123,6 +164,10 @@ def main() -> None:
             cmd_schedule_set()
         elif cmd == "update-check":
             cmd_update_check()
+        elif cmd == "update-apply":
+            cmd_update_apply()
+        elif cmd == "logs":
+            cmd_logs()
         elif cmd == "rollback":
             cmd_rollback()
         else:

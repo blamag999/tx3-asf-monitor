@@ -9,7 +9,7 @@ OUT_DIR="$ROOT_DIR/dist-release"
 mkdir -p "$OUT_DIR"
 (cd "$SCRIPT_DIR" && node build.mjs)
 
-for pkg in cockpit-home-server cockpit-backup cockpit-optimization cockpit-maintenance; do
+for pkg in cockpit-compact-overview cockpit-home-server cockpit-backup cockpit-optimization cockpit-maintenance; do
   tar -czf "$OUT_DIR/$pkg.tar.gz" -C "$SCRIPT_DIR/dist" "$pkg"
 done
 

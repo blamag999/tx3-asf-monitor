@@ -2,8 +2,17 @@
   "schema": 1,
   "cockpit_target": "337",
   "patternfly_target": "6.1.0",
-  "built_at": "2026-12-04T01:40:44.670Z",
+  "built_at": "2026-12-04T01:50:06.404Z",
   "packages": {
+    "cockpit-compact-overview": {
+      "cockpit_requires": "337",
+      "menu": {
+        "index": {
+          "label": "Overview (Compact)",
+          "order": 1
+        }
+      }
+    },
     "cockpit-home-server": {
       "cockpit_requires": "337",
       "menu": {
@@ -42,6 +51,26 @@
     }
   },
   "files": [
+    {
+      "path": "cockpit-compact-overview/NOTICE",
+      "sha256": "240d658caeb46d6d19fe04ca081ebf98ec918af791f26fe4dd213c5f22ad77ef"
+    },
+    {
+      "path": "cockpit-compact-overview/index.css",
+      "sha256": "20829ebb533ba494c22c5fc996fab49ff0c4386322a5380ab8dc10b1c6fe2a19"
+    },
+    {
+      "path": "cockpit-compact-overview/index.html",
+      "sha256": "0d92cdc18536585b81798acc3ae15c30ac5978bc081f1ce6106a22f59aff8ab4"
+    },
+    {
+      "path": "cockpit-compact-overview/index.js",
+      "sha256": "019f3143ba53c9052b89c5ab19adfc512c56b56912a336422f3f15e5bd6401b6"
+    },
+    {
+      "path": "cockpit-compact-overview/manifest.json",
+      "sha256": "fe1e530eb22c17e9cfac886b2907ae5f9a75ed8f7315b33c5525051f49ca3ed8"
+    },
     {
       "path": "cockpit-home-server/index.css",
       "sha256": "a3f9c50a181d7815d7ac223c15986114f836031366da4753926abd5909218d10"

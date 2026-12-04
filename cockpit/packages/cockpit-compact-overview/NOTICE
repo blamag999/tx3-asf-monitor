@@ -1,0 +1,5 @@
+cockpit-compact-overview
+Inspired by Cockpit 337 (pkg/systemd/overview.jsx, pkg/metrics/metrics.jsx CurrentMetrics).
+Cockpit is licensed under the GNU Lesser General Public License v2.1 or later (LGPL-2.1-or-later).
+Upstream reference: https://github.com/cockpit-project/cockpit (tag 337).
+No APT-owned Cockpit files are modified; native /system and /metrics routes remain intact.
