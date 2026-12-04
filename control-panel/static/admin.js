@@ -73,22 +73,77 @@ const adminCopy = {
   }
 };
 
-let admin = null;
-let maintState = null;
-let logState = null;
-let logErrorsOnly = false;
-let adminOpen = false;
-let selectedPage = "system";
-let adminBusy = false;
-let inventoryPending = null;
-let updateState = null;
-let rcloneState = null;
-let rcloneEditing = null;
-let updateRequest = null;
-let updateError = null;
-const outcomes = new Map();
-const pending = new Set();
-const tr = key => adminCopy[language][key];
+
+const polishCopy = {
+  systemSettings: ["Cấu hình hệ thống", "System settings"],
+  systemOptimization: ["Tối ưu hệ thống", "System optimization"],
+  backupRecovery: ["Sao lưu và phục hồi", "Backup & recovery"],
+  cloudStorage: ["Lưu trữ đám mây", "Cloud storage"],
+  backupEncryption: ["Mã hóa bản sao lưu", "Backup encryption"],
+  recoveryKey: ["Khóa khôi phục", "Recovery key"],
+  scheduledMaintenance: ["Bảo trì định kỳ", "Scheduled maintenance"],
+  softwareUpdates: ["Cập nhật phần mềm", "Software updates"],
+  activityLog: ["Nhật ký hoạt động", "Activity log"],
+  adguardTelemetry: ["Gửi thống kê AdGuard tới Personal Hub", "Send AdGuard statistics to Personal Hub"],
+  serviceName: ["Tên dịch vụ", "Service name"], runningColumn: ["Hoạt động", "Running"],
+  menu: ["Thao tác", "Actions"], close: ["Đóng", "Close"],
+  confirmAction: ["Xác nhận", "Confirm"], cancel: ["Hủy", "Cancel"],
+  recheck: ["Kiểm tra lại", "Check again"], reboot: ["Khởi động lại TX3", "Reboot TX3"],
+  shutdown: ["Tắt TX3", "Shut down TX3"],
+  wifiWarning: ["Tắt Wi-Fi có thể ngắt kết nối quản trị.", "Turning off Wi-Fi may disconnect your management session."],
+  bluetoothWarning: ["Thiết bị Bluetooth đang kết nối sẽ bị ngắt.", "Connected Bluetooth devices will disconnect."],
+  pauseProtection: ["Tạm dừng bảo vệ DNS", "Pause DNS protection"],
+  enableProtection: ["Bật bảo vệ DNS", "Enable DNS protection"],
+  optApply: ["Áp dụng", "Apply"], optOff: ["Chưa áp dụng", "Off"], unsupported: ["Không hỗ trợ", "Unsupported"],
+  optActive: ["Đang áp dụng", "Active"],
+  archive: ["Tệp bản sao", "Archive"], local: ["Cục bộ", "Local"], cloud: ["Đám mây", "Cloud"],
+  verified: ["Đã xác minh", "Verified"], configured: ["Đã cấu hình", "Configured"],
+  present: ["Có sẵn", "Available"], missing: ["Thiếu", "Missing"], unconfigured: ["Chưa cấu hình", "Unconfigured"],
+  archiveEmpty: ["Chưa có bản sao.", "No archives yet."], remoteEmpty: ["Chưa có remote.", "No remotes yet."],
+  archiveStage: ["Chuẩn bị phục hồi", "Stage for restore"],
+  stageWarning: ["Kiểm tra và giải nén vào thư mục riêng để phục hồi qua SSH.", "Validate and unpack into a private staging directory for recovery over SSH."],
+  archiveDelete: ["Xóa bản sao cục bộ", "Delete local archive"],
+  baselineChange: ["Đổi baseline", "Change baseline"], baselineNone: ["Không ghim baseline", "No pinned baseline"],
+  encryptionWarning: ["Chỉ các bản sao mới sẽ không được mã hóa.", "Only new backups will be unencrypted."],
+  encrypted: ["Đã mã hóa", "Encrypted"], legacy: ["Định dạng cũ", "Legacy"],
+  password: ["Mật khẩu", "Password"], confirmPassword: ["Xác nhận mật khẩu", "Confirm password"],
+  changePassword: ["Đổi mật khẩu", "Change password"], managePasswords: ["Quản lý mật khẩu", "Manage passwords"],
+  activePassword: ["Mật khẩu hiện tại", "Active password"], olderPassword: ["Mật khẩu trước đây", "Older password"],
+  protected: ["Đang được bảo vệ", "Protected"], delete: ["Xóa", "Delete"],
+  recoveryPassword: ["Mật khẩu khôi phục", "Recovery Password"],
+  configure: ["Cấu hình", "Configure"], exportKey: ["Xuất", "Export"], importKey: ["Nhập", "Import"],
+  syncKey: ["Đồng bộ lên đám mây", "Cloud Sync"], notSynced: ["Chưa đồng bộ", "Not synced"],
+  synced: ["Đã đồng bộ", "Synced"], locked: ["Đã khóa", "Locked"],
+  fileLabel: ["Tệp khóa khôi phục", "Recovery key file"], releaseNotes: ["Ghi chú phát hành", "Release notes"],
+  unknownJob: ["Chưa xác định kết quả tác vụ. Kiểm tra lại trạng thái trước khi thử lại.",
+               "Task outcome is unknown. Check its state before trying again."],
+  disconnected: ["Mất kết nối. Chưa thể xác định kết quả.", "Connection lost. The outcome is unknown."],
+  invalidForm: ["Dữ liệu chưa hợp lệ hoặc máy chủ từ chối.", "The input is invalid or the server rejected it."],
+  timeLabel: ["Thời gian", "Time"], actionLabel: ["Thao tác", "Action"], statusLabel: ["Trạng thái", "Status"],
+  exitLabel: ["Mã thoát", "Exit code"], commandLabel: ["Lệnh", "Command"], typeLabel: ["Loại", "Type"],
+  lastBackup: ["Sao lưu gần nhất", "Last backup"], lastVerified: ["Xác minh gần nhất", "Last verified"],
+  backupSchedule: ["Lịch sao lưu", "Backup schedule"], runNow: ["Chạy ngay", "Run now"],
+  maintenanceWarnings: ["Có cảnh báo trong nhật ký hoạt động.", "Warnings are available in the activity log."],
+  succeeded: ["Thành công", "Succeeded"], failed: ["Lỗi", "Failed"], skipped_busy: ["Đang bận", "Busy"],
+  testing: ["Đang kiểm tra", "Testing"], passwordMismatch: ["Hai mật khẩu không khớp.", "Passwords do not match."],
+  invalidPasswordLength: ["Mật khẩu phải dài 8–256 byte UTF-8.", "Use 8–256 UTF-8 bytes for the password."],
+  radioUnavailable: ["Không khả dụng", "Unavailable"]
+};
+for (const [locale, copy] of Object.entries(adminCopy)) {
+  for (const [key, value] of Object.entries(copy)) translations[locale]["admin:" + key] = value;
+}
+for (const [key, [vi, en]] of Object.entries(polishCopy)) {
+  translations.vi["admin:" + key] = vi;
+  translations.en["admin:" + key] = en;
+}
+const tr = key => t("admin:" + key);
+let selectedPage = "overview";
+let admin, maintState, backupState, optimization, rcloneState, updateState, updateRequest, updateError;
+let logState, logErrorsOnly = false, logsPending = false;
+let pageRequest, task, dockTimer, openMenu, modalSubmit;
+let firstPassword = false;
+let recoveryFailed = false;
+const remoteTests = new Map();
 
 function node(tag, value) {
   const element = document.createElement(tag);
@@ -110,10 +165,6 @@ function actionGroup(...buttons) {
   return group;
 }
 
-function logText(lines) {
-  return node("pre", lines.length ? lines.join("\n") : tr("available"));
-}
-
 function controlForm(key, value, handler) {
   const form = node("form");
   const label = node("label", tr(key));
@@ -128,150 +179,6 @@ function controlForm(key, value, handler) {
     handler(input.value.trim());
   });
   return form;
-}
-
-function actionArea(action) {
-  if (action === "backup-inventory") return "archives";
-  if (action === "service" || action === "adguard-toggle") return "services";
-  if (action.startsWith("backup") || action.startsWith("rclone-")) return "backup";
-  if (action.startsWith("journal") || action.startsWith("maintenance")) return "maintenance";
-  if (action.startsWith("update")) return "updates";
-  return "system";
-}
-
-function badge(text, tone) {
-  const item = node("span", text);
-  item.className = "badge " + tone;
-  return item;
-}
-
-function toggle(key, label, checked, handler) {
-  const busy = pending.has(key);
-  const control = node("button");
-  control.type = "button";
-  control.className = "toggle";
-  control.id = "toggle-" + key;
-  control.setAttribute("role", "switch");
-  control.setAttribute("aria-label", label);
-  control.setAttribute("aria-checked", String(checked === true));
-  const disabled = busy || checked === null;
-  if (disabled) control.setAttribute("aria-disabled", "true");
-  const track = node("span");
-  track.className = "switch-track";
-  track.setAttribute("aria-hidden", "true");
-  control.append(node("span", label), track);
-  if (busy || checked === null) control.append(badge(tr(busy ? "working" : "unknown"), busy ? "warn" : "neutral"));
-  control.addEventListener("click", async () => {
-    if (disabled || pending.has(key)) return;
-    pending.add(key);
-    renderAdmin();
-    try {
-      await handler(!checked);
-    } finally {
-      pending.delete(key);
-      renderAdmin();
-    }
-  });
-  return control;
-}
-
-function stateBadge(state) {
-  const tone = state === "active" ? "good" : state === "failed" ? "bad" :
-    ["activating", "deactivating"].includes(state) ? "warn" : "neutral";
-  return badge(t(state) || state || tr("unknown"), tone);
-}
-
-function renderResult(area, result) {
-  const target = el("result-" + area);
-  target.hidden = !result;
-  if (!result) {
-    target.replaceChildren();
-    return;
-  }
-  const {label, tone, text} = result;
-  const status = tone === "good" ? tr("success") : tone === "bad" ? tr("failure") : tr("working");
-  target.replaceChildren(actionGroup(badge(status, tone), node("strong", label)), node("pre", text));
-}
-
-function report(area, label, tone, text) {
-  const result = {label, tone, text};
-  outcomes.set(area, result);
-  renderResult(area, result);
-}
-
-async function submitJob(payload, session) {
-  const response = await fetch("/api/jobs", {
-    method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": session},
-    body: JSON.stringify(payload)
-  });
-  if (csrf !== session) return null;
-  if (response.status === 401) { setSession(null); return null; }
-  if (response.status === 409) throw new Error(tr("busy"));
-  if (!response.ok) throw new Error(tr("error"));
-  const {id} = await response.json();
-  while (csrf === session) {
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    if (csrf !== session) break;
-    const response = await fetch("/api/jobs/" + id);
-    if (csrf !== session) break;
-    if (response.status === 401) { setSession(null); break; }
-    if (!response.ok) throw new Error(tr("error"));
-    const job = await response.json();
-    if (job.state === "succeeded") return job;
-    if (job.state !== "running") throw new Error(tr("error"));
-  }
-  return null;
-}
-
-async function runAction(action, args, label, confirmAction = false, afterPlan = null) {
-  const area = actionArea(action);
-  if (adminBusy) return report(area, label, "warn", tr("busy"));
-  if (confirmAction && !window.confirm(tr("confirm") + label)) return;
-  if (!csrf) return;
-  const session = csrf;
-  const payload = {action};
-  if (args) payload.args = args;
-  if (confirmAction) payload.confirm = true;
-  adminBusy = true;
-  report(area, label, "warn", tr("working"));
-  try {
-    const result = await submitJob(payload, session);
-    if (!result || csrf !== session) return;
-    if (result.local && result.cloud) {
-      const cloudKnown = result.cloud_known !== false;
-      const cloud = cloudKnown ? result.cloud.join("\n") || "—" : tr("cloudUnknown");
-      const latest = cloudKnown ? result.cloud.at(-1) || "—" : "—";
-      const baseline = "tx3-2026-12-02_030000.tar.gz";
-      const baselineReady = result.local.includes(baseline) && result.cloud.includes(baseline);
-      const baselineStatus = cloudKnown && !baselineReady ? tr("baselineMissing") :
-        tr("baseline") + " · " + (baselineReady ? "OK" : "—");
-      const rcloneStatus = result.rclone_recovery ? "\nRclone Recovery · " + tr("rclone_" + result.rclone_recovery) : "";
-      report(area, label, baselineReady && result.rclone_recovery !== "failed" ? "good" : "warn",
-        tr("latestArchive") + " · " + latest + "\n" + baselineStatus + "\nLocal (" + result.local.length + ")\n" +
-        (result.local.join("\n") || "—") + "\nCloud" +
-        (cloudKnown ? " (" + result.cloud.length + ")" : "") + "\n" + cloud + rcloneStatus);
-    } else if (action === "update-install" || action === "update-rollback") {
-      report(area, label, "warn", tr("queued"));
-    } else if (result.maintenance) {
-      const m = result.maintenance;
-      const freed = formatSize(m.freed_bytes || 0);
-      const warns = (m.warnings || []).join("\n");
-      report(area, label, m.status === "failed" ? "bad" : m.status === "skipped_busy" ? "warn" : "good",
-        (m.status || tr("done")) + " · " + tr("reclaimable") + ": " + freed + (warns ? "\n" + warns : ""));
-    } else if (result.rclone_remotes) {
-      rcloneState = result;
-      renderRclone();
-      report(area, label, "good", tr("done"));
-    } else {
-      report(area, label, "good", result.usage ? tr("journal") + " " + result.usage : tr("done"));
-    }
-    if (action !== "backup-inventory" && action !== "rclone-list" && action !== "rclone-test") await loadAdmin(true);
-    return afterPlan && result.allowed ? result.changes : null;
-  } catch (error) {
-    if (csrf === session) report(area, label, error.message === tr("busy") ? "warn" : "bad", error.message === tr("busy") ? error.message : tr("error"));
-  } finally {
-    adminBusy = false;
-  }
 }
 
 function renderUpdates(restoreFocus = false) {
@@ -290,7 +197,7 @@ function renderUpdates(restoreFocus = false) {
     versions.append(node("dt", tr(label)), node("dd", displayed));
   }
   row("installedVersion", updateState?.installed || "—");
-  if (updateState?.latest) row("latestVersion", updateState.latest);
+  row("latestVersion", updateState?.latest || "—");
   if (updateState?.rollback) row("rollbackVersion", updateState.rollback);
 
   let message = updateError || "unchecked";
@@ -304,16 +211,24 @@ function renderUpdates(restoreFocus = false) {
   const status = node("p", tr(message));
   status.className = "update-status";
   status.setAttribute("role", "status");
-  const actions = actionGroup(check, releaseLink);
+  const actions = actionGroup(check);
   if (updateState?.available && updateState.enabled) {
     actions.append(actionButton(tr("apply"), () => runAction("update-install",
       {tag:updateState.latest}, tr("apply") + " · " + updateState.latest, true)));
   }
   if (updateState?.rollback) {
-    actions.append(actionButton(tr("rollback"), () =>
-      runAction("update-rollback", null, tr("rollback") + " · " + updateState.rollback, true)));
+    actions.append(actionMenu([[tr("rollback"), () =>
+      runAction("update-rollback", null, tr("rollback") + " · " + updateState.rollback, true, true)]]));
   }
-  const detail = [];
+  const notes = node("details");
+  notes.append(node("summary", tr("releaseNotes")));
+  if (updateState?.release_notes) {
+    const body = node("p", updateState.release_notes);
+    body.className = "release-notes";
+    notes.append(body);
+  }
+  notes.append(releaseLink);
+  const detail = [notes];
   if (updateState?.available && !updateState.enabled) detail.push(node("p", tr("keyRequired")));
   if (updateState?.last) {
     const label = {scheduled:"updateScheduled", queued:"updateScheduled", running:"updateInstalling", installed:"updateInstalled", failed:"updateFailed"}[updateState.last.state] || "unknown";
@@ -333,10 +248,9 @@ async function loadUpdates(remote = false) {
   updateError = null;
   renderUpdates();
   try {
-    const response = await fetch(remote ? "/api/updates" : "/api/updates/local");
+    const response = await panelRequest(remote ? "/api/updates" : "/api/updates/local");
     if (csrf !== session) return;
-    if (response.status === 401) return setSession(null);
-    if (!response.ok) throw new Error();
+    if (!response?.ok) throw new Error();
     const data = await response.json();
     if (csrf === session) updateState = data;
   } catch {
@@ -344,212 +258,9 @@ async function loadUpdates(remote = false) {
   } finally {
     if (updateRequest === request) {
       updateRequest = null;
-      renderUpdates(restoreFocus && adminOpen && selectedPage === "maintenance");
+      renderUpdates(restoreFocus && selectedPage === "maintenance");
     }
   }
-}
-
-function renderAdmin() {
-  const focused = document.activeElement?.id;
-  el("settings-title").textContent = tr(selectedPage === "maintenance" ? "maintenanceGroup" : selectedPage);
-  document.querySelectorAll("[data-admin]").forEach(heading => {
-    heading.textContent = tr(heading.dataset.admin);
-  });
-  for (const [area, result] of outcomes) renderResult(area, result);
-  renderUpdates();
-  if (!admin) return;
-  el("overview-tailscale").replaceChildren(actionGroup(node("strong", "Tailscale"), stateBadge(admin.tailscale)));
-  el("overview-hardware").replaceChildren(logText(admin.hardware.map(item =>
-    item.policy + " · " + item.governor + " · " + item.mhz + " MHz")));
-  el("admin-system").replaceChildren(
-    controlForm("hostname", current?.hostname, value => runAction("hostname", {value}, tr("hostname"), true)),
-    controlForm("timezone", admin.time.Timezone, value => runAction("timezone", {value}, tr("timezone"), true)),
-    toggle("ntp", tr("ntp"), ["yes", "no"].includes(admin.time.NTP) ? admin.time.NTP === "yes" : null,
-      value => runAction("ntp", {value}, tr("ntp") + " · " + tr(value ? "on" : "off"), true))
-  );
-  const services = admin.units.filter(entry => entry.managed).map(({unit, enabled, active}) => {
-    const group = node("div");
-    group.className = "admin-item";
-    const heading = actionGroup(node("strong", unit));
-    if (["failed", "activating", "deactivating"].includes(active)) heading.append(stateBadge(active));
-    group.append(heading);
-    const key = unit.split(".")[0];
-    const stable = ["active", "inactive", "failed"].includes(active);
-    const configKnown = ["enabled", "disabled"].includes(enabled);
-    const act = operation => runAction("service", {unit, operation}, tr(operation) + " " + unit, true);
-    group.append(toggle(key + "-running", tr("running"), stable ? active === "active" : null,
-      value => act(value ? "start" : "stop")));
-    group.append(toggle(key + "-startup", tr("enabled"), configKnown ? enabled === "enabled" : null,
-      value => act(value ? "enable" : "disable")));
-    if (unit === "asf.service") {
-      const more = node("details");
-      more.append(node("summary", tr("more")), actionButton(tr("restart"), () => act("restart")));
-      group.append(more);
-    }
-    return group;
-  });
-  el("admin-services").replaceChildren(...services,
-    toggle("adguard-telemetry", language === "vi" ? "Gửi thống kê AdGuard tới Personal Hub" : "Send AdGuard statistics to Personal Hub",
-      admin.adguardTelemetry === true, value => runAction("adguard-toggle", {value}, "AdGuard telemetry", true)));
-  const rcloneDetails = node("details");
-  rcloneDetails.id = "admin-rclone-details";
-  const rcloneSummaryEl = node("summary", tr("rcloneConfig"));
-  const rcloneBody = node("div");
-  rcloneBody.id = "admin-rclone";
-  rcloneDetails.append(rcloneSummaryEl, rcloneBody);
-  rcloneDetails.addEventListener("toggle", () => {
-    if (rcloneDetails.open && !rcloneState) runAction("rclone-list", null, tr("rcloneConfig"));
-  });
-  const passDetails = node("details");
-  passDetails.id = "admin-backup-pass-details";
-  const passSummary = node("summary", tr("backupPassTitle"));
-  const passForm = node("form");
-  passForm.className = "password-form";
-  const passIn = node("input");
-  passIn.type = "password";
-  passIn.minLength = 8;
-  passIn.maxLength = 256;
-  passIn.required = true;
-  const passConfirm = node("input");
-  passConfirm.type = "password";
-  passConfirm.minLength = 8;
-  passConfirm.maxLength = 256;
-  passConfirm.required = true;
-  const passWrap = (labelText, control) => {
-    const box = node("div");
-    box.className = "rclone-field";
-    box.append(node("label", labelText), control);
-    return box;
-  };
-  passForm.append(
-    passWrap(tr("backupPassLabel"), passIn),
-    passWrap(tr("backupPassConfirm"), passConfirm),
-    actionGroup(Object.assign(node("button", tr("backupPassSave")), {type: "submit"}))
-  );
-  passForm.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (passIn.value !== passConfirm.value) {
-      report("backup", tr("backupPassTitle"), "bad", tr("backupPassMismatch"));
-      return;
-    }
-    await runAction("backup-password", {password: passIn.value}, tr("backupPassTitle"), true);
-    passIn.value = "";
-    passConfirm.value = "";
-  });
-  passDetails.append(passSummary, passForm);
-
-  el("admin-backup").replaceChildren(actionGroup(
-    actionButton(tr("runBackup"), () => runAction("backup", null, tr("runBackup"), true)),
-    actionButton(tr("sync"), () => runAction("backup-sync", null, tr("sync"), true)),
-    actionButton(tr("verify"), () => runAction("backup-verify", null, tr("verify")))
-  ), rcloneDetails, passDetails);
-  renderRclone();
-  renderMaintenance();
-  renderLogs();
-  if (focused?.startsWith("toggle-")) el(focused)?.focus({preventScroll:true});
-}
-
-function renderRclone() {
-  const target = el("admin-rclone");
-  if (!target) return;
-  const remotes = rcloneState?.rclone_remotes || [];
-  const hasRecovery = remotes.some(r => r.name === "tx3recovery");
-  const list = node("ul");
-  list.className = "service-list";
-  for (const r of remotes) {
-    const li = node("li");
-    const title = node("strong", r.name);
-    const editBtn = actionButton(tr("rcloneEdit"), () => { rcloneEditing = r; renderRclone(); });
-    const testBtn = actionButton(tr("rcloneTestShort"), () => runAction("rclone-test", {name: r.name}, tr("rcloneTest") + " · " + r.name));
-    const delBtn = actionButton(tr("rcloneDelete"), async () => {
-      await runAction("rclone-delete", {name: r.name}, tr("rcloneDelete") + " · " + r.name, true);
-      if (rcloneEditing?.name === r.name) { rcloneEditing = null; renderRclone(); }
-    });
-    li.append(title, actionGroup(editBtn, testBtn, delBtn));
-    list.append(li);
-  }
-  const quickGroup = actionGroup(
-    actionButton(tr("refresh"), () => runAction("rclone-list", null, tr("rcloneConfig"))),
-    actionButton(tr("rcloneNew"), () => { rcloneEditing = {}; renderRclone(); })
-  );
-  if (!hasRecovery) {
-    quickGroup.append(actionButton(tr("rcloneQuickRecovery"), () => runAction("rclone-setup-recovery", {}, tr("rcloneQuickRecovery"), true)));
-  }
-  const children = [quickGroup, list];
-  if (rcloneEditing !== null) {
-    const form = node("form");
-    form.className = "password-form";
-    const nameIn = node("input");
-    nameIn.placeholder = "tx3recovery";
-    nameIn.required = true;
-    nameIn.value = rcloneEditing.name || "";
-    const typeSel = node("select");
-    for (const t of ["drive", "crypt"]) {
-      const opt = node("option", t);
-      opt.value = t;
-      typeSel.append(opt);
-    }
-    typeSel.value = rcloneEditing.type === "crypt" ? "crypt" : "drive";
-    const folderIn = node("input");
-    folderIn.placeholder = "root_folder_id";
-    folderIn.value = rcloneEditing.root_folder_id || "";
-    const targetIn = node("input");
-    targetIn.placeholder = "gdrive:tx3-backups";
-    targetIn.value = rcloneEditing.remote || "";
-    const cloneSel = node("select");
-    cloneSel.append(node("option", "—"));
-    cloneSel.firstChild.value = "";
-    for (const r of remotes.filter(x => x.type === "drive" && x.name !== rcloneEditing.name)) {
-      const opt = node("option", r.name);
-      opt.value = r.name;
-      cloneSel.append(opt);
-    }
-    const tokenIn = node("input");
-    tokenIn.placeholder = '{"access_token":...}';
-    const wrap = (labelText, control) => {
-      const box = node("div");
-      box.className = "rclone-field";
-      box.append(node("label", labelText), control);
-      return box;
-    };
-    const syncFields = () => {
-      const isDrive = typeSel.value === "drive";
-      folderIn.parentElement.hidden = !isDrive;
-      cloneSel.parentElement.hidden = !isDrive;
-      tokenIn.parentElement.hidden = !isDrive;
-      targetIn.parentElement.hidden = isDrive;
-    };
-    form.append(
-      wrap(tr("rcloneRemoteName"), nameIn),
-      wrap("Type", typeSel),
-      wrap(tr("rcloneCloneFrom"), cloneSel),
-      wrap(tr("rcloneFolderId"), folderIn),
-      wrap(tr("rcloneTarget"), targetIn),
-      wrap(tr("rcloneToken"), tokenIn),
-      actionGroup(
-        Object.assign(node("button", tr("rcloneSave")), {type: "submit"}),
-        actionButton(tr("cancel"), () => { rcloneEditing = null; renderRclone(); })
-      )
-    );
-    typeSel.addEventListener("change", syncFields);
-    syncFields();
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
-      const args = {name: nameIn.value.trim(), type: typeSel.value};
-      if (typeSel.value === "drive") {
-        if (folderIn.value.trim()) args.root_folder_id = folderIn.value.trim();
-        if (cloneSel.value) args.clone_from = cloneSel.value;
-        if (tokenIn.value.trim()) args.token = tokenIn.value.trim();
-      } else if (targetIn.value.trim()) {
-        args.remote = targetIn.value.trim();
-      }
-      await runAction("rclone-save", args, tr("rcloneSave") + " · " + args.name, true);
-      rcloneEditing = null;
-      renderRclone();
-    });
-    children.push(form);
-  }
-  target.replaceChildren(...children);
 }
 
 function formatSize(bytes) {
@@ -559,12 +270,19 @@ function formatSize(bytes) {
   return (bytes / 1048576).toFixed(1) + " MiB";
 }
 
+function valueList(rows) {
+  const list = node("dl");
+  list.className = "update-versions";
+  for (const [label, value] of rows) list.append(node("dt", label), node("dd", value));
+  return list;
+}
+
 function renderMaintenance() {
   const target = el("admin-maintenance");
   if (!maintState) {
     target.replaceChildren(actionGroup(
       actionButton(tr("checkMaint"), () => runAction("maintenance-check", null, tr("checkMaint"))),
-      actionButton(tr("cleanNow"), () => runAction("maintenance-run", null, tr("cleanConfirm"), true))
+      actionButton(tr("runNow"), () => runAction("maintenance-run", null, tr("cleanConfirm"), true))
     ));
     return;
   }
@@ -574,20 +292,21 @@ function renderMaintenance() {
   const nextDate = rawNext && /^\d+(?:\.\d+)?$/.test(String(rawNext)) ? new Date(Number(rawNext) * 1000) : new Date(rawNext || NaN);
   const nextText = Number.isFinite(nextDate.valueOf()) ? nextDate.toLocaleString(language) : "—";
   const last = maintState.last_run;
-  const lastText = last ? `${last.status || "—"} (${formatSize(last.freed_bytes || 0)})` : "—";
+  const lastText = last ? [formatDate(last.finished_at || last.ts || last.at), tr(last.status) || "—"].join(" · ") : "—";
   target.replaceChildren(
     toggle("maintenance-auto", tr("autoMaintenance"), maintState.enabled === true,
       value => runAction("maintenance-toggle", {value}, tr("autoMaintenance") + " · " + tr(value ? "on" : "off"), true)),
-    logText([
-      `${tr("nextRun")}: ${nextText}`,
-      `${tr("lastRun")}: ${lastText}`,
-      `${tr("tempUsage")}: ${formatSize(tempBytes)} · ${tr("journal")}: ${formatSize(u.journal_bytes || 0)}`,
-      `${tr("reclaimable")}: ${formatSize(u.reclaimable_bytes || 0)}`,
-      ...(maintState.warnings || [])
+    valueList([
+      [tr("nextRun"), nextText],
+      [tr("lastRun"), lastText],
+      [tr("tempUsage"), formatSize(tempBytes)],
+      [tr("journal"), formatSize(u.journal_bytes || 0)],
+      [tr("reclaimable"), formatSize(u.reclaimable_bytes || 0)]
     ]),
+    ...(maintState.warnings?.length ? [node("p", tr("maintenanceWarnings"))] : []),
     actionGroup(
       actionButton(tr("checkMaint"), () => runAction("maintenance-check", null, tr("checkMaint"))),
-      actionButton(tr("cleanNow"), () => runAction("maintenance-run", null, tr("cleanConfirm"), true))
+      actionButton(tr("runNow"), () => runAction("maintenance-run", null, tr("cleanConfirm"), true))
     )
   );
 }
@@ -624,8 +343,8 @@ function renderLogs() {
   table.className = "log-table";
   const thead = node("thead");
   const headRow = node("tr");
-  for (const col of ["Time", "Action", "Status", "RC", "Command"]) {
-    headRow.append(node("th", col));
+  for (const col of ["timeLabel", "actionLabel", "statusLabel", "exitLabel", "commandLabel"]) {
+    headRow.append(node("th", tr(col)));
   }
   thead.append(headRow);
   const tbody = node("tbody");
@@ -635,7 +354,7 @@ function renderLogs() {
     trEl.append(node("td", tsShort || "—"), node("td", e.action || "—"));
     const stTd = node("td");
     const tone = e.status === "succeeded" ? "good" : e.status === "failed" ? "bad" : "warn";
-    stTd.append(badge(e.status || "—", tone));
+    stTd.append(badge(tr(e.status) || "—", tone));
     trEl.append(stTd, node("td", e.exit_code != null ? String(e.exit_code) : "—"), node("td", e.command || "—"));
     tbody.append(trEl);
   }
@@ -645,419 +364,748 @@ function renderLogs() {
 }
 
 async function loadLogs() {
-  if (!csrf) return;
+  if (!csrf || logsPending || document.hidden) return;
+  const session = csrf;
+  logsPending = true;
   try {
-    const res = await fetch("/api/logs?limit=50&errors_only=" + (logErrorsOnly ? "1" : "0"));
-    if (res.status === 401) return setSession(null);
-    if (res.ok) {
+    const res = await panelRequest("/api/logs?limit=50&errors_only=" + (logErrorsOnly ? "1" : "0"));
+    if (csrf !== session) return;
+    if (res?.ok) {
       logState = await res.json();
       renderLogs();
     }
-  } catch {}
+  } catch {} finally { logsPending = false; }
 }
 
 el("command-log-details")?.addEventListener("toggle", event => {
   if (event.currentTarget.open) loadLogs();
 });
 
-async function loadAdmin(afterMutation = false) {
-  if (inventoryPending) {
-    await inventoryPending;
-    if (!afterMutation || inventoryPending) return inventoryPending;
+function badge(text, tone = "neutral") {
+  const item = node("span", text);
+  item.className = "badge " + tone;
+  return item;
+}
+
+function sectionTable(headings, entries) {
+  const wrap = node("div");
+  wrap.className = "compact-table-wrap";
+  const table = node("table");
+  table.className = "compact-table";
+  const heading = table.createTHead().insertRow();
+  for (const title of headings) {
+    const cell = node("th", title);
+    cell.scope = "col";
+    heading.append(cell);
   }
-  const session = csrf;
-  if (!session) return;
-  inventoryPending = (async () => {
-    try {
-      const [response, maintResp] = await Promise.all([
-        fetch("/api/admin"),
-        fetch("/api/maintenance").catch(() => null)
-      ]);
-      if (csrf !== session) return;
-      if (response.status === 401) return setSession(null);
-      if (!response.ok) throw new Error();
-      admin = await response.json();
-      if (maintResp && maintResp.ok) maintState = await maintResp.json();
-      el("inventory-feedback").hidden = true;
-      renderAdmin();
-    } catch {
-      if (csrf === session) {
-        el("inventory-feedback").textContent = tr("error");
-        el("inventory-feedback").hidden = false;
-      }
+  const body = table.createTBody();
+  for (const entriesRow of entries) {
+    const row = body.insertRow();
+    for (const value of entriesRow) row.insertCell().append(value);
+  }
+  wrap.append(table);
+  return wrap;
+}
+
+function actionMenu(items) {
+  const trigger = actionButton("⋮", () => {
+    if (openMenu?.trigger === trigger) return closeMenu();
+    closeMenu();
+    const popover = node("div");
+    popover.className = "action-popover";
+    popover.setAttribute("role", "group");
+    popover.setAttribute("aria-label", tr("menu"));
+    for (const [label, action] of items) {
+      popover.append(actionButton(label, () => {
+        closeMenu(true);
+        action();
+      }));
     }
-  })();
+    document.body.append(popover);
+    const anchor = trigger.getBoundingClientRect();
+    const {width, height} = popover.getBoundingClientRect();
+    popover.style.left = Math.max(8, Math.min(anchor.right - width, innerWidth - width - 8)) + "px";
+    popover.style.top = (anchor.bottom + height + 8 <= innerHeight ? anchor.bottom : Math.max(8, anchor.top - height)) + "px";
+    trigger.setAttribute("aria-expanded", "true");
+    openMenu = {trigger, popover};
+    popover.firstElementChild.focus();
+  });
+  trigger.className = "menu-trigger";
+  trigger.title = tr("menu");
+  trigger.setAttribute("aria-label", tr("menu"));
+  trigger.setAttribute("aria-expanded", "false");
+  return trigger;
+}
+
+function closeMenu(restoreFocus = false) {
+  if (!openMenu) return;
+  const {trigger, popover} = openMenu;
+  openMenu = null;
+  popover.remove();
+  trigger.setAttribute("aria-expanded", "false");
+  if (restoreFocus && trigger.isConnected) trigger.focus();
+}
+document.addEventListener("pointerdown", event => {
+  if (openMenu && !openMenu.popover.contains(event.target) && !openMenu.trigger.contains(event.target)) closeMenu();
+});
+document.addEventListener("keydown", event => {
+  if (openMenu && event.key === "Escape") { event.preventDefault(); closeMenu(true); }
+});
+window.addEventListener("resize", () => closeMenu());
+window.addEventListener("scroll", () => closeMenu(), true);
+
+function field(label, options = {}) {
+  const {choices, value = "", ...attrs} = options;
+  const row = node("label");
+  row.className = "form-field";
+  const input = node(choices ? "select" : "input");
+  Object.assign(input, attrs);
+  if (choices) for (const [key, text] of choices) input.add(new Option(text, key));
+  if (input.type !== "file") input.value = value;
+  row.append(node("span", label), input);
+  return [row, input];
+}
+
+function showModal(title, fields, submit, {danger = false, label = tr("confirmAction")} = {}) {
+  const dialog = el("panel-dialog");
+  if (dialog.open) return;
+  el("dialog-title").textContent = title;
+  el("dialog-fields").replaceChildren(...fields);
+  el("dialog-error").hidden = true;
+  el("dialog-submit").textContent = label;
+  el("dialog-submit").className = danger ? "destructive" : "primary";
+  modalSubmit = submit;
+  dialog.showModal();
+}
+el("dialog-cancel").addEventListener("click", () => el("panel-dialog").close());
+el("panel-dialog").addEventListener("close", () => {
+  el("dialog-fields").replaceChildren();
+  modalSubmit = null;
+});
+el("dialog-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const submit = modalSubmit;
+  if (!submit || el("dialog-submit").disabled) return;
+  el("dialog-error").hidden = true;
+  el("dialog-submit").disabled = true;
+  el("dialog-cancel").disabled = true;
   try {
-    await inventoryPending;
-  } finally {
-    inventoryPending = null;
-  }
-}
-
-function switchSection(settings) {
-  adminOpen = settings;
-  el("dashboard").hidden = !csrf || adminOpen;
-  el("settings").hidden = !csrf || !adminOpen;
-  document.querySelectorAll("[data-page]").forEach(button => {
-    const active = adminOpen && button.dataset.page === selectedPage;
-    button.setAttribute("aria-pressed", String(active));
-  });
-  document.querySelectorAll(".admin-grid > article").forEach(card => {
-    card.hidden = selectedPage === "maintenance" ? !["card-backup","card-maintenance","card-updates"].includes(card.id) : card.id !== "card-" + selectedPage;
-  });
-  el("settings-title").textContent = tr(selectedPage === "maintenance" ? "maintenanceGroup" : selectedPage);
-  document.body.classList.toggle("authenticated", !!csrf);
-  el("overview-tab").setAttribute("aria-pressed", String(!adminOpen));
-  el("settings-nav").hidden = !csrf;
-  el("reload-admin").hidden = selectedPage === "updates";
-  if (csrf && adminOpen && selectedPage === "maintenance") {
-    if (!updateState) loadUpdates();
-    loadAdmin();
-  } else if (csrf && (adminOpen || !admin)) loadAdmin();
-}
-
-el("archive-details").addEventListener("toggle", event => {
-  if (event.currentTarget.open) runAction("backup-inventory", null, tr("archiveList"));
-});
-document.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => {
-  selectedPage = button.dataset.page;
-  switchSection(true);
-}));
-el("overview-tab").addEventListener("click", () => switchSection(false));
-el("reload-admin").addEventListener("click", () => loadAdmin());
-el("refresh").addEventListener("click", () => loadAdmin());
-document.addEventListener("panel-language", renderAdmin);
-document.addEventListener("panel-session", () => {
-  el("sections").hidden = !csrf;
-  if (!csrf) {
-    admin = null;
-    updateState = null;
-    updateRequest = null;
-    updateError = null;
-    for (const area of outcomes.keys()) renderResult(area, null);
-    outcomes.clear();
-    pending.clear();
-    el("backup-secret-dialog").close();
-    el("backup-v8-panel")?.replaceChildren();
-    el("admin-optimization").replaceChildren();
-    el("admin-wireless").replaceChildren();
-  }
-  switchSection(false);
-});
-renderAdmin();
-
-/* === CP V8 Final Integration Extensions === */
-function askPassword(title, creating = false) {
-  const dialog = el("backup-secret-dialog");
-  const form = dialog.querySelector("form");
-  const password = el("backup-secret");
-  const repeat = el("backup-secret-repeat");
-  const session = csrf;
-  el("backup-secret-title").textContent = title;
-  el("backup-secret-confirm").hidden = !creating;
-  repeat.required = creating;
-  password.autocomplete = creating ? "new-password" : "current-password";
-  repeat.setCustomValidity("");
-  dialog.returnValue = "";
-  return new Promise(resolve => {
-    form.onsubmit = event => {
-      if (event.submitter.value !== "ok") return;
-      if (creating && password.value !== repeat.value) {
-        event.preventDefault();
-        repeat.setCustomValidity("Passwords do not match");
-        repeat.reportValidity();
-      }
-    };
-    repeat.oninput = password.oninput = () => repeat.setCustomValidity("");
-    dialog.addEventListener("close", () => {
-      const value = dialog.returnValue === "ok" && csrf === session ? password.value : null;
-      form.reset();
-      resolve(value);
-    }, {once: true});
-    dialog.showModal();
-  });
-}
-
-async function v8Run(action, args = {}) {
-  const session = csrf;
-  if (!session) throw new Error(tr("error"));
-  const payload = {action, confirm: true};
-  if (Object.keys(args).length || action === "backup-encryption-enable") payload.args = args;
-  const result = await submitJob(payload, session);
-  if (!result) throw new Error(tr("error"));
-  return result;
-}
-
-
-(() => {
-  const noticeEl = document.getElementById("notice");
-  const noticeTextEl = document.getElementById("notice-text");
-  const noticeCloseEl = document.getElementById("notice-close");
-  let noticeTimer = null;
-
-  function setStatusNotice(kind, text) {
-    if (!noticeEl || !noticeTextEl) return;
-    if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
-    if (!text) { noticeEl.hidden = true; return; }
-    noticeEl.dataset.kind = kind || "running";
-    noticeTextEl.textContent = text;
-    noticeEl.hidden = false;
-    if (noticeCloseEl) noticeCloseEl.hidden = kind !== "error" && kind !== "warning";
-    if (kind === "success") {
-      noticeTimer = setTimeout(() => { noticeEl.hidden = true; }, 4000);
+    await submit();
+  } catch (error) {
+    if (el("panel-dialog").open && modalSubmit === submit) {
+      el("dialog-error").textContent = error.message || tr("invalidForm");
+      el("dialog-error").hidden = false;
     }
+  } finally {
+    el("dialog-submit").disabled = false;
+    el("dialog-cancel").disabled = false;
   }
-  if (noticeCloseEl) {
-    noticeCloseEl.addEventListener("click", () => { if (noticeEl) noticeEl.hidden = true; });
-  }
+});
+el("panel-dialog").addEventListener("cancel", event => {
+  if (el("dialog-submit").disabled) event.preventDefault();
+});
 
-  async function refreshOptimization() {
-    const optEl = document.getElementById("admin-optimization");
-    const wireEl = document.getElementById("admin-wireless");
-    const pwrEl = document.getElementById("admin-power");
-    const session = csrf;
-    if (!session || !optEl || !wireEl) return;
-    if (pwrEl && !pwrEl.dataset.wired) {
-      pwrEl.dataset.wired = "1";
-      pwrEl.innerHTML = `<h3>Power</h3><div class="actions">
-        <button type="button" id="btn-reboot">Reboot</button>
-        <button type="button" id="btn-shutdown" class="danger-btn">Shutdown</button>
-      </div>`;
-      pwrEl.querySelector("#btn-reboot")?.addEventListener("click", async () => {
-        if (!confirm("Reboot TX3 now?")) return;
-        setStatusNotice("running", "Rebooting...");
-        try { await v8Run("system-reboot"); setStatusNotice("success", "Reboot scheduled"); } catch (e) { setStatusNotice("error", e.message); }
-      });
-      pwrEl.querySelector("#btn-shutdown")?.addEventListener("click", async () => {
-        if (!confirm("Shutdown TX3 now?")) return;
-        setStatusNotice("running", "Shutting down...");
-        try { await v8Run("system-shutdown"); setStatusNotice("success", "Shutdown scheduled"); } catch (e) { setStatusNotice("error", e.message); }
-      });
+function feedback(kind, message, recoverable = false) {
+  clearTimeout(dockTimer);
+  const dock = el("task-dock");
+  dock.hidden = !message;
+  dock.dataset.kind = kind;
+  el("task-message").textContent = message || "";
+  el("task-recheck").hidden = !recoverable;
+  el("task-dismiss").hidden = !message || kind === "running";
+  if (kind === "success") dockTimer = setTimeout(() => feedback("", ""), 5000);
+}
+
+async function panelRequest(path, options = {}, timeout = 20000) {
+  const session = csrf;
+  const response = await fetch(path, {...options, signal: AbortSignal.timeout(timeout)});
+  if (csrf !== session) return null;
+  if (response.status === 401) {
+    setSession(null);
+    showNotice("expired");
+    return null;
+  }
+  return response;
+}
+
+async function readPanel(path) {
+  const response = await panelRequest(path);
+  if (!response?.ok) throw new Error(tr("connection"));
+  return response.json();
+}
+
+function finishTask(entry, kind, message) {
+  if (task !== entry) return;
+  task = null;
+  feedback(kind, entry.label + " · " + message);
+}
+
+function markUnknown(entry) {
+  if (task !== entry) return;
+  entry.unknown = true;
+  feedback("warning", entry.label + " · " + tr("unknownJob"), true);
+}
+
+async function pollJob(entry) {
+  if (entry.polling || task !== entry || document.hidden || !entry.id) return;
+  entry.polling = true;
+  entry.unknown = false;
+  feedback("running", entry.label + " · " + tr("working"));
+  try {
+    const response = await panelRequest("/api/jobs/" + encodeURIComponent(entry.id));
+    if (task !== entry) return;
+    if (!response?.ok) return markUnknown(entry);
+    const result = await response.json();
+    if (task !== entry) return;
+    if (result.state === "running") {
+      entry.timer = setTimeout(() => pollJob(entry), 1100);
+      return;
+    }
+    if (result.state !== "succeeded" || result.maintenance?.status === "failed") {
+      entry.complete?.(false);
+      finishTask(entry, "error", tr("error"));
+      return;
+    }
+    if (result.maintenance?.status === "skipped_busy") {
+      finishTask(entry, "warning", tr("busy"));
+      return;
     }
     try {
-      const r = await fetch("/api/optimization");
-      if (!r.ok) return;
-      const data = await r.json();
-      if (csrf !== session) return;
-      optEl.innerHTML = "<h3>System Optimization</h3>" + (data.optimizations || []).map(item => `
-        <div class="gen-row">
-          <div><strong>${item.label_en}</strong><div class="muted">${item.desc_en}${item.ramlog_enabled ? ` (RAMLog: ${item.ramlog_enabled})` : ""}</div></div>
-          <div class="actions">
-            <span class="badge ${item.active ? "good" : "neutral"}">${item.active ? "Active" : "Off"}</span>
-            ${item.can_apply ? `<button type="button" class="compact-btn" data-opt-apply="${item.id}">Apply</button>` : ""}
-            ${item.can_rollback ? `<button type="button" class="compact-btn" data-opt-rb="${item.id}">Rollback</button>` : ""}
-          </div>
-        </div>`).join("");
-      optEl.querySelectorAll("[data-opt-apply]").forEach(b => b.addEventListener("click", async () => {
-        if (!confirm(`Apply ${b.dataset.optApply}?`)) return;
-        setStatusNotice("running", "Applying optimization...");
-        try { await v8Run("optimization-apply", { id: b.dataset.optApply }); setStatusNotice("success", "Applied"); refreshOptimization(); } catch (e) { setStatusNotice("error", e.message); }
-      }));
-      optEl.querySelectorAll("[data-opt-rb]").forEach(b => b.addEventListener("click", async () => {
-        if (!confirm(`Rollback ${b.dataset.optRb}?`)) return;
-        setStatusNotice("running", "Rolling back optimization...");
-        try { await v8Run("optimization-rollback", { id: b.dataset.optRb }); setStatusNotice("success", "Rolled back"); refreshOptimization(); } catch (e) { setStatusNotice("error", e.message); }
-      }));
-
-      wireEl.innerHTML = `<h3>Wireless Connectivity</h3>
-        <p class="warn-text">Enabling radios may increase power and resource usage. Disabling Wi-Fi or Bluetooth disconnects active wireless links.</p>` +
-        (data.wireless || []).map(w => `
-          <div class="gen-row">
-            <div><strong>${w.id === "wifi" ? "Wi-Fi" : "Bluetooth"}</strong>${w.active_connection ? ' <span class="badge neutral">Connected</span>' : ""}</div>
-            <button type="button" class="switch-btn" aria-pressed="${w.enabled}" ${w.available ? "" : "disabled"} data-radio="${w.id}" data-next="${!w.enabled}" data-active="${w.active_connection}">${w.enabled ? "ON" : "OFF"}</button>
-          </div>`).join("");
-      wireEl.querySelectorAll("[data-radio]").forEach(b => b.addEventListener("click", async () => {
-        const id = b.dataset.radio;
-        const next = b.dataset.next === "true";
-        const active = b.dataset.active === "true";
-        if (!next && id === "wifi" && active) {
-          if (!confirm("WARNING: Wi-Fi is currently active. Disabling it may drop your management connection. Continue?")) return;
-        } else if (!next && id === "bluetooth" && active) {
-          if (!confirm("Bluetooth has connected devices. Disable anyway?")) return;
-        }
-        setStatusNotice("running", `Updating ${id}...`);
-        try {
-          await v8Run("radio-toggle", { id, enabled: next, force: !next && id === "wifi" && active });
-          setStatusNotice("success", `${id} updated`);
-        } catch (e) {
-          setStatusNotice("error", e.message);
-        } finally {
-          refreshOptimization();
-        }
-      }));
-    } catch { /* ignore */ }
+      entry.complete?.(true, result);
+    } catch {
+      finishTask(entry, "error", tr("error"));
+      return;
+    }
+    finishTask(entry, "success", entry.action.startsWith("update-") ? tr("queued") : tr("done"));
+    await refreshPage(true);
+    if (el("command-log-details").open) loadLogs();
+  } catch {
+    markUnknown(entry);
+  } finally {
+    entry.polling = false;
   }
+}
 
-  document.addEventListener("panel-session", () => {
-    if (csrf) refreshOptimization();
+async function startJob(action, args, label, confirmed, complete, modal = false) {
+  if (!csrf || task) {
+    if (modal) throw new Error(tr("busy"));
+    return;
+  }
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    byte => byte.toString(16).padStart(2, "0")).join("");
+  const entry = {id, action, label, complete};
+  task = entry;
+  feedback("running", label + " · " + tr("working"));
+  const body = {action};
+  if (args !== null) body.args = args;
+  if (confirmed) body.confirm = true;
+  let response;
+  try {
+    response = await panelRequest("/api/jobs", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-CSRF-Token": csrf, "X-Job-ID": id},
+      body: JSON.stringify(body)
+    }, 12000);
+  } catch {
+    markUnknown(entry);
+    if (modal) el("panel-dialog").close();
+    return;
+  }
+  if (task !== entry || !response) return;
+  if (response.status === 409) {
+    finishTask(entry, "warning", tr("busy"));
+    if (modal) throw new Error(tr("busy"));
+    return;
+  }
+  if (!response.ok) {
+    finishTask(entry, "error", tr("invalidForm"));
+    if (modal) throw new Error(tr("invalidForm"));
+    return;
+  }
+  if (modal) el("panel-dialog").close();
+  try {
+    if ((await response.json()).id !== id) return markUnknown(entry);
+    pollJob(entry);
+  } catch {
+    markUnknown(entry);
+  }
+}
+
+function runAction(action, args, title, confirmed = false, danger = false, message = "") {
+  if (confirmed) {
+    showModal(title, message ? [node("p", message)] : [], () => startJob(action, args, title, true, null, true), {danger});
+    return;
+  }
+  return startJob(action, args, title, false);
+}
+
+el("task-dismiss").addEventListener("click", () => {
+  if (task?.unknown) task = null;
+  feedback("", "");
+});
+el("task-recheck").addEventListener("click", async () => {
+  if (task?.id) return pollJob(task);
+  await refreshPage(true);
+  if (task?.unknown) feedback("warning", tr("disconnected"), true);
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && task?.id && !task.unknown) {
+    clearTimeout(task.timer);
+    pollJob(task);
+  }
+});
+
+function toggle(key, label, checked, handler, {compact = false} = {}) {
+  const button = actionButton(checked === null ? tr("radioUnavailable") : checked ? "ON" : "OFF", () => handler(!checked));
+  button.id = "toggle-" + key;
+  button.className = "panel-switch";
+  button.setAttribute("role", "switch");
+  button.setAttribute("aria-label", label);
+  button.setAttribute("aria-checked", String(checked === true));
+  button.disabled = checked === null;
+  if (compact) return button;
+  const row = node("div");
+  row.className = "switch-row";
+  row.append(node("span", label), button);
+  return row;
+}
+
+function formatDate(value) {
+  const date = typeof value === "number" ? new Date(value * 1000) : new Date(value || NaN);
+  return Number.isFinite(date.valueOf()) ? date.toLocaleString(language === "vi" ? "vi-VN" : "en") : "—";
+}
+
+function renderSystem() {
+  if (admin) {
+    el("admin-system").replaceChildren(
+      controlForm("hostname", admin.hostname || current?.hostname, value => runAction("hostname", {value}, tr("hostname"), true)),
+      controlForm("timezone", admin.time?.Timezone, value => runAction("timezone", {value}, tr("timezone"), true)),
+      toggle("ntp", tr("ntp"), ["yes", "no"].includes(admin.time?.NTP) ? admin.time.NTP === "yes" : null,
+        value => runAction("ntp", {value}, tr("ntp"), true))
+    );
+    const rows = admin.units.filter(unit => unit.managed).map(unit => {
+      const name = unit.unit === "asf.service" ? "ArchiSteamFarm" : "ASF Monitor";
+      const label = node("strong", name);
+      label.title = unit.unit;
+      const service = operation => runAction("service", {unit: unit.unit, operation}, tr(operation) + " · " + name, true);
+      return [
+        label,
+        toggle(unit.unit + "-running", name + " · " + tr("runningColumn"), ["active", "inactive", "failed"].includes(unit.active) ? unit.active === "active" : null,
+          value => service(value ? "start" : "stop"), {compact: true}),
+        toggle(unit.unit + "-enabled", name + " · " + tr("enabled"), ["enabled", "disabled"].includes(unit.enabled) ? unit.enabled === "enabled" : null,
+          value => service(value ? "enable" : "disable"), {compact: true}),
+        unit.unit === "asf.service" ? actionMenu([[tr("restart"), () => service("restart")]]) : ""
+      ];
+    });
+    el("admin-services").replaceChildren(
+      sectionTable([tr("serviceName"), tr("runningColumn"), tr("enabled"), ""], rows),
+      toggle("adguard-telemetry", tr("adguardTelemetry"), admin.adguardTelemetry === true,
+        value => runAction("adguard-toggle", {value}, tr("adguardTelemetry"), true))
+    );
+  }
+  el("admin-wireless").replaceChildren(...["wifi", "bluetooth"].map(id => {
+    const radio = optimization?.wireless?.find(item => item.id === id);
+    const title = id === "wifi" ? "Wi-Fi" : "Bluetooth";
+    return toggle(id, title, radio?.available ? radio.enabled : null, enabled => {
+      const risk = !enabled && (id === "wifi" || radio.active_connection);
+      const args = {id, enabled, force: id === "wifi" && !enabled && radio.active_connection === true};
+      if (risk) runAction("radio-toggle", args, title, true, true, tr(id === "wifi" ? "wifiWarning" : "bluetoothWarning"));
+      else startJob("radio-toggle", args, title, true);
+    });
+  }));
+  const target = el("admin-optimization");
+  target.replaceChildren(...(optimization?.optimizations || []).map(item => {
+    const row = node("div");
+    row.className = "compact-item";
+    const text = node("div");
+    const description = node("p", item["desc_" + language]);
+    description.className = "muted";
+    text.append(node("strong", item["label_" + language]), description);
+    const state = item.unsupported ? "unsupported" : item.active ? "optActive" : "optOff";
+    const actions = actionGroup(badge(tr(state), item.active ? "good" : "neutral"));
+    if (item.can_apply) actions.append(actionButton(tr("optApply"), () =>
+      runAction("optimization-apply", {id: item.id}, tr("optApply") + " · " + item["label_" + language], true)));
+    if (item.can_rollback) actions.append(actionMenu([[tr("rollback"), () =>
+      runAction("optimization-rollback", {id: item.id}, tr("rollback") + " · " + item["label_" + language], true, true)]]));
+    row.append(text, actions);
+    return row;
+  }));
+  if (!target.childElementCount) target.append(badge(tr("available")));
+}
+function rememberArchiveList() {
+  return el("archive-details")?.open ?? false;
+}
+
+function renderBackups() {
+  const host = el("admin-backup");
+
+  if (!backupState) {
+    host.replaceChildren(badge(tr("available")));
+    return;
+  }
+  const st = backupState;
+  const base = st.baseline || {};
+  const baselineStatus = base.state === "available" ? "present" : base.state;
+  const baseRow = node("div");
+  baseRow.className = "compact-item";
+  const baseLabel = node("div");
+  baseLabel.append(node("strong", tr("baseline")), node("p", base.name || tr("baselineNone")));
+  const baseControls = actionGroup(badge(tr(baselineStatus) || tr("unknown"), baselineStatus === "missing" ? "warn" : "neutral"),
+    actionButton(tr("baselineChange"), () => {
+      const [row, select] = field(tr("baseline"), {value: base.name || "", choices: [
+        ["", tr("baselineNone")],
+        ...[...new Set([...st.local, ...(base.name ? [base.name] : [])])].map(name => [name, name])
+      ]});
+      showModal(tr("baselineChange"), [row], () =>
+        startJob("backup-baseline-set", {archive: select.value}, tr("baselineChange"), true, null, true));
+    }));
+  baseRow.append(baseLabel, baseControls);
+
+  const details = node("details");
+  details.id = "archive-details";
+  details.open = rememberArchiveList();
+  details.append(node("summary", tr("archiveList")));
+  const archives = [...new Set([...st.local, ...st.cloud, ...(base.name ? [base.name] : [])])].sort().reverse();
+  const rows = archives.map(archive => {
+    const local = st.local.includes(archive) || (archive === base.name && base.local);
+    const cloud = st.cloud.includes(archive) || (archive === base.name && base.cloud);
+    const present = value => value ? "✓" : "—";
+    const time = archive.match(/^tx3-(\d{4}-\d\d-\d\d)_(\d\d)(\d\d)(\d\d)/);
+    const archivedAt = time ? time[1] + " " + time.slice(2).join(":") : "—";
+    const encryption = {encrypted: "encrypted", plain: "off", legacy: "legacy"}[st.archive_format?.[archive]];
+    const actions = [];
+    if (local || cloud) actions.push([tr("archiveStage"), () =>
+      runAction("backup-archive-stage", {archive, source: local ? "local" : "cloud"}, tr("archiveStage") + " · " + archive, true, false, tr("stageWarning"))]);
+    if (local && archive !== base.name) actions.push([tr("archiveDelete"), () =>
+      runAction("backup-archive-delete", {archive}, tr("archiveDelete") + " · " + archive, true, true)]);
+    return [archive, archivedAt, present(local), cloud ? "✓" : st.cloud_known ? "—" : "?", tr(encryption) || "—",
+      cloud && st.verified_at ? badge(tr("verified"), "good") : "—", present(archive === base.name),
+      actions.length ? actionMenu(actions) : ""];
   });
-  document.querySelector('[data-page="system"]').addEventListener("click", refreshOptimization);
-})();
+  details.append(rows.length ? sectionTable(
+    [tr("archive"), tr("timeLabel"), tr("local"), tr("cloud"), tr("backupEncryption"), tr("verified"), tr("baseline"), ""],
+    rows) : node("p", tr("archiveEmpty")));
+  const guide = node("a", tr("recoveryGuide") || tr("archiveStage"));
+  guide.href = "https://github.com/blamag999/tx3-asf-monitor/blob/main/docs/07-RECOVERY.md";
+  guide.target = "_blank";
+  guide.rel = "noopener noreferrer";
+  details.append(guide);
+  const sourceState = node("p", tr("local") + " · " + st.local.length + "  /  " + tr("cloud") + " · " +
+    (st.cloud_known ? st.cloud.length : tr("unknown")));
+  const last = st.last_backup;
+  const lastTone = {saved: "good", failed: "bad", running: "warn"}[last?.state] || "neutral";
+  el("overview-backup").replaceChildren(activityRow("", t(last?.state) || t("unknown"), lastTone, timestamp(last?.at)));
+  host.replaceChildren(
+    sourceState,
+    actionGroup(
+      actionButton(tr("runBackup"), () => runAction("backup", null, tr("runBackup"), true)),
+      actionButton(tr("sync"), () => runAction("backup-sync", null, tr("sync"), true)),
+      actionButton(tr("verify"), () => runAction("backup-verify", null, tr("verify")))
+    ),
+    toggle("backup-schedule", tr("backupSchedule"), st.schedule?.enabled ?? null,
+      value => runAction("backup-schedule-toggle", {value}, tr("backupSchedule"), true)),
+    baseRow, details
+  );
+}
 
-(() => {
-  const adguardBtn = document.getElementById("adguard-protection-toggle");
-  if (adguardBtn) {
-    const syncAdguardBtn = () => {
-      const badge = document.getElementById("adguard-protection");
-      if (!badge || badge.hidden) { adguardBtn.hidden = true; return; }
-      const isOn = badge.classList.contains("good");
-      adguardBtn.hidden = false;
-      adguardBtn.textContent = isOn ? "Pause DNS" : "Enable DNS";
-      adguardBtn.dataset.next = String(!isOn);
-    };
-    const obs = new MutationObserver(syncAdguardBtn);
-    const badge = document.getElementById("adguard-protection");
-    if (badge) obs.observe(badge, { attributes: true, childList: true });
-    adguardBtn.addEventListener("click", async () => {
-      const next = adguardBtn.dataset.next === "true";
-      if (!confirm(`${next ? "Enable" : "Disable"} AdGuard DNS protection?`)) return;
+function remoteForm(remote) {
+  const [nameRow, name] = field(tr("rcloneRemoteName"), {value: remote?.name || "", required: true,
+    pattern: "[A-Za-z0-9_\\-]{1,32}", readOnly: Boolean(remote)});
+  const [typeRow, type] = field(tr("typeLabel"), {choices: [["drive", "Drive"], ["crypt", "Crypt"]],
+    value: remote?.type || "drive", disabled: Boolean(remote)});
+  const [folderRow, folder] = field(tr("rcloneFolderId"), {value: remote?.root_folder_id || ""});
+  const [targetRow, target] = field(tr("rcloneTarget"), {value: remote?.remote || ""});
+  const [tokenRow, token] = field(tr("rcloneToken"), {type: "password", autocomplete: "off"});
+  const [cloneRow, clone] = field(tr("rcloneCloneFrom"), {choices: [
+    ["", "—"], ...(rcloneState?.rclone_remotes || []).filter(item => item.name !== remote?.name && item.type === "drive")
+      .map(item => [item.name, item.name])
+  ]});
+  function updateFields() {
+    const drive = type.value === "drive";
+    folderRow.hidden = tokenRow.hidden = cloneRow.hidden = !drive;
+    targetRow.hidden = drive;
+    target.required = !drive;
+  }
+  type.addEventListener("change", updateFields);
+  updateFields();
+  showModal(tr(remote ? "rcloneEdit" : "rcloneNew"), [nameRow, typeRow, folderRow, targetRow, tokenRow, cloneRow], async () => {
+    const args = {name: name.value, type: type.value};
+    if (type.value === "drive") {
+      args.root_folder_id = folder.value.trim();
+      if (token.value) {
+        try { JSON.parse(token.value); } catch { throw new Error(tr("invalidForm")); }
+        args.token = token.value;
+      }
+      if (clone.value) args.clone_from = clone.value;
+    } else args.remote = target.value.trim();
+    await startJob("rclone-save", args, tr("rcloneSave"), true, (ok, data) => {
+      if (ok) {
+        remoteTests.delete(args.name);
+        rcloneState = data;
+        renderRclone();
+      }
+    }, true);
+  }, {label: tr("save")});
+}
+
+function renderRclone() {
+  const remotes = rcloneState?.rclone_remotes || [];
+  const rows = remotes.map(remote => {
+    const result = remoteTests.get(remote.name) || (backupState?.verified_remote === remote.name ? "verified" : "unknown");
+    const actions = [[tr("rcloneTestShort"), () => startJob("rclone-test", {name: remote.name},
+      tr("rcloneTest") + " · " + remote.name, false, ok => {
+        remoteTests.set(remote.name, ok ? "verified" : "failed");
+        renderRclone();
+      })]];
+    if (["crypt", "drive"].includes(remote.type)) actions.unshift([tr("rcloneEdit"), () => remoteForm(remote)]);
+    actions.push([tr("delete"), () => runAction("rclone-delete", {name: remote.name},
+      tr("rcloneDelete") + " · " + remote.name, true, true)]);
+    return [remote.name, remote.type, badge(tr(result), result === "verified" ? "good" : result === "failed" ? "bad" : "neutral"),
+      actionMenu(actions)];
+  });
+  el("admin-rclone").replaceChildren(
+    rows.length ? sectionTable([tr("rcloneRemoteName"), tr("typeLabel"), tr("statusLabel"), ""], rows) :
+      node("p", tr(rcloneState ? "remoteEmpty" : "available")),
+    actionGroup(actionButton(tr("rcloneNew"), () => remoteForm(null)))
+  );
+}
+
+function passwordFields(confirmPassword) {
+  const [passwordRow, password] = field(tr("password"), {type: "password", required: true, maxLength: 256,
+    autocomplete: confirmPassword ? "new-password" : "current-password"});
+  const [confirmRow, repeat] = field(tr("confirmPassword"), {type: "password", required: true, maxLength: 256,
+    autocomplete: "new-password"});
+  return {
+    fields: confirmPassword ? [passwordRow, confirmRow] : [passwordRow],
+    value() {
+      const length = new TextEncoder().encode(password.value).length;
+      if (length < 8 || length > 256 || /[\0\r\n]/.test(password.value)) throw new Error(tr("invalidPasswordLength"));
+      if (confirmPassword && password.value !== repeat.value) throw new Error(tr("passwordMismatch"));
+      return password.value;
+    }
+  };
+}
+
+function renderEncryption() {
+  const lifecycle = backupState?.lifecycle;
+  const target = el("admin-encryption");
+  target.replaceChildren(actionGroup(toggle("backup-encryption", tr("backupEncryption"), lifecycle?.encryption_enabled ?? null, enabled => {
+    if (!enabled) return runAction("backup-encryption-disable", null, tr("backupEncryption"), true, true, tr("encryptionWarning"));
+    if (lifecycle.has_registry) return startJob("backup-encryption-enable", {}, tr("backupEncryption"), true);
+    firstPassword = true;
+    renderEncryption();
+    target.querySelector("input").focus();
+  }, {compact: true})));
+  if (firstPassword && !lifecycle?.encryption_enabled) {
+    const password = passwordFields(true);
+    const form = node("form");
+    form.className = "stack-form";
+    const error = node("p");
+    error.setAttribute("role", "alert");
+    const save = node("button", tr("save"));
+    save.className = "primary";
+    const cancel = actionButton(tr("cancel"), () => { firstPassword = false; renderEncryption(); });
+    form.append(...password.fields, error, actionGroup(cancel, save));
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (save.disabled || task) return;
+      save.disabled = true;
       try {
-        await v8Run("adguard-protection", {value: next});
-        await refresh();
-      } catch (error) {
-        const status = el("notice");
-        status.dataset.kind = "error";
-        el("notice-text").textContent = error.message;
-        el("notice-close").hidden = false;
-        status.hidden = false;
+        const value = password.value();
+        await startJob("backup-encryption-enable", {password: value}, tr("backupEncryption"), true,
+          (ok) => {
+            if (ok) { firstPassword = false; form.reset(); }
+          });
+      } catch (failure) {
+        error.textContent = failure.message;
+      } finally {
+        save.disabled = false;
       }
     });
+    target.append(form);
   }
+  if (!lifecycle?.encryption_enabled) return;
+  target.append(actionGroup(actionButton(tr("changePassword"), () => {
+    const password = passwordFields(true);
+    showModal(tr("changePassword"), password.fields, () =>
+      startJob("backup-password-rotate", {password: password.value()}, tr("changePassword"), true, null, true));
+  })));
+  const list = node("details");
+  list.append(node("summary", tr("managePasswords")));
+  for (const generation of lifecycle.generations || []) {
+    const line = node("div");
+    line.className = "compact-item";
+    line.append(node("span", tr(generation.active ? "activePassword" : "olderPassword") + " · " +
+      tr("local") + " " + generation.local_refs + " · " + tr("cloud") + " " + generation.cloud_refs));
+    line.append(generation.deletable ? actionMenu([[tr("delete"), () =>
+      runAction("backup-password-delete", {generation_id: generation.id}, tr("delete"), true, true)]]) :
+      badge(tr("protected")));
+    list.append(line);
+  }
+  target.append(list);
+}
 
-  async function refreshBackupV8() {
-    const card = document.getElementById("card-backup");
-    const session = csrf;
-    if (!session || !card) return;
-    let host = document.getElementById("backup-v8-panel");
-    if (!host) {
-      host = document.createElement("div");
-      host.id = "backup-v8-panel";
-      host.className = "settings-subsection";
-      const resEl = document.getElementById("result-backup");
-      card.insertBefore(host, resEl || card.lastElementChild);
+function recoveryModal(operation) {
+  const create = operation === "export" || operation === "configure";
+  const title = tr({export: "exportKey", configure: "configure", import: "importKey", sync: "syncKey"}[operation]);
+  const password = passwordFields(create);
+  const [fileRow, file] = field(tr("fileLabel"), {type: "file", accept: ".json", required: true});
+  const [remoteRow, remote] = field(tr("rcloneRemoteName"), {required: true, value: backupState?.recovery_key?.remote || "",
+    choices: [["", "—"], ...(rcloneState?.rclone_remotes || []).map(item => [item.name, item.name])]});
+  const fields = [...password.fields];
+  if (operation === "sync" || operation === "configure") fields.unshift(remoteRow);
+  if (operation === "import") fields.unshift(fileRow);
+  showModal(title, fields, async () => {
+    const args = {recovery_password: password.value()};
+    if (operation === "sync" || operation === "configure") args.remote = remote.value;
+    if (operation === "import") {
+      if (!file.files[0] || file.files[0].size > 45000) throw new Error(tr("invalidForm"));
+      const bytes = new Uint8Array(await file.files[0].arrayBuffer());
+      args.envelope_b64 = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
     }
-    try {
-      const r = await fetch("/api/backup/status");
-      if (!r.ok) return;
-      const st = await r.json();
-      if (csrf !== session) return;
-      const lc = st.lifecycle || {};
-      const rk = st.recovery_key || {};
-      const encOn = !!lc.encryption_enabled;
-      const gens = lc.generations || [];
-      host.innerHTML = `
-        <div class="gen-row">
-          <div><strong>Backup Encryption</strong><div class="muted">${encOn ? "Encrypted (AES-256)" : "Unencrypted — sensitive data is not password-protected"}</div></div>
-          <button type="button" class="switch-btn" aria-pressed="${encOn}" id="v8-enc-toggle">${encOn ? "ON" : "OFF"}</button>
-        </div>
-        ${encOn ? `<div class="actions"><button type="button" class="compact-btn" id="v8-pw-rotate">Change password</button></div>` : ""}
-        <details class="telemetry">
-          <summary>Manage passwords (${gens.length})</summary>
-          ${gens.length ? gens.map(g => `
-            <div class="gen-row">
-              <div><code>${g.id.slice(0, 8)}…</code> ${g.active ? '<span class="badge good">Active</span>' : ""} ${g.pinned ? '<span class="badge neutral">Pinned</span>' : ""}
-                <div class="muted">Local: ${g.local_refs} · Cloud: ${g.cloud_refs}${g.reason ? ` · ${g.reason}` : ""}</div>
-              </div>
-              <button type="button" class="compact-btn danger-btn" data-del-gen="${g.id}" ${g.deletable ? "" : "disabled"}>Delete</button>
-            </div>`).join("") : '<p class="muted">No password generations.</p>'}
-        </details>
-        <div class="gen-row">
-          <div><strong>Schedule</strong><div class="muted">${st.schedule?.enabled ? "Enabled" : "Disabled"}</div></div>
-          <button type="button" class="switch-btn" aria-pressed="${!!st.schedule?.enabled}" id="v8-sched-toggle">${st.schedule?.enabled ? "ON" : "OFF"}</button>
-        </div>
-        <div class="gen-row">
-          <div><strong>Baseline</strong><div class="muted">${st.baseline?.name || "None"}</div></div>
-          <button type="button" class="compact-btn" id="v8-baseline-set">Set / Clear</button>
-        </div>
-        <div class="settings-subsection">
-          <h3>Recovery Key</h3>
-          <p class="muted">${rk.synced ? `Synced (${rk.synced_at || ""})` : "Not synced"}${rk.needs_sync ? " — Locked / Needs unlock to sync" : ""}</p>
-          <div class="actions">
-            <button type="button" class="compact-btn" id="v8-rk-export">Export</button>
-            <button type="button" class="compact-btn" id="v8-rk-import">Import</button>
-            <button type="button" class="compact-btn" id="v8-rk-sync">Cloud Sync</button>
-          </div>
-        </div>`;
+    await startJob("recovery-key-" + (operation === "configure" ? "sync" : operation), args, title, true,
+      (ok, result) => {
+        recoveryFailed = !ok;
+        renderRecovery();
+        if (!ok || operation !== "export" || !result.recovery_key?.content_b64) return;
+        const text = atob(result.recovery_key.content_b64);
+        const bytes = Uint8Array.from(text, char => char.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bytes], {type: "application/json"}));
+        const download = node("a");
+        download.href = url;
+        download.download = result.recovery_key.filename || "tx3-recovery-key.tx3key.json";
+        download.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, true);
+  });
+}
 
-      host.querySelector("#v8-enc-toggle")?.addEventListener("click", async () => {
-        try {
-          if (encOn) {
-            if (!confirm("Warning: Disabling encryption means future backups will NOT be password-protected. Existing passwords are kept. Continue?")) return;
-            await v8Run("backup-encryption-disable");
-          } else if (lc.has_registry) {
-            await v8Run("backup-encryption-enable", {});
-          } else {
-            const p1 = await askPassword("Set backup password", true);
-            if (!p1) return;
-            await v8Run("backup-encryption-enable", { password: p1 });
-          }
-          refreshBackupV8();
-        } catch (e) { alert(e.message); }
-      });
+function renderRecovery() {
+  const key = backupState?.recovery_key;
+  const state = recoveryFailed ? "failed" : !key ? "available" : key.synced && !key.needs_sync ? "synced" : "notSynced";
+  const actions = [
+    ["configure", "configure"], ["export", "exportKey"], ["import", "importKey"], ["sync", "syncKey"]
+  ].map(([operation, label]) => actionButton(tr(label), () => recoveryModal(operation)));
+  el("admin-recovery").replaceChildren(actionGroup(badge(tr(state), state === "synced" ? "good" : state === "failed" ? "bad" : "neutral"),
+    ...(key?.sync_state === "locked" && state !== "synced" ? [badge(tr("locked"))] : [])), actionGroup(...actions));
+}
 
-      host.querySelector("#v8-pw-rotate")?.addEventListener("click", async () => {
-        const p1 = await askPassword("Change backup password for future backups", true);
-        if (!p1) return;
-        try { await v8Run("backup-password-rotate", { password: p1 }); refreshBackupV8(); } catch (e) { alert(e.message); }
-      });
-
-      host.querySelectorAll("[data-del-gen]").forEach(btn => btn.addEventListener("click", async () => {
-        if (!confirm(`Delete password generation ${btn.dataset.delGen}?`)) return;
-        try { await v8Run("backup-password-delete", { generation_id: btn.dataset.delGen }); refreshBackupV8(); } catch (e) { alert(e.message); }
-      }));
-
-      host.querySelector("#v8-sched-toggle")?.addEventListener("click", async () => {
-        try { await v8Run("backup-schedule-toggle", { value: !st.schedule?.enabled }); refreshBackupV8(); } catch (e) { alert(e.message); }
-      });
-
-      host.querySelector("#v8-baseline-set")?.addEventListener("click", async () => {
-        const name = prompt("Enter local archive name to pin as baseline (leave empty to clear):", st.baseline?.name || "");
-        if (name === null) return;
-        try { await v8Run("backup-baseline-set", { archive: name.trim() }); refreshBackupV8(); } catch (e) { alert(e.message); }
-      });
-
-      host.querySelector("#v8-rk-export")?.addEventListener("click", async () => {
-        const rp = await askPassword("Set Recovery Password for export", true);
-        if (!rp) return;
-        try {
-          const res = await v8Run("recovery-key-export", { recovery_password: rp });
-          const rkData = res.recovery_key;
-          if (rkData?.content_b64) {
-            const blob = new Blob([atob(rkData.content_b64)], { type: "application/json" });
-            const a = document.createElement("a");
-            const url = URL.createObjectURL(blob);
-            a.href = url;
-            a.download = rkData.filename || "tx3-recovery-key.tx3key.json";
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-          }
-        } catch (e) { alert(e.message); }
-      });
-
-      host.querySelector("#v8-rk-import")?.addEventListener("click", () => {
-        const inp = document.createElement("input");
-        inp.type = "file";
-        inp.accept = ".json,.tx3key.json";
-        inp.onchange = async () => {
-          const f = inp.files?.[0];
-          if (!f) return;
-          const rp = await askPassword("Enter Recovery Password to decrypt envelope");
-          if (!rp) return;
-          const bytes = new Uint8Array(await f.arrayBuffer());
-          try { await v8Run("recovery-key-import", { envelope_b64: btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join("")), recovery_password: rp }); refreshBackupV8(); } catch (e) { alert(e.message); }
-        };
-        inp.click();
-      });
-
-      host.querySelector("#v8-rk-sync")?.addEventListener("click", async () => {
-        const remote = prompt("Enter rclone remote name (e.g. tx3recovery):");
-        if (!remote) return;
-        const rp = await askPassword("Enter Recovery Password to unlock and sync");
-        if (!rp) return;
-        try { await v8Run("recovery-key-sync", { remote: remote.trim(), recovery_password: rp }); refreshBackupV8(); } catch (e) { alert(e.message); }
-      });
-    } catch { /* ignore */ }
+function renderActivePage() {
+  document.querySelectorAll("[data-admin]").forEach(item => { item.textContent = tr(item.dataset.admin); });
+  el("page-title").textContent = selectedPage === "overview" ? t("overview") : tr(selectedPage);
+  if (selectedPage === "system") renderSystem();
+  if (selectedPage === "maintenance") {
+    renderBackups();
+    renderRclone();
+    renderEncryption();
+    renderRecovery();
+    renderMaintenance();
+    renderUpdates();
+    if (el("command-log-details").open) renderLogs();
   }
+}
 
-  document.querySelector('[data-page="maintenance"]').addEventListener("click", refreshBackupV8);
-})();
+async function refreshPage(afterMutation = false) {
+  if (afterMutation && pageRequest) await pageRequest;
+  if (pageRequest || !csrf || document.hidden) return;
+  const page = selectedPage;
+  const session = csrf;
+  const button = el("refresh");
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  pageRequest = (async () => {
+    if (page === "overview") return refresh();
+    const map = page === "system"
+      ? {admin: "/api/admin", optimization: "/api/optimization"}
+      : {maintenance: "/api/maintenance", backup: "/api/backup/status", remotes: "/api/backup/remotes"};
+    const [results] = await Promise.all([
+      Promise.allSettled(Object.values(map).map(readPanel)),
+      page === "maintenance" ? loadUpdates() : undefined
+    ]);
+    if (csrf !== session || selectedPage !== page) return;
+    const data = Object.fromEntries(Object.keys(map).map((key, i) => [key,
+      results[i].status === "fulfilled" ? results[i].value : null]));
+    if (page === "system") {
+      admin = data.admin;
+      optimization = data.optimization;
+    } else {
+      maintState = data.maintenance;
+      backupState = data.backup;
+      rcloneState = data.remotes;
+      if (el("command-log-details").open) loadLogs();
+    }
+    renderActivePage();
+    if (results.some(result => result.status === "rejected") && el("task-dock").hidden) feedback("warning", tr("available"));
+  })();
+  try {
+    await pageRequest;
+  } finally {
+    pageRequest = null;
+    button.disabled = false;
+    button.setAttribute("aria-busy", "false");
+    if (csrf && selectedPage !== page) refreshPage();
+  }
+}
+
+function switchPage(page) {
+  if (selectedPage !== page) window.scrollTo(0, 0);
+  selectedPage = page;
+  closeMenu();
+  el("dashboard").hidden = !csrf || page !== "overview";
+  el("settings").hidden = !csrf || page === "overview";
+  el("system-cards").hidden = page !== "system";
+  el("maintenance-cards").hidden = page !== "maintenance";
+  el("command-log-details").hidden = page !== "maintenance";
+  el("page-header").hidden = !csrf;
+  el("sections").hidden = !csrf;
+  document.body.classList.toggle("authenticated", Boolean(csrf));
+  el("overview-tab").setAttribute("aria-pressed", String(page === "overview"));
+  document.querySelectorAll("[data-page]").forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.page === page)));
+  const menu = el("page-menu");
+  menu.replaceChildren();
+  if (page === "system") menu.append(actionMenu([
+    [tr("reboot"), () => runAction("system-reboot", null, tr("reboot"), true, true)],
+    [tr("shutdown"), () => runAction("system-shutdown", null, tr("shutdown"), true, true)]
+  ]));
+  renderActivePage();
+  if (csrf) refreshPage();
+}
+
+el("overview-tab").addEventListener("click", () => switchPage("overview"));
+document.querySelectorAll("[data-page]").forEach(btn => btn.addEventListener("click", () => switchPage(btn.dataset.page)));
+el("refresh").addEventListener("click", () => refreshPage());
+document.addEventListener("panel-language", () => {
+  const page = selectedPage;
+  const label = el("page-menu").querySelector("button");
+  if (label) { label.title = tr("menu"); label.setAttribute("aria-label", tr("menu")); }
+  renderActivePage();
+  if (page === "overview") updateProtectionButton();
+});
+document.addEventListener("panel-session", () => {
+  if (!csrf) {
+    if (el("panel-dialog").open) el("panel-dialog").close();
+    if (task) clearTimeout(task.timer);
+    task = null;
+    feedback("", "");
+    admin = maintState = optimization = backupState = rcloneState = updateState = logState = null;
+    updateRequest = updateError = null;
+    remoteTests.clear();
+    firstPassword = recoveryFailed = false;
+    el("command-log-details").open = false;
+  }
+  switchPage("overview");
+});
+
+function updateProtectionButton() {
+  const button = el("adguard-protection-toggle");
+  const status = current?.adguard?.protection_enabled;
+  button.hidden = typeof status !== "boolean";
+  if (!button.hidden) button.textContent = tr(status ? "pauseProtection" : "enableProtection");
+}
+el("adguard-protection-toggle").addEventListener("click", () => {
+  const enable = current?.adguard?.protection_enabled === false;
+  runAction("adguard-protection", {value: enable}, tr(enable ? "enableProtection" : "pauseProtection"), true);
+});
+const protectionObserver = new MutationObserver(updateProtectionButton);
+protectionObserver.observe(el("adguard-protection"), {childList: true, attributes: true});
+renderActivePage();

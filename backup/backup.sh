@@ -547,16 +547,31 @@ fi
 echo "All local and cloud archives verified"
 publish_status() {
     TMP=$(mktemp "$DIR/.status.XXXXXX")
-    python3 - "$TMP" "$DRIVE_REMOTE" "$@" <<'STATUS'
+    local n
+    local -a inventory=()
+    for n in "$@"; do inventory+=("$n" "${kinds[$n]}"); done
+    python3 - "$TMP" "$DRIVE_REMOTE" "$LEGACY_REMOTE" "${inventory[@]}" <<'STATUS'
 import datetime
 import json
+import re
 import sys
 
+archives = dict(zip(sys.argv[4::2], sys.argv[5::2]))
+generations = {}
+formats = {}
+for name, kind in archives.items():
+    if re.fullmatch(r"[a-f0-9]{32}", kind):
+        generations.setdefault(kind, []).append(name)
+        formats[name] = "encrypted"
+    else:
+        formats[name] = "legacy" if name.endswith(".tar.gz") else "plain"
 with open(sys.argv[1], "w", encoding="utf-8") as output:
     json.dump({
         "verified_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "remote": sys.argv[2],
-        "cloud": sys.argv[3:],
+        "cloud": list(archives),
+        "archive_format": formats,
+        "cloud_generations": None if sys.argv[3] else generations,
     }, output)
     output.write("\n")
 STATUS

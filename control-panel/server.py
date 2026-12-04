@@ -334,6 +334,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, inventory())
         if self.path == "/api/maintenance":
             return self.reply(200, maint.status())
+        if self.path == "/api/backup/remotes":
+            try:
+                return self.reply(200, admin_result(self.server.panel.helper_path, {
+                    "action": "authorized-job", "username": username, "job": {"action": "rclone-list"},
+                }, timeout=8))
+            except (OSError, ValueError):
+                return self.reject(502)
         status_routes = {
             "/api/backup/status": ("backup-status", "backup_status"),
             "/api/optimization": ("optimization-status", "optimization"),
@@ -400,12 +407,19 @@ class Handler(BaseHTTPRequestHandler):
         username = self.server.panel.sessions[token][3]
         if not account_request(self.server.panel.helper_path, "pam-authorize", username):
             return self.reject(403)
+        supplied_ids = self.headers.get_all("X-Job-ID", [])
+        if supplied_ids and (len(supplied_ids) != 1 or not re.fullmatch(r"[0-9a-f]{32}", supplied_ids[0])):
+            return self.reject(400)
+        job_id = supplied_ids[0] if supplied_ids else secrets.token_hex(16)
         jobs = self.server.panel.jobs
+        if job_id in jobs:
+            if jobs[job_id][0] != token:
+                return self.reject(409)
+            return self.reply(202, {"id": job_id})
         if jobs and not next(reversed(jobs.values()))[1].done():
             return self.reject(409)
         if len(jobs) >= 32:
             jobs.popitem(last=False)
-        job_id = secrets.token_hex(16)
         logging.info("job=%s action=%s state=accepted", job_id, data["action"])
         jobs[job_id] = (token, self.server.panel.executor.submit(run_job, job_id, self.server.panel.helper_path, data, username))
         self.reply(202, {"id": job_id})

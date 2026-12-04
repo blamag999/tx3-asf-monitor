@@ -166,18 +166,23 @@ class CoreTest(unittest.TestCase):
                        {"action": server.ACTION, "unit": "ssh.service"}):
             self.assertEqual(self.request("POST", "/api/jobs", action, **auth)[0], 400)
         action = {"action": server.ACTION}
-        code, data, _ = self.request("POST", "/api/jobs", action, **auth)
-        self.assertEqual(code, 202)
-        url = "/api/jobs/" + data["id"]
+        job_id = "a" * 32
+        code, data, _ = self.request("POST", "/api/jobs", action, **auth, **{"X-Job-ID": job_id})
+        self.assertEqual((code, data), (202, {"id": job_id}))
+        url = "/api/jobs/" + job_id
         with self.backing.accept()[0] as connection:
             connection.settimeout(2)
             with connection.makefile("rb") as request:
                 self.assertEqual(json.loads(request.readline()), {"action": "authorized-job",
                     "username": "operator", "job": {"action": "journal-usage"}})
             self.assertEqual(self.request("POST", "/api/jobs", action, **auth)[0], 409)
+            self.assertEqual(self.request("POST", "/api/jobs", action, **auth, **{"X-Job-ID": job_id})[:2],
+                             (202, {"id": job_id}))
             self.assertEqual(self.request("GET", url, **auth)[1], {"state": "running"})
             self.panel.login_attempts.clear()
-            self.assertEqual(self.request("GET", url, **self.login())[0], 404)
+            other = self.login()
+            self.assertEqual(self.request("GET", url, **other)[0], 404)
+            self.assertEqual(self.request("POST", "/api/jobs", action, **other, **{"X-Job-ID": job_id})[0], 409)
             connection.sendall(b'{"usage":"12M"}\n')
         for _ in range(50):
             _, result, _ = self.request("GET", url, **auth)

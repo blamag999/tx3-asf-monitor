@@ -7,6 +7,10 @@ const translations = {
     overview: "Tổng quan", light: "Giao diện sáng", dark: "Giao diện tối", skip: "Đến nội dung", refresh: "Làm mới", memory: "Bộ nhớ",
     storage: "Lưu trữ", root: "Phân vùng gốc", system: "Thiết bị", uptime: "Thời gian hoạt động",
     details: "Chi tiết", status: "Trạng thái", total: "Tổng", uptimeShort: "Uptime", saved: "Đã lưu", running: "Đang chạy", unknown: "Chưa rõ",
+    routerLatency: "Độ trễ", routerQuality: "Chất lượng", tailscalePeers: "Thiết bị ngang hàng",
+    online: "Trực tuyến", offline: "Ngoại tuyến", missing: "Chưa cài", error: "Lỗi",
+    unconfigured: "Chưa cấu hình", good: "Tốt", hostname: "Tên máy", lastBackup: "Sao lưu gần nhất",
+    scheduled: "Đã lập lịch", close: "Đóng",
     nextRun: "Lần chạy tới", temperature: "Nhiệt độ", network: "Mạng", services: "Dịch vụ", unavailable: "Chưa có dữ liệu",
     cores: "lõi", core: "Lõi", used: "đã dùng", available: "còn trống", updated: "Cập nhật",
     day: "ngày", active: "Đang chạy", inactive: "Đã dừng", failed: "Lỗi",
@@ -25,6 +29,10 @@ const translations = {
     overview: "Overview", light: "Light appearance", dark: "Dark appearance", skip: "Skip to content", refresh: "Refresh", memory: "Memory",
     storage: "Storage", root: "Root filesystem", system: "Device", uptime: "Uptime",
     details: "Details", status: "Status", total: "Total", uptimeShort: "Uptime", saved: "Saved", running: "Running", unknown: "Unknown",
+    routerLatency: "Latency", routerQuality: "Quality", tailscalePeers: "Peers",
+    online: "Online", offline: "Offline", missing: "Missing", error: "Error",
+    unconfigured: "Unconfigured", good: "Good", hostname: "Hostname", lastBackup: "Last backup",
+    scheduled: "Scheduled", close: "Close",
     nextRun: "Next run", temperature: "Temperature", network: "Network", services: "Services", unavailable: "Unavailable",
     cores: "cores", core: "Core", used: "used", available: "available", updated: "Updated",
     day: "d", active: "Running", inactive: "Stopped", failed: "Failed",
@@ -145,7 +153,7 @@ function renderActivity(services, activity) {
     const status = document.createElement("td");
     const label = document.createElement("span");
     label.className = "badge " + tone;
-    label.textContent = state === "active" && unit.endsWith(".timer") ? (language === "vi" ? "Đã lập lịch" : "Scheduled") : t(state) || state || t("unknown");
+    label.textContent = state === "active" && unit.endsWith(".timer") ? t("scheduled") : t(state) || state || t("unknown");
     status.append(label);
     const schedule = document.createElement("td");
     if (date) schedule.append(date);
@@ -284,11 +292,11 @@ function renderHomeServer(hs) {
   const ts = hs.tailscale || {};
   const crStatus = document.getElementById("cr8806-status");
   if (crStatus) {
-    crStatus.textContent = cr.state || "—";
+    crStatus.textContent = t(cr.state) || "—";
     crStatus.className = "badge " + (cr.state === "online" ? "good" : cr.state === "offline" ? "bad" : "neutral");
   }
   const crQual = document.getElementById("cr8806-quality");
-  if (crQual) crQual.textContent = cr.state === "online" ? "Good" : (cr.state || "—");
+  if (crQual) crQual.textContent = t(cr.state === "online" ? "good" : cr.state) || "—";
   const crLat = document.getElementById("cr8806-latency");
   if (crLat) crLat.textContent = cr.latency_ms != null ? `${cr.latency_ms} ms` : "—";
   const crDns = document.getElementById("cr8806-dns");
@@ -299,7 +307,7 @@ function renderHomeServer(hs) {
   }
   const tsStatus = document.getElementById("tailscale-status");
   if (tsStatus) {
-    tsStatus.textContent = ts.state || "—";
+    tsStatus.textContent = t(ts.state) || "—";
     tsStatus.className = "badge " + (ts.state === "online" ? "good" : ts.state === "offline" ? "bad" : "neutral");
   }
   const tsIp = document.getElementById("tailscale-card-ip");
@@ -333,7 +341,7 @@ function render() {
   el("tailscale-ip").textContent = (tail.find(link => !link.address.includes(":")) || tail[0])?.address || "—";
   renderActivity(services, activity);
   const backup = activity?.backup;
-  rows("system-summary", [["Hostname",hostname || "—"],["IP LAN",primary?.address || "—"],["Tailscale",el("tailscale-ip").textContent],[language==="vi"?"Sao lưu gần nhất":"Last backup",backup ? (t(backup.state)||t("unknown"))+" · "+(timestamp(backup.at)?.textContent||"—") : "—"]]);
+  rows("system-summary", [[t("hostname"),hostname || "—"],["IP LAN",primary?.address || "—"],["Tailscale",el("tailscale-ip").textContent],[t("lastBackup"),backup ? (t(backup.state)||t("unknown"))+" · "+(timestamp(backup.at)?.textContent||"—") : "—"]]);
   renderAdguard(adguard);
   renderHomeServer(current.home_server || {});
   renderAsf(current.asf, services["asf.service"]);
@@ -375,6 +383,7 @@ function applyLanguage() {
   el("language").textContent = language === "vi" ? "EN" : "VI";
   el("language").setAttribute("aria-label", alternative);
   document.querySelectorAll("[data-text]").forEach(node => { node.textContent = t(node.dataset.text); });
+  document.querySelectorAll("[data-aria]").forEach(node => node.setAttribute("aria-label", t(node.dataset.aria)));
   document.querySelectorAll("[data-tooltip]").forEach(node => { node.title = t(node.dataset.tooltip); });
   applyTheme();
   showNotice(notice);
@@ -394,16 +403,19 @@ function setSession(session) {
 }
 
 async function refresh() {
-  if (!csrf || loading) return;
+  if (!csrf || loading || document.hidden || el("dashboard").hidden) return;
   loading = true;
-  el("refresh").disabled = true;
+  const session = csrf;
   try {
-    const response = await fetch("/api/resources");
+    const response = await fetch("/api/resources", {signal: AbortSignal.timeout(15000)});
+    if (csrf !== session) return;
     if (response.status === 401) {
       setSession(null);
       showNotice("expired");
     } else if (response.ok && csrf) {
-      current = await response.json();
+      const data = await response.json();
+      if (csrf !== session) return;
+      current = data;
       sampleTrend("cpu", current.cpu?.percent);
       sampleTrend("temperature", (current.thermal?.find(z=>/cpu|soc/i.test(z.label)) || current.thermal?.[0])?.celsius);
       render();
@@ -412,10 +424,9 @@ async function refresh() {
       showNotice("connection");
     }
   } catch {
-    showNotice("connection");
+    if (csrf === session) showNotice("connection");
   } finally {
     loading = false;
-    el("refresh").disabled = false;
   }
 }
 
@@ -429,7 +440,6 @@ el("language").addEventListener("click", () => {
   sessionStorage.setItem("tx3-language", language);
   applyLanguage();
 });
-el("refresh").addEventListener("click", refresh);
 el("login-form").addEventListener("submit", async event => {
   event.preventDefault();
   const button = event.currentTarget.querySelector("button");
@@ -454,16 +464,14 @@ el("login-form").addEventListener("submit", async event => {
   }
 });
 let refreshTimer = null;
-let refreshController = null;
 function startPolling() {
   if (refreshTimer) return;
   refreshTimer = setInterval(() => {
-    if (document.visibilityState !== "hidden" && csrf) refresh();
+    if (document.visibilityState !== "hidden" && csrf && !el("dashboard").hidden) refresh();
   }, 5000);
 }
 function stopPolling() {
   if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
-  if (refreshController) { refreshController.abort(); refreshController = null; }
 }
 el("logout").addEventListener("click", async () => {
   try {

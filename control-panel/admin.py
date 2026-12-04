@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
@@ -28,6 +29,7 @@ CONFIRMED = {"service", "hostname", "timezone", "ntp",
              "rclone-setup-recovery", "backup-password",
              "backup-encryption-enable", "backup-encryption-disable", "backup-password-rotate",
              "backup-password-delete", "backup-baseline-set", "backup-schedule-toggle",
+             "backup-archive-delete", "backup-archive-stage",
              "recovery-key-export", "recovery-key-import", "recovery-key-sync",
              "optimization-apply", "optimization-rollback", "radio-toggle",
              "system-reboot", "system-shutdown"}
@@ -116,6 +118,7 @@ def inventory():
         except (OSError, ValueError):
             continue
     return {
+        "hostname": socket.gethostname(),
         "adguardTelemetry": Path("/etc/systemd/system/tx3-asf-monitor.service.d/adguard.conf").is_file(),
         "units": [{"unit": unit, "enabled": state, "active": unit_state.get(unit),
                    "managed": unit in MANAGED} for unit, state in sorted(enabled.items())],
@@ -140,6 +143,7 @@ def validate(payload):
                   "adguard-toggle", "adguard-protection", "rclone-save", "rclone-delete", "rclone-setup-recovery", "rclone-test",
                   "backup-password", "backup-encryption-enable", "backup-password-rotate",
                   "backup-password-delete", "backup-baseline-set", "backup-schedule-toggle",
+             "backup-archive-delete", "backup-archive-stage",
                   "recovery-key-export", "recovery-key-import", "recovery-key-sync",
                   "optimization-apply", "optimization-rollback", "radio-toggle"}:
         fields.add("args")
@@ -221,7 +225,7 @@ def validate(payload):
         if set(args) != {"name"} or not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
             raise ValueError("invalid remote name")
         return [RUN, "--quiet", "--wait", "--collect", "--property=RuntimeMaxSec=20s",
-                RCLONE, "--config", str(RCLONE_CONF), "about", name + ":"], 25
+                RCLONE, "--config", str(RCLONE_CONF), "lsf", "--max-depth", "1", name + ":"], 25
     if action == "rclone-setup-recovery":
         folder_id = args.get("root_folder_id", "")
         if set(args) - {"root_folder_id"} or not isinstance(folder_id, str) or (
@@ -285,6 +289,15 @@ def validate(payload):
         if set(args) != {"generation_id"} or not isinstance(gen_id, str) or not re.fullmatch(r"[0-9a-f]{32}", gen_id):
             raise ValueError("invalid generation id")
         return [], 10
+    if action in {"backup-archive-delete", "backup-archive-stage"}:
+        archive = args.get("archive")
+        source = args.get("source", "local")
+        expected = {"archive", "source"} if action == "backup-archive-stage" else {"archive"}
+        if (set(args) != expected or source not in ("local", "cloud") or
+                not isinstance(archive, str) or not ARCHIVE.fullmatch(archive)):
+            raise ValueError("invalid archive")
+        return [RUN, "--quiet", "--wait", "--collect", "--property=RuntimeMaxSec=15min",
+                "/usr/bin/python3", "-B", "/opt/tx3-panel/backup_ops.py", action, archive, source], 910
     if action == "backup-baseline-set":
         archive = args.get("archive", "")
         if set(args) != {"archive"} or not isinstance(archive, str) or (archive and not ARCHIVE.fullmatch(archive)):
@@ -414,7 +427,20 @@ def execute(payload):
         return {"lifecycle": backup_ops.rotate_password(payload["args"]["password"]), "backup_status": backup_ops.backup_status()}
     if action == "backup-password-delete":
         import backup_ops
-        return {"deleted": backup_ops.delete_generation(payload["args"]["generation_id"]), "backup_status": backup_ops.backup_status()}
+        generation = payload["args"]["generation_id"]
+        eligible = any(item["id"] == generation and item["deletable"]
+                       for item in backup_ops.backup_status()["lifecycle"]["generations"])
+        if not eligible:
+            raise ValueError("Password generation is protected")
+        started = time.time()
+        subprocess.run(
+            [RUN, "--quiet", "--wait", "--collect", "--unit=tx3-panel-backup-key-audit",
+             "--property=RuntimeMaxSec=15min", "/opt/tx3-backup/backup.sh", "verify"],
+            check=True, timeout=910, stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        return {"deleted": backup_ops.delete_generation(generation, verified_after=started),
+                "backup_status": backup_ops.backup_status()}
     if action == "backup-baseline-set":
         import backup_ops
         return {"baseline": backup_ops.set_baseline(payload["args"]["archive"]), "backup_status": backup_ops.backup_status()}
@@ -514,7 +540,7 @@ def rclone_summary():
         if folder_id:
             item["root_folder_id"] = folder_id
         remote_target = parser.get(name, "remote", fallback="")
-        if remote_target:
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,32}:[A-Za-z0-9_./-]*", remote_target):
             item["remote"] = remote_target
         remotes.append(item)
     mode = f"{RCLONE_CONF.stat().st_mode & 0o777:03o}" if RCLONE_CONF.exists() else "missing"
@@ -583,6 +609,21 @@ def rclone_delete(args):
     name = args["name"]
     if not parser.has_section(name):
         raise ValueError("Remote not found")
+    drives = [remote for remote in parser.sections()
+              if remote != "tx3recovery" and parser.get(remote, "type", fallback="") == "drive"]
+    default_drive = "backupdrive" if "backupdrive" in drives else next(iter(drives), None)
+    recovery_remote = None
+    recovery_meta = RCLONE_CONF.with_name("recovery-key.meta.json")
+    try:
+        recovery_remote = json.loads(recovery_meta.read_text()).get("remote")
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, AttributeError):
+        raise ValueError("Cannot verify Recovery Key destination") from None
+    if (name in {default_drive, recovery_remote, "backupcrypt", "tx3recovery"} or
+            any(parser.get(remote, "remote", fallback="").partition(":")[0] == name
+                for remote in parser.sections() if remote != name)):
+        raise ValueError("Remote is used by backup or another remote")
     parser.remove_section(name)
     _write_rclone_conf(parser)
     return rclone_summary()

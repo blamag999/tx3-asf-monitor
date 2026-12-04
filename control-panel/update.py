@@ -72,7 +72,7 @@ def key_ready():
         return False
 
 
-def release(tag=None):
+def release(tag=None, *, metadata=None):
     path = "/latest" if tag is None else "/tags/" + tag
     data = json.loads(fetch(API + path, 256 * 1024))
     if not isinstance(data, dict) or data.get("draft") or data.get("prerelease"):
@@ -89,6 +89,9 @@ def release(tag=None):
              if isinstance(item, dict) and isinstance(item.get("name"), str)}
     if filename not in names or filename + ".sig" not in names:
         raise ValueError("Missing signed release package")
+    if metadata is not None:
+        body = data.get("body")
+        metadata["release_notes"] = body.strip()[:4000] if isinstance(body, str) else ""
     return found, filename
 
 
@@ -134,10 +137,10 @@ def update_info(*, check_github=True):
     if not check_github:
         return state
     try:
-        latest, _ = release()
+        latest, _ = release(metadata=state)
         if version(state["installed"]) >= version(BRIDGE) and version(latest) <= version(SUITE):
             try:
-                latest, _ = release(SUITE)
+                latest, _ = release(SUITE, metadata=state)
             except urllib.error.HTTPError as error:
                 if error.code != 404:
                     raise

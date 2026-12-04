@@ -33,21 +33,28 @@
     </form>
     <div id="login-feedback"></div>
   </section>
-  <p id="notice" role="status" aria-live="polite" hidden><span id="notice-text"></span><button id="notice-close" type="button" class="notice-close" aria-label="Close" hidden>×</button></p>
+  <p id="notice" role="status" aria-live="polite" hidden><span id="notice-text"></span><button id="notice-close" type="button" class="notice-close" data-aria="close" aria-label="Đóng" hidden>×</button></p>
 
   <nav id="sections" class="actions" aria-label="Control Panel" hidden>
     <button id="overview-tab" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.9 19a10 10 0 1 1 14.2 0M12 13l4-4M5.5 12h1M12 5.5v1M17.5 12h1M8 20h8"/><circle cx="12" cy="13" r="1.5"/></svg><span data-text="overview">Tổng quan</span></button>
-    <nav id="settings-nav" aria-label="Settings" hidden>
     <button type="button" data-page="system"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3h3.4l.6 2.5 1.5.9 2.5-.8 1.7 2.9-1.9 1.8v1.8l1.9 1.8-1.7 2.9-2.5-.8-1.5.9-.6 2.5h-3.4l-.6-2.5-1.5-.9-2.5.8-1.7-2.9 1.9-1.8v-1.8L4 8.5l1.7-2.9 2.5.8 1.5-.9z" transform="translate(0 .8)"/><circle cx="12" cy="12" r="3"/></svg><span data-admin="system">Hệ thống</span></button>
-    <button type="button" data-page="services"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg><span data-admin="services">Dịch vụ</span></button>
     
-    <button type="button" data-page="maintenance"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 7v5c0 5-5 8-9 10-4-2-9-5-9-10V7zM8 12l3 3 5-6"/></svg><span data-admin="maintenanceGroup">Bảo trì</span></button>
+    <button type="button" data-page="maintenance"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 7v5c0 5-5 8-9 10-4-2-9-5-9-10V7zM8 12l3 3 5-6"/></svg><span data-admin="maintenance">Bảo trì</span></button>
     
-    </nav>
   </nav>
+  <header id="page-header" class="page-header" hidden>
+    <h1 id="page-title"></h1>
+    <div class="page-tools">
+        <button id="refresh" type="button">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          <span data-text="refresh">Làm mới</span>
+        </button>
+      <div id="page-menu"></div>
+    </div>
+  </header>
   <section id="dashboard" hidden>
-    <div class="overview">
-      <div><h1 data-text="overview">Dashboard</h1><p id="hostname" class="muted"></p></div>
+    <div class="overview-summary">
+      <p id="hostname" class="muted"></p>
       <div class="dashboard-tools">
         <details class="network-summary">
           <summary><span data-text="network">Mạng</span> <strong id="network-primary">—</strong></summary>
@@ -57,10 +64,6 @@
           </div>
         </details>
         <span class="uptime-chip" data-tooltip="uptime"><span data-text="uptimeShort">Uptime</span> <strong id="uptime">—</strong></span>
-        <button id="refresh" type="button">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-          <span data-text="refresh">Làm mới</span>
-        </button>
       </div>
     </div>
     <div class="grid resource-grid">
@@ -80,7 +83,7 @@
         </div>
       </article>
       <article class="card storage">
-        <h2><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 14h18M7 17h1M11 17h1"/></svg><span data-text="storage">Lưu trữ</span></h2><p id="disk-value" class="metric">—</p><meter id="disk-meter" min="0" max="100" value="0" aria-label="Storage"></meter><p id="disk-summary" class="muted"></p>
+        <h2><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 14h18M7 17h1M11 17h1"/></svg><span data-text="storage">Lưu trữ</span></h2><p id="disk-value" class="metric">—</p><meter id="disk-meter" min="0" max="100" value="0" data-aria="storage" aria-label="Lưu trữ"></meter><p id="disk-summary" class="muted"></p>
         <div id="detail-storage" class="resource-detail">
           <div class="rows">
             <div class="row"><span data-text="available">Còn trống</span><strong id="disk-free">—</strong></div>
@@ -180,76 +183,70 @@
     </div>
   </section>
   <section id="settings" hidden>
-    <div class="overview">
-      <h1 id="settings-title">Cài đặt</h1>
-      <button id="reload-admin" type="button">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-        <span data-text="refresh">Làm mới</span>
-      </button>
-    </div>
-    
-    <p id="inventory-feedback" role="status" aria-live="polite" hidden></p>
-    <div class="admin-grid">
+    <div id="system-cards" class="admin-grid">
       <article class="card admin-card" id="card-system">
-        <h2 data-admin="system">Hệ thống</h2>
-        <p class="card-note" data-admin="systemNote"></p>
+        <h2 data-admin="systemSettings"></h2>
         <div id="admin-system"></div>
-        <div id="admin-power" class="settings-subsection"></div>
-        <div id="admin-optimization" class="settings-subsection"></div>
-        <div id="admin-wireless" class="settings-subsection"></div>
-        <div class="action-result" id="result-system" role="status" aria-live="polite" hidden></div>
-
+        <div id="admin-wireless"></div>
+      </article>
+      <article class="card admin-card" id="card-optimization">
+        <h2 data-admin="systemOptimization"></h2>
+        <div id="admin-optimization"></div>
       </article>
       <article class="card admin-card" id="card-services">
-        <h2 data-admin="services">Dịch vụ</h2>
-        <p class="card-note" data-admin="servicesNote"></p>
+        <h2 data-admin="services"></h2>
         <div id="admin-services"></div>
-        <div class="action-result" id="result-services" role="status" aria-live="polite" hidden></div>
-      </article>
-      <article class="card admin-card" id="card-backup">
-        <h2 data-admin="backup">Sao lưu</h2>
-        <p class="card-note" data-admin="backupNote"></p>
-        <div id="overview-backup"></div>
-        <div id="admin-backup"></div>
-        <div class="action-result" id="result-backup" role="status" aria-live="polite" hidden></div>
-        <details class="telemetry" id="archive-details">
-          <summary data-admin="archiveList">Danh sách bản sao</summary>
-          <div class="action-result" id="result-archives" role="status" hidden></div>
-        </details>
-        <p class="card-note"><a data-admin="recoveryGuide" href="https://github.com/blamag999/tx3-asf-monitor/blob/main/docs/07-RECOVERY.md" target="_blank" rel="noopener noreferrer">Hướng dẫn phục hồi</a></p>
-      </article>
-      <article class="card admin-card" id="card-maintenance">
-        <h2 data-admin="maintenance">Bảo trì</h2>
-        <p class="card-note" data-admin="maintenanceNote"></p>
-        <div id="admin-maintenance"></div>
-        <div class="action-result" id="result-maintenance" role="status" aria-live="polite" hidden></div>
-        <details id="command-log-details" class="telemetry settings-subsection">
-          <summary data-admin="commandLogs">Nhật ký lệnh</summary>
-          <div id="admin-logs"></div>
-        </details>
-      </article>
-      <article class="card admin-card" id="card-updates">
-        <h2 data-admin="updates">Cập nhật</h2>
-        <div id="admin-updates"></div>
-        <div class="action-result" id="result-updates" role="status" aria-live="polite" hidden></div>
       </article>
     </div>
+    <div id="maintenance-cards" class="admin-grid" hidden>
+      <article class="card admin-card" id="card-backup">
+        <h2 data-admin="backupRecovery"></h2>
+        <strong id="backup-last-label" data-admin="lastBackup"></strong>
+        <div id="overview-backup"></div>
+        <div id="admin-backup"></div>
+      </article>
+      <article class="card admin-card" id="card-cloud">
+        <h2 data-admin="cloudStorage"></h2>
+        <div id="admin-rclone"></div>
+      </article>
+      <article class="card admin-card" id="card-encryption">
+        <h2 data-admin="backupEncryption"></h2>
+        <div id="admin-encryption"></div>
+      </article>
+      <article class="card admin-card" id="card-recovery">
+        <h2 data-admin="recoveryKey"></h2>
+        <div id="admin-recovery"></div>
+      </article>
+      <article class="card admin-card" id="card-maintenance">
+        <h2 data-admin="scheduledMaintenance"></h2>
+        <div id="admin-maintenance"></div>
+      </article>
+      <article class="card admin-card" id="card-updates">
+        <h2 data-admin="softwareUpdates"></h2>
+        <div id="admin-updates"></div>
+      </article>
+    </div>
+    <details id="command-log-details" class="card activity-log" hidden>
+      <summary data-admin="activityLog"></summary>
+      <div id="admin-logs"></div>
+    </details>
   </section>
 </main>
-  <dialog id="backup-secret-dialog" aria-labelledby="backup-secret-title">
-    <form method="dialog" class="password-form">
-      <h2 id="backup-secret-title"></h2>
-      <label for="backup-secret">Password</label>
-      <input id="backup-secret" type="password" required minlength="8" maxlength="256" autofocus>
-      <div id="backup-secret-confirm">
-        <label for="backup-secret-repeat">Confirm password</label>
-        <input id="backup-secret-repeat" type="password" minlength="8" maxlength="256" autocomplete="new-password">
-      </div>
-      <div class="actions">
-        <button value="cancel" formnovalidate>Cancel</button>
-        <button class="primary" value="ok">Continue</button>
-      </div>
-    </form>
-  </dialog>
+<dialog id="panel-dialog" aria-labelledby="dialog-title">
+  <form id="dialog-form">
+    <h2 id="dialog-title"></h2>
+    <div id="dialog-fields"></div>
+    <p id="dialog-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button id="dialog-cancel" type="button" data-admin="cancel"></button>
+      <button id="dialog-submit" type="submit"></button>
+    </div>
+  </form>
+</dialog>
+<div id="task-dock" role="status" aria-live="polite" hidden>
+  <span id="task-message"></span>
+  <button id="task-recheck" type="button" data-admin="recheck" hidden></button>
+  <button id="task-dismiss" type="button" data-admin="close" hidden></button>
+</div>
 </body>
 </html>

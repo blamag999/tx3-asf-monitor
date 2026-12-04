@@ -19,18 +19,20 @@ class UpdateTest(unittest.TestCase):
         tag = "panel-v1.2.0"
         filename = "tx3-control-" + tag + ".tar.gz"
         data = {"tag_name": tag, "draft": False, "prerelease": False,
-                "assets": [{"name": filename}]}
+                "assets": [{"name": filename}], "body": "Release notes"}
         with patch.object(update, "fetch", side_effect=lambda *args: json.dumps(data)):
             with self.assertRaises(ValueError):
                 update.release()
             data["assets"].append({"name": filename + ".sig"})
-            self.assertEqual(update.release(tag), (tag, filename))
+            metadata = {}
+            self.assertEqual(update.release(tag, metadata=metadata), (tag, filename))
+            self.assertEqual(metadata["release_notes"], "Release notes")
             data["prerelease"] = True
             with self.assertRaises(ValueError):
                 update.release()
 
     def test_bridge_discovers_suite_without_changing_github_latest(self):
-        def release(tag=None):
+        def release(tag=None, **_):
             return (tag or update.BRIDGE, "package")
         with patch.object(update, "release", side_effect=release) as releases, \
                 patch.object(update, "installed", return_value=update.BRIDGE):

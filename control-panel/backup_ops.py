@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import base64
+from datetime import datetime
 import hashlib
+import fcntl
+import stat
 import json
 import os
 import re
@@ -89,19 +92,28 @@ def _read_cached_status() -> dict[str, Any]:
         rr = json.loads((BACKUP_DIR / "rclone-recovery.json").read_text(encoding="utf-8"))
         if rr.get("state") in ("unconfigured", "verified", "failed"):
             rclone_state = rr["state"]
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, AttributeError):
         pass
     cloud: list[str] = []
     cloud_known = False
+    verified_at = None
+    verified_remote = None
+    archive_format = {}
     cloud_generations: dict[str, list[str]] | None = None
     try:
         st = json.loads((BACKUP_DIR / "status.json").read_text(encoding="utf-8"))
         if isinstance(st, dict) and isinstance(st.get("cloud"), list):
             cloud = sorted(n for n in st["cloud"] if isinstance(n, str) and ARCHIVE_RE.fullmatch(n))
             cloud_known = True
+            verified_at = st.get("verified_at") if isinstance(st.get("verified_at"), str) else None
+            remote = st.get("remote")
+            if verified_at and isinstance(remote, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,32}:", remote):
+                verified_remote = remote[:-1]
         if isinstance(st, dict) and isinstance(st.get("cloud_generations"), dict):
             cloud_generations = st["cloud_generations"]
-    except (OSError, ValueError, TypeError):
+        if isinstance(st, dict) and isinstance(st.get("archive_format"), dict):
+            archive_format = st["archive_format"]
+    except (OSError, ValueError, TypeError, AttributeError):
         pass
     return {
         "local": local[-30:],
@@ -109,13 +121,30 @@ def _read_cached_status() -> dict[str, Any]:
         "cloud_known": cloud_known,
         "cloud_generations": cloud_generations,
         "rclone_recovery": rclone_state,
+        "verified_at": verified_at,
+        "verified_remote": verified_remote,
+        "baseline_cloud": cloud,
+        "archive_format": archive_format,
     }
 
 
 def backup_status() -> dict[str, Any]:
+    from admin import dashboard_activity
+
     pl, re_env = _load_libs()
     inv = _read_cached_status()
     baseline = _read_baseline()
+    name = baseline["name"]
+    if name and ARCHIVE_RE.fullmatch(name):
+        path = BACKUP_DIR / name
+        local = path.is_file() and not path.is_symlink()
+        cloud = name in inv["baseline_cloud"] if inv["cloud_known"] else None
+        baseline.update(local=local, cloud=cloud, state=(
+            "verified" if cloud and inv["verified_at"] else "available" if local or cloud else
+            "missing" if cloud is False else "configured"
+        ))
+    else:
+        baseline.update(local=False, cloud=None, state="unconfigured")
     job_running = _backup_job_running()
     lifecycle = pl.lifecycle_status(
         config_path=ENCRYPTION_CONFIG,
@@ -126,6 +155,10 @@ def backup_status() -> dict[str, Any]:
         cloud_inventory_complete=bool(inv["cloud_known"] and inv["cloud_generations"] is not None),
         job_running=job_running,
     )
+    formats = dict(inv["archive_format"])
+    for name in inv["local"]:
+        kind = pl.inspect_archive_generation(BACKUP_DIR / name)
+        formats[name] = "encrypted" if re.fullmatch("[a-f0-9]{32}", kind) else kind
     envelope = re_env.envelope_status(RECOVERY_META, KEYS_PATH)
     return {
         "local": inv["local"],
@@ -133,6 +166,10 @@ def backup_status() -> dict[str, Any]:
         "cloud_known": inv["cloud_known"],
         "rclone_recovery": inv["rclone_recovery"],
         "baseline": baseline,
+        "verified_remote": inv["verified_remote"],
+        "verified_at": inv["verified_at"],
+        "last_backup": dashboard_activity({})["backup"],
+        "archive_format": {name: formats.get(name) for name in set(inv["local"] + inv["cloud"])},
         "schedule": _backup_timer_status(),
         "job_running": job_running,
         "lifecycle": lifecycle,
@@ -155,20 +192,24 @@ def rotate_password(new_password: str) -> dict[str, Any]:
     return pl.rotate_password(KEYS_PATH, new_password)
 
 
-def delete_generation(generation_id: str) -> dict[str, Any]:
+def delete_generation(generation_id: str, *, verified_after: float) -> dict[str, Any]:
     pl, _ = _load_libs()
-    inv = _read_cached_status()
-    baseline = _read_baseline()
-    return pl.delete_generation(
-        KEYS_PATH,
-        generation_id,
-        config_path=ENCRYPTION_CONFIG,
-        backup_dir=BACKUP_DIR,
-        baseline_name=baseline["name"],
-        cloud_generations=inv["cloud_generations"],
-        cloud_inventory_complete=bool(inv["cloud_known"] and inv["cloud_generations"] is not None),
-        job_running=_backup_job_running(),
-    )
+    fd = os.open("/run/lock/tx3-backup.lock", os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        inv = _read_cached_status()
+        verified_at = inv["verified_at"]
+        if not verified_at or datetime.fromisoformat(verified_at).timestamp() < verified_after:
+            raise ValueError("Fresh cloud verification is required")
+        return pl.delete_generation(
+            KEYS_PATH, generation_id,
+            config_path=ENCRYPTION_CONFIG,
+            backup_dir=BACKUP_DIR,
+            baseline_name=_read_baseline()["name"],
+            cloud_generations=inv["cloud_generations"],
+            cloud_inventory_complete=bool(inv["cloud_known"] and inv["cloud_generations"] is not None),
+            job_running=_backup_job_running(),
+        )
 
 
 def set_baseline(archive_name: str) -> dict[str, Any]:
@@ -217,3 +258,41 @@ def import_recovery_key(envelope_b64: str, recovery_password: str) -> dict[str, 
 def sync_recovery_key(remote: str, recovery_password: str) -> dict[str, Any]:
     _, re_env = _load_libs()
     return re_env.sync_envelope_cloud(RCLONE_CONF, remote, KEYS_PATH, recovery_password, RECOVERY_META)
+
+
+def archive_action(action, name, tier):
+    if not ARCHIVE_RE.fullmatch(name):
+        raise ValueError("Invalid archive")
+    lock = "/run/lock/tx3-backup.lock"
+    fd = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as file:
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        source = BACKUP_DIR / name
+        if tier == "local":
+            info = source.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0:
+                raise ValueError("Invalid local archive")
+        if action == "backup-archive-delete" and tier == "local":
+            if (_read_baseline()["name"] == name or os.environ.get("TX3_BASELINE") == name):
+                raise ValueError("Baseline cannot be deleted")
+            source.unlink()
+        elif action == "backup-archive-stage" and tier in {"local", "cloud"}:
+            command = ["/bin/bash", "/opt/tx3-recovery/recovery/recover.sh", "--stage-only"]
+            if tier == "local":
+                command.extend(("--local", str(source)))
+            else:
+                command.extend(("--rclone-conf", str(RCLONE_CONF), "--snapshot", name))
+            if KEYS_PATH.is_file():
+                command.extend(("--password-registry", str(KEYS_PATH)))
+            subprocess.run(command, check=True, env=os.environ | {"TX3_RECOVERY_STATE": "/var/lib/tx3-panel-recovery"})
+        else:
+            raise ValueError("Unknown archive action")
+
+
+if __name__ == "__main__":
+    if os.geteuid() != 0 or len(sys.argv) != 4:
+        raise SystemExit(2)
+    try:
+        archive_action(*sys.argv[1:])
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise SystemExit("Archive operation failed") from None

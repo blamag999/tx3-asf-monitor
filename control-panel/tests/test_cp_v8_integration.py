@@ -14,6 +14,7 @@ if str(REPO_DIR / "backup") not in sys.path:
     sys.path.insert(0, str(REPO_DIR / "backup"))
 
 import admin  # noqa: E402
+import backup_ops  # noqa: E402
 import home_server  # noqa: E402
 import system_auth  # noqa: E402
 import password_lifecycle as pl  # noqa: E402
@@ -114,6 +115,42 @@ class TestCpV8Integration(unittest.TestCase):
         self.assertEqual(cmd3, [])
         cmd4, _ = admin.validate({"action": "optimization-status"})
         self.assertEqual(cmd4, [])
+
+    def test_baseline_uses_full_cached_inventory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            baseline_name = "tx3-2024-01-01_000000.zip"
+            (root / "baseline.env").write_text(f"TX3_BASELINE={baseline_name}\n")
+            cloud = [baseline_name] + [f"tx3-2026-01-{day:02d}_000000.zip" for day in range(1, 32)]
+            (root / "status.json").write_text(json.dumps({
+                "cloud": cloud, "verified_at": "2026-01-31T00:00:00Z", "remote": "backupdrive:",
+            }))
+            with mock.patch.multiple(backup_ops, BACKUP_DIR=root, BASELINE_ENV=root / "baseline.env",
+                                     KEYS_PATH=root / "passwords.json", ENCRYPTION_CONFIG=root / "encryption.json",
+                                     RECOVERY_META=root / "recovery.json"), \
+                 mock.patch("admin.dashboard_activity", return_value={"backup": {}}):
+                state = backup_ops.backup_status()
+            self.assertNotIn(baseline_name, state["cloud"])
+            self.assertEqual(state["baseline"]["state"], "verified")
+
+    def test_archive_and_rclone_actions_protect_boundaries(self):
+        command, _ = admin.validate({
+            "action": "backup-archive-stage", "confirm": True,
+            "args": {"archive": "tx3-2026-01-01_000000.zip", "source": "cloud"},
+        })
+        self.assertEqual(command[-1], "cloud")
+        with self.assertRaises(ValueError):
+            admin.validate({"action": "backup-archive-delete", "confirm": True,
+                            "args": {"archive": "../tx3-2026-01-01_000000.zip"}})
+        with tempfile.TemporaryDirectory() as directory:
+            conf = Path(directory) / "rclone.conf"
+            original = "[backupdrive]\ntype=drive\n[aux]\ntype=drive\n[secure]\ntype=crypt\nremote=aux:dir\n"
+            conf.write_text(original)
+            with mock.patch.object(admin, "RCLONE_CONF", conf):
+                for name in ("backupdrive", "aux"):
+                    with self.assertRaises(ValueError):
+                        admin.rclone_delete({"name": name})
+            self.assertEqual(conf.read_text(), original)
 
     def test_install_sh_lists_all_python_modules(self):
         install_sh = (CP_DIR / "install.sh").read_text(encoding="utf-8")
