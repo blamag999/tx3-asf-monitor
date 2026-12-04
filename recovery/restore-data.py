@@ -23,9 +23,19 @@ DATA = {
     "var/lib/private/tx3-asf-monitor": (0o700, 0o600),
     "etc/tx3-panel-adguard": (0o750, 0o640),
     "var/lib/vnstat": (0o755, 0o644),
+    "etc/tx3-cockpit": (0o755, 0o644),
+    "var/lib/tx3-system-optimization": (0o700, 0o600),
 }
 SINGLE_FILES = {
     "var/lib/tx3-panel-update/status.json": 0o644,
+    "var/lib/tx3-cockpit/installed.json": 0o644,
+    "etc/tx3-backup/baseline.env": 0o600,
+    "etc/tx3-backup/encryption.json": 0o600,
+    "etc/tx3-backup/recovery-key.meta.json": 0o600,
+    "etc/tx3-panel-release.pub": 0o644,
+    "etc/systemd/journald.conf.d/99-tx3-persistent.conf": 0o644,
+    "etc/systemd/journald.conf.d/99-tx3-logging.conf": 0o644,
+    "etc/tmpfiles.d/journal-nocow.conf": 0o644,
     "etc/hostname": 0o644,
     "etc/hosts": 0o644,
 }

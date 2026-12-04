@@ -68,7 +68,10 @@
         "etc/systemd/system/tx3-backup.service",
         "etc/systemd/system/tx3-backup.timer",
         "etc/systemd/system/tx3-backup.service.d",
-        "etc/systemd/system/tx3-backup.timer.d"
+        "etc/systemd/system/tx3-backup.timer.d",
+        "etc/tx3-backup/baseline.env",
+        "etc/tx3-backup/encryption.json",
+        "etc/tx3-backup/recovery-key.meta.json"
       ]
     },
     "host": {
@@ -113,6 +116,21 @@
       "required": [],
       "optional": [
         "var/lib/vnstat"
+      ]
+    },
+    "optimization": {
+      "source": "tx3-control-panel",
+      "version_policy": "preserve system optimization config and provenance",
+      "units": [],
+      "required": [],
+      "optional": [
+        "usr/local/sbin/tx3-cpufreq.sh",
+        "etc/systemd/system/armbian-cpufreq.service.d/99-tx3-native.conf",
+        "etc/tmpfiles.d/journal-nocow.conf",
+        "etc/systemd/journald.conf.d/99-tx3-persistent.conf",
+        "etc/systemd/journald.conf.d/99-tx3-logging.conf",
+        "etc/default/armbian-ramlog",
+        "var/lib/tx3-system-optimization"
       ]
     }
   },

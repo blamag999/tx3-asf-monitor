@@ -5,6 +5,15 @@ DIR=${TX3_BACKUP_DIR:-/var/backups/tx3}
 CONF=${TX3_RCLONE_CONF:-/etc/tx3-backup/rclone.conf}
 BASE=${TX3_BASELINE:-}
 BASE_SHA=${TX3_BASELINE_SHA256:-}
+BASE_ENV=${TX3_BASELINE_ENV:-/etc/tx3-backup/baseline.env}
+if [[ -z "$BASE$BASE_SHA" && -f "$BASE_ENV" && ! -L "$BASE_ENV" && -O "$BASE_ENV" && $(stat -c '%a' "$BASE_ENV") == 600 ]]; then
+    while IFS='=' read -r k v; do
+        case "$k" in
+            TX3_BASELINE) BASE=$v ;;
+            TX3_BASELINE_SHA256) BASE_SHA=$v ;;
+        esac
+    done < "$BASE_ENV"
+fi
 KEYS=${TX3_PASSWORD_REGISTRY:-/etc/tx3-backup/passwords.json}
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 aes_python=${TX3_BACKUP_PYTHON:-/opt/tx3-backup-aes/pyzipper-0.4.0-pycryptodomex-3.24.2/bin/python}
@@ -134,8 +143,19 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 if [[ "$MODE" == backup ]]; then
-    # Verify that a standalone recovery copy is ready before stopping services.
-    "$aes_python" "$script_dir/rclone-recovery.py" "$CONF" "$DIR" --registry "$KEYS" --lock-held
+    ENC_CFG=${TX3_ENCRYPTION_CONFIG:-/etc/tx3-backup/encryption.json}
+    ENC_ENABLED=$(python3 - "$script_dir" "$ENC_CFG" "$KEYS" <<'ENCCHK'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import password_lifecycle as pl
+print("1" if pl.get_encryption_enabled(Path(sys.argv[2]), Path(sys.argv[3])) else "0")
+ENCCHK
+    )
+    if [[ "$ENC_ENABLED" == "1" ]]; then
+        # Verify that a standalone recovery copy is ready before stopping services.
+        "$aes_python" "$script_dir/rclone-recovery.py" "$CONF" "$DIR" --registry "$KEYS" --lock-held
+    fi
     registry="$script_dir/registry.json"
     paths=$(python3 - "$registry" <<'REGISTRY'
 import json
@@ -231,7 +251,7 @@ MANIFEST
     if [[ "$adguard_state" == active ]]; then D=1; systemctl stop AdGuardHome.service; fi
     if [[ "$vnstat_state" == active ]]; then V=1; systemctl stop vnstat.service; fi
 
-    fingerprint=$("$aes_python" - "/" "$TMP" "$META" "$KEYS" "$script_dir" "${files[@]}" <<'ZIPBACKUP'
+    fingerprint=$("$aes_python" - "/" "$TMP" "$META" "$KEYS" "$script_dir" "$ENC_ENABLED" "${files[@]}" <<'ZIPBACKUP'
 import fnmatch
 import hashlib
 import hmac
@@ -239,18 +259,26 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import sys
+import zipfile
 
 root = Path(sys.argv[1])
 out_zip = Path(sys.argv[2])
 meta_dir = Path(sys.argv[3])
 sys.path.insert(0, sys.argv[5])
+enc_enabled = sys.argv[6] == "1"
 from aes_archive import add_file, key_bytes, read_registry, verify, writer
 
-keys = read_registry(Path(sys.argv[4]))
-generation = keys["active"]
-req_paths = sys.argv[6:]
-fingerprint = hmac.new(bytes.fromhex(keys["fingerprint_key"]), digestmod=hashlib.sha256)
-fingerprint.update(generation.encode())
+req_paths = sys.argv[7:]
+if enc_enabled:
+    keys = read_registry(Path(sys.argv[4]))
+    generation = keys["active"]
+    fingerprint = hmac.new(bytes.fromhex(keys["fingerprint_key"]), digestmod=hashlib.sha256)
+    fingerprint.update(generation.encode())
+else:
+    keys = None
+    generation = "plain"
+    fingerprint = hashlib.sha256()
+    fingerprint.update(b"TX3-PLAIN1")
 for name in ("manifest.json", "registry.json"):
     data = json.loads((meta_dir / ".tx3" / name).read_text(encoding="utf-8"))
     if name == "manifest.json":
@@ -266,6 +294,9 @@ SENSITIVE_OR_BINARY = {
     "opt/AdGuardHome/AdGuardHome",
     "opt/asf/config/logs",
     "etc/tx3-backup/passwords.json",
+    "etc/tx3-backup/passwords.json.pending",
+    "etc/tx3-backup/passwords.json.bundle",
+    "etc/tx3-backup/recovery-key.enc",
 }
 
 def is_excluded(rel_posix: str, name: str) -> bool:
@@ -308,7 +339,16 @@ def write_file_entry(zf, src, arcname, record_sha):
         record_mode(arcname, src.stat().st_mode, digest)
 
 
-with writer(out_zip, generation, key_bytes(keys["passwords"][generation])) as zf:
+def _open_archive():
+    if enc_enabled:
+        return writer(out_zip, generation, key_bytes(keys["passwords"][generation]))
+    zf_plain = zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=3)
+    zf_plain.comment = b"TX3-PLAIN1"
+    zf_plain.zipinfo_cls = zipfile.ZipInfo
+    zf_plain.compresslevel = 3
+    return zf_plain
+
+with _open_archive() as zf:
     for rel in req_paths:
         rel_clean = PurePosixPath(rel).as_posix().strip("/")
         if is_excluded(rel_clean, PurePosixPath(rel_clean).name):

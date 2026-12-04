@@ -130,7 +130,7 @@ def rollback():
 def update_info(*, check_github=True):
     state = {"installed": installed(), "latest": None, "enabled": key_ready(),
              "available": False, "rollback": rollback_version(), "release_url": RELEASES,
-             "last": last_update(), "check": None}
+             "release_notes": "", "last": last_update(), "check": None}
     if not check_github:
         return state
     try:

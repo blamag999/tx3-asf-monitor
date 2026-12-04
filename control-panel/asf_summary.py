@@ -7,6 +7,8 @@ import math
 import re
 import urllib.request
 
+from home_server import format_dotnet_timespan
+
 
 class LocalOnly(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):
@@ -70,10 +72,11 @@ def bot(record):
         cards[game['AppID']] = game['CardsRemaining']
     remaining = sum(cards.values()) if current is not None and queue is not None and all(
         type(n) is int for n in cards.values()) else None
+    raw_eta = text_field(farmer.get('TimeRemaining'), r'[\d.:]+')
     return dict(BotName=label(record.get('BotName')), IsConnectedAndLoggedOn=boolean(record.get('IsConnectedAndLoggedOn')),
                 NowFarming=boolean(farmer.get('NowFarming')), Paused=boolean(farmer.get('Paused')),
-                TimeRemaining=text_field(farmer.get('TimeRemaining'), r'[\d.:]+'), CurrentGamesFarming=current,
-                GamesToFarm=queue, remaining=remaining)
+                TimeRemaining=raw_eta, TimeRemainingFormatted=format_dotnet_timespan(raw_eta),
+                CurrentGamesFarming=current, GamesToFarm=queue, remaining=remaining)
 
 
 def collect(password):

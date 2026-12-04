@@ -64,10 +64,11 @@ monitor_paths=(
     /etc/systemd/system/tx3-asf-monitor.{service,timer}
 )
 backup_paths=(
-    /opt/tx3-backup/{backup.sh,registry.json,rclone-recovery.py,aes_archive.py}
+    /opt/tx3-backup/{backup.sh,registry.json,rclone-recovery.py,aes_archive.py,password_lifecycle.py,recovery_envelope.py}
     /etc/systemd/system/tx3-backup.{service,timer}
     /etc/systemd/system/tx3-backup-queue.{service,timer}
 )
+optimization_paths=(/usr/local/libexec/tx3-optimization)
 recovery_paths=(/opt/tx3-recovery)
 
 old=$(mktemp -d /var/backups/tx3-suite-install.XXXXXX)
@@ -98,6 +99,7 @@ components = {
     "network": ["extensions/home-server/*.py", "extensions/home-server/*.sh",
                 "extensions/home-server/*.service", "extensions/home-server/*.timer",
                 "extensions/home-server/AdGuardHome.service.d/**", "asf/systemd/**", "armbian/ssh/**"],
+    "optimization": ["optimization/*.sh"],
 }
 root = Path.cwd()
 digests = {}
@@ -157,6 +159,7 @@ for group in "${groups[@]}"; do
             ;;
         recovery) paths+=("${recovery_paths[@]}");;
         network) paths+=("${network_paths[@]}");;
+        optimization) paths+=("${optimization_paths[@]}");;
         *) exit 1;;
     esac
 done
@@ -264,20 +267,6 @@ if [[ ! -e /etc/tx3-backup/rclone.conf ]]; then
         fi
     done
 fi
-if [[ ! -s /etc/tx3-backup/passwords.json ]] || [[ $(tr -d '[:space:]' < /etc/tx3-backup/passwords.json) == '{}' ]]; then
-    install -d -m 700 /etc/tx3-backup
-    python3 - <<'PY' > /etc/tx3-backup/passwords.json
-import json, secrets
-gen = secrets.token_hex(16)
-print(json.dumps({
-    "active": gen,
-    "passwords": {gen: secrets.token_urlsafe(32)},
-    "pins": [],
-    "fingerprint_key": secrets.token_hex(32),
-}))
-PY
-    chmod 600 /etc/tx3-backup/passwords.json
-fi
 
 # Back up the affected files before replacing any component.
 rollback_armed=1
@@ -295,7 +284,8 @@ fi
 if [[ ${changed[recovery]+present} ]]; then
     install -d -m 755 /opt/tx3-recovery/{recovery,backup,docs,extensions/home-server,armbian/ssh}
     install -m 644 recovery/{recover.sh,inventory.sh,stage.py,apply.sh,restore-data.py,restore-adguard.sh,install-suite.sh} /opt/tx3-recovery/recovery/
-    install -m 644 backup/{registry.json,rclone-recovery.py,aes-install.sh,aes_archive.py,aes-requirements.txt} /opt/tx3-recovery/backup/
+    install -m 755 recovery/cleanup-cockpit-pcp.sh /opt/tx3-recovery/recovery/
+    install -m 644 backup/{registry.json,rclone-recovery.py,aes-install.sh,aes_archive.py,aes-requirements.txt,password_lifecycle.py,recovery_envelope.py} /opt/tx3-recovery/backup/
     install -m 644 docs/07-RECOVERY.md /opt/tx3-recovery/docs/
     install -m 644 extensions/home-server/{firewall.sh,install-lan.sh,stop-lan.sh,notify.py,status.py,lan_tools.py,tx3-adguard-firewall.service,tx3-management-firewall.service} /opt/tx3-recovery/extensions/home-server/
     install -d -m 755 /opt/tx3-recovery/extensions/home-server/AdGuardHome.service.d
@@ -332,6 +322,11 @@ if [[ ${changed[network]+present} ]]; then
         install -m 644 extensions/home-server/AdGuardHome.service.d/tx3-hardening.conf "$adguard_dropin/"
     fi
     systemctl daemon-reload
+fi
+
+if [[ ${changed[optimization]+present} ]]; then
+    install -d -m 755 /usr/local/libexec/tx3-optimization
+    install -m 755 optimization/{tx3-cpufreq.sh,tx3-journal-persistent.sh,tx3-journal-nocow.sh,tx3-radio.sh} /usr/local/libexec/tx3-optimization/
 fi
 
 for unit in "${timers[@]}"; do

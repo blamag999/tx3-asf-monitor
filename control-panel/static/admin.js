@@ -791,3 +791,345 @@ document.addEventListener("panel-session", () => {
   switchSection(false);
 });
 renderAdmin();
+
+/* === CP V8 Final Integration Extensions === */
+(() => {
+  const noticeEl = document.getElementById("notice");
+  const noticeTextEl = document.getElementById("notice-text");
+  const noticeCloseEl = document.getElementById("notice-close");
+  let noticeTimer = null;
+
+  function setStatusNotice(kind, text) {
+    if (!noticeEl || !noticeTextEl) return;
+    if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
+    if (!text) { noticeEl.hidden = true; return; }
+    noticeEl.dataset.kind = kind || "running";
+    noticeTextEl.textContent = text;
+    noticeEl.hidden = false;
+    if (noticeCloseEl) noticeCloseEl.hidden = kind !== "error" && kind !== "warning";
+    if (kind === "success") {
+      noticeTimer = setTimeout(() => { noticeEl.hidden = true; }, 4000);
+    }
+  }
+  if (noticeCloseEl) {
+    noticeCloseEl.addEventListener("click", () => { if (noticeEl) noticeEl.hidden = true; });
+  }
+
+  async function v8Run(action, args = {}) {
+    const csrfToken = document.cookie.match(/(?:^|;\s*)tx3_csrf=([^;]+)/)?.[1] || "";
+    const headers = { "Content-Type": "application/json" };
+    if (csrfToken) headers["X-CSRF-Token"] = decodeURIComponent(csrfToken);
+    const res = await fetch("/api/admin/action", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action, args, confirm: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Request failed");
+    if (data.job_id) {
+      for (let i = 0; i < 60; i++) {
+        await new Promise(r => setTimeout(r, 1000));
+        const jr = await fetch(`/api/admin/job/${data.job_id}`);
+        const jd = await jr.json();
+        if (jd.state === "succeeded") return jd;
+        if (jd.state === "failed") throw new Error(jd.error || "Job failed");
+      }
+      throw new Error("Timed out waiting for job");
+    }
+    return data;
+  }
+
+  async function refreshHomeServer() {
+    try {
+      const r = await fetch("/api/home-server");
+      if (!r.ok) return;
+      const hs = await r.json();
+      const cr = hs.cr8806 || {};
+      const ts = hs.tailscale || {};
+      const crStatus = document.getElementById("cr8806-status");
+      if (crStatus) {
+        crStatus.textContent = cr.state || "—";
+        crStatus.className = "badge " + (cr.state === "online" ? "good" : cr.state === "offline" ? "bad" : "neutral");
+      }
+      const crQual = document.getElementById("cr8806-quality");
+      if (crQual) crQual.textContent = cr.state === "online" ? "Good" : (cr.state || "—");
+      const crLat = document.getElementById("cr8806-latency");
+      if (crLat) crLat.textContent = cr.latency_ms != null ? `${cr.latency_ms} ms` : "—";
+      const crDns = document.getElementById("cr8806-dns");
+      if (crDns) crDns.textContent = cr.dns_ok ? "OK" : "—";
+      const crWeb = document.getElementById("cr8806-webui");
+      if (crWeb) {
+        if (cr.web_url) { crWeb.href = cr.web_url; crWeb.hidden = false; } else { crWeb.hidden = true; }
+      }
+      const tsStatus = document.getElementById("tailscale-status");
+      if (tsStatus) {
+        tsStatus.textContent = ts.state || "—";
+        tsStatus.className = "badge " + (ts.state === "online" ? "good" : ts.state === "offline" ? "bad" : "neutral");
+      }
+      const tsIp = document.getElementById("tailscale-card-ip");
+      if (tsIp) tsIp.textContent = ts.ip || "—";
+      const tsPeers = document.getElementById("tailscale-peers");
+      if (tsPeers) tsPeers.textContent = ts.peers_total != null ? `${ts.peers_online ?? 0}/${ts.peers_total}` : "—";
+    } catch { /* ignore when unauthenticated */ }
+  }
+
+  async function refreshOptimization() {
+    const optEl = document.getElementById("admin-optimization");
+    const wireEl = document.getElementById("admin-wireless");
+    const pwrEl = document.getElementById("admin-power");
+    if (!optEl || !wireEl) return;
+    if (pwrEl && !pwrEl.dataset.wired) {
+      pwrEl.dataset.wired = "1";
+      pwrEl.innerHTML = `<h3>Power</h3><div class="actions">
+        <button type="button" id="btn-reboot">Reboot</button>
+        <button type="button" id="btn-shutdown" class="danger-btn">Shutdown</button>
+      </div>`;
+      pwrEl.querySelector("#btn-reboot")?.addEventListener("click", async () => {
+        if (!confirm("Reboot TX3 now?")) return;
+        setStatusNotice("running", "Rebooting...");
+        try { await v8Run("system-reboot"); setStatusNotice("success", "Reboot scheduled"); } catch (e) { setStatusNotice("error", e.message); }
+      });
+      pwrEl.querySelector("#btn-shutdown")?.addEventListener("click", async () => {
+        if (!confirm("Shutdown TX3 now?")) return;
+        setStatusNotice("running", "Shutting down...");
+        try { await v8Run("system-shutdown"); setStatusNotice("success", "Shutdown scheduled"); } catch (e) { setStatusNotice("error", e.message); }
+      });
+    }
+    try {
+      const r = await fetch("/api/optimization");
+      if (!r.ok) return;
+      const data = await r.json();
+      optEl.innerHTML = "<h3>System Optimization</h3>" + (data.optimizations || []).map(item => `
+        <div class="gen-row">
+          <div><strong>${item.label_en}</strong><div class="muted">${item.desc_en}${item.ramlog_enabled ? ` (RAMLog: ${item.ramlog_enabled})` : ""}</div></div>
+          <div class="actions">
+            <span class="badge ${item.active ? "good" : "neutral"}">${item.active ? "Active" : "Off"}</span>
+            ${item.can_apply ? `<button type="button" class="compact-btn" data-opt-apply="${item.id}">Apply</button>` : ""}
+            ${item.can_rollback ? `<button type="button" class="compact-btn" data-opt-rb="${item.id}">Rollback</button>` : ""}
+          </div>
+        </div>`).join("");
+      optEl.querySelectorAll("[data-opt-apply]").forEach(b => b.addEventListener("click", async () => {
+        if (!confirm(`Apply ${b.dataset.optApply}?`)) return;
+        setStatusNotice("running", "Applying optimization...");
+        try { await v8Run("optimization-apply", { id: b.dataset.optApply }); setStatusNotice("success", "Applied"); refreshOptimization(); } catch (e) { setStatusNotice("error", e.message); }
+      }));
+      optEl.querySelectorAll("[data-opt-rb]").forEach(b => b.addEventListener("click", async () => {
+        if (!confirm(`Rollback ${b.dataset.optRb}?`)) return;
+        setStatusNotice("running", "Rolling back optimization...");
+        try { await v8Run("optimization-rollback", { id: b.dataset.optRb }); setStatusNotice("success", "Rolled back"); refreshOptimization(); } catch (e) { setStatusNotice("error", e.message); }
+      }));
+
+      wireEl.innerHTML = `<h3>Wireless Connectivity</h3>
+        <p class="warn-text">Enabling radios may increase power and resource usage. Disabling Wi-Fi or Bluetooth disconnects active wireless links.</p>` +
+        (data.wireless || []).map(w => `
+          <div class="gen-row">
+            <div><strong>${w.id === "wifi" ? "Wi-Fi" : "Bluetooth"}</strong>${w.active_connection ? ' <span class="badge neutral">Connected</span>' : ""}</div>
+            <button type="button" class="switch-btn" aria-pressed="${w.enabled}" ${w.available ? "" : "disabled"} data-radio="${w.id}" data-next="${!w.enabled}" data-active="${w.active_connection}">${w.enabled ? "ON" : "OFF"}</button>
+          </div>`).join("");
+      wireEl.querySelectorAll("[data-radio]").forEach(b => b.addEventListener("click", async () => {
+        const id = b.dataset.radio;
+        const next = b.dataset.next === "true";
+        const active = b.dataset.active === "true";
+        if (!next && id === "wifi" && active) {
+          if (!confirm("WARNING: Wi-Fi is currently active. Disabling it may drop your management connection. Continue?")) return;
+        } else if (!next && id === "bluetooth" && active) {
+          if (!confirm("Bluetooth has connected devices. Disable anyway?")) return;
+        }
+        setStatusNotice("running", `Updating ${id}...`);
+        try {
+          await v8Run("radio-toggle", { id, enabled: next, force: !next && id === "wifi" && active });
+          setStatusNotice("success", `${id} updated`);
+        } catch (e) {
+          setStatusNotice("error", e.message);
+        } finally {
+          refreshOptimization();
+        }
+      }));
+    } catch { /* ignore */ }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    refreshHomeServer();
+    refreshOptimization();
+  });
+})();
+
+(() => {
+  const adguardBtn = document.getElementById("adguard-protection-toggle");
+  if (adguardBtn) {
+    const syncAdguardBtn = () => {
+      const badge = document.getElementById("adguard-protection");
+      if (!badge || badge.hidden) { adguardBtn.hidden = true; return; }
+      const isOn = badge.classList.contains("good");
+      adguardBtn.hidden = false;
+      adguardBtn.textContent = isOn ? "Pause DNS" : "Enable DNS";
+      adguardBtn.dataset.next = String(!isOn);
+    };
+    const obs = new MutationObserver(syncAdguardBtn);
+    const badge = document.getElementById("adguard-protection");
+    if (badge) obs.observe(badge, { attributes: true, childList: true });
+    adguardBtn.addEventListener("click", async () => {
+      const next = adguardBtn.dataset.next === "true";
+      if (!confirm(`${next ? "Enable" : "Disable"} AdGuard DNS protection?`)) return;
+      try {
+        const csrfToken = document.cookie.match(/(?:^|;\s*)tx3_csrf=([^;]+)/)?.[1] || "";
+        const headers = { "Content-Type": "application/json" };
+        if (csrfToken) headers["X-CSRF-Token"] = decodeURIComponent(csrfToken);
+        await fetch("/api/admin/action", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ action: "adguard-toggle", args: { value: next }, confirm: true }),
+        });
+      } catch { /* ignore */ }
+    });
+  }
+
+  async function refreshBackupV8() {
+    const card = document.getElementById("card-backup");
+    if (!card) return;
+    let host = document.getElementById("backup-v8-panel");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "backup-v8-panel";
+      host.className = "settings-subsection";
+      const resEl = document.getElementById("result-backup");
+      card.insertBefore(host, resEl || card.lastElementChild);
+    }
+    try {
+      const r = await fetch("/api/backup/status");
+      if (!r.ok) return;
+      const st = await r.json();
+      const lc = st.lifecycle || {};
+      const rk = st.recovery_key || {};
+      const encOn = !!lc.encryption_enabled;
+      const gens = lc.generations || [];
+      host.innerHTML = `
+        <div class="gen-row">
+          <div><strong>Backup Encryption</strong><div class="muted">${encOn ? "Encrypted (AES-256)" : "Unencrypted — sensitive data is not password-protected"}</div></div>
+          <button type="button" class="switch-btn" aria-pressed="${encOn}" id="v8-enc-toggle">${encOn ? "ON" : "OFF"}</button>
+        </div>
+        ${encOn ? `<div class="actions"><button type="button" class="compact-btn" id="v8-pw-rotate">Change password</button></div>` : ""}
+        <details class="telemetry">
+          <summary>Manage passwords (${gens.length})</summary>
+          ${gens.length ? gens.map(g => `
+            <div class="gen-row">
+              <div><code>${g.id.slice(0, 8)}…</code> ${g.active ? '<span class="badge good">Active</span>' : ""} ${g.pinned ? '<span class="badge neutral">Pinned</span>' : ""}
+                <div class="muted">Local: ${g.local_refs} · Cloud: ${g.cloud_refs}${g.reason ? ` · ${g.reason}` : ""}</div>
+              </div>
+              <button type="button" class="compact-btn danger-btn" data-del-gen="${g.id}" ${g.deletable ? "" : "disabled"}>Delete</button>
+            </div>`).join("") : '<p class="muted">No password generations.</p>'}
+        </details>
+        <div class="gen-row">
+          <div><strong>Schedule</strong><div class="muted">${st.schedule?.enabled ? "Enabled" : "Disabled"}</div></div>
+          <button type="button" class="switch-btn" aria-pressed="${!!st.schedule?.enabled}" id="v8-sched-toggle">${st.schedule?.enabled ? "ON" : "OFF"}</button>
+        </div>
+        <div class="gen-row">
+          <div><strong>Baseline</strong><div class="muted">${st.baseline?.name || "None"}</div></div>
+          <button type="button" class="compact-btn" id="v8-baseline-set">Set / Clear</button>
+        </div>
+        <div class="settings-subsection">
+          <h3>Recovery Key</h3>
+          <p class="muted">${rk.synced ? `Synced (${rk.synced_at || ""})` : "Not synced"}${rk.needs_sync ? " — Locked / Needs unlock to sync" : ""}</p>
+          <div class="actions">
+            <button type="button" class="compact-btn" id="v8-rk-export">Export</button>
+            <button type="button" class="compact-btn" id="v8-rk-import">Import</button>
+            <button type="button" class="compact-btn" id="v8-rk-sync">Cloud Sync</button>
+          </div>
+        </div>`;
+
+      const runAction = async (action, args = {}) => {
+        const csrfToken = document.cookie.match(/(?:^|;\s*)tx3_csrf=([^;]+)/)?.[1] || "";
+        const headers = { "Content-Type": "application/json" };
+        if (csrfToken) headers["X-CSRF-Token"] = decodeURIComponent(csrfToken);
+        const res = await fetch("/api/admin/action", {
+          method: "POST", headers, body: JSON.stringify({ action, args, confirm: true }),
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || "Action failed");
+        return d;
+      };
+
+      host.querySelector("#v8-enc-toggle")?.addEventListener("click", async () => {
+        try {
+          if (encOn) {
+            if (!confirm("Warning: Disabling encryption means future backups will NOT be password-protected. Existing passwords are kept. Continue?")) return;
+            await runAction("backup-encryption-disable");
+          } else if (lc.has_registry) {
+            await runAction("backup-encryption-enable", {});
+          } else {
+            const p1 = prompt("Enter initial backup password (min 8 chars):");
+            if (!p1) return;
+            const p2 = prompt("Confirm backup password:");
+            if (p1 !== p2) { alert("Passwords do not match"); return; }
+            await runAction("backup-encryption-enable", { password: p1 });
+          }
+          refreshBackupV8();
+        } catch (e) { alert(e.message); }
+      });
+
+      host.querySelector("#v8-pw-rotate")?.addEventListener("click", async () => {
+        const p1 = prompt("Enter new backup password (applies to future backups only):");
+        if (!p1) return;
+        const p2 = prompt("Confirm new backup password:");
+        if (p1 !== p2) { alert("Passwords do not match"); return; }
+        try { await runAction("backup-password-rotate", { password: p1 }); refreshBackupV8(); } catch (e) { alert(e.message); }
+      });
+
+      host.querySelectorAll("[data-del-gen]").forEach(btn => btn.addEventListener("click", async () => {
+        if (!confirm(`Delete password generation ${btn.dataset.delGen}?`)) return;
+        try { await runAction("backup-password-delete", { generation_id: btn.dataset.delGen }); refreshBackupV8(); } catch (e) { alert(e.message); }
+      }));
+
+      host.querySelector("#v8-sched-toggle")?.addEventListener("click", async () => {
+        try { await runAction("backup-schedule-toggle", { value: !st.schedule?.enabled }); refreshBackupV8(); } catch (e) { alert(e.message); }
+      });
+
+      host.querySelector("#v8-baseline-set")?.addEventListener("click", async () => {
+        const name = prompt("Enter local archive name to pin as baseline (leave empty to clear):", st.baseline?.name || "");
+        if (name === null) return;
+        try { await runAction("backup-baseline-set", { archive: name.trim() }); refreshBackupV8(); } catch (e) { alert(e.message); }
+      });
+
+      host.querySelector("#v8-rk-export")?.addEventListener("click", async () => {
+        const rp = prompt("Enter Recovery Password (min 8 chars):");
+        if (!rp) return;
+        try {
+          const res = await runAction("recovery-key-export", { recovery_password: rp });
+          const rkData = res.recovery_key;
+          if (rkData?.content_b64) {
+            const blob = new Blob([atob(rkData.content_b64)], { type: "application/json" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = rkData.filename || "tx3-recovery-key.tx3key.json";
+            a.click();
+          }
+        } catch (e) { alert(e.message); }
+      });
+
+      host.querySelector("#v8-rk-import")?.addEventListener("click", () => {
+        const inp = document.createElement("input");
+        inp.type = "file";
+        inp.accept = ".json,.tx3key.json";
+        inp.onchange = async () => {
+          const f = inp.files?.[0];
+          if (!f) return;
+          const rp = prompt("Enter Recovery Password to decrypt envelope:");
+          if (!rp) return;
+          const text = await f.text();
+          try { await runAction("recovery-key-import", { envelope_b64: btoa(text), recovery_password: rp }); refreshBackupV8(); } catch (e) { alert(e.message); }
+        };
+        inp.click();
+      });
+
+      host.querySelector("#v8-rk-sync")?.addEventListener("click", async () => {
+        const remote = prompt("Enter rclone remote name (e.g. tx3recovery):");
+        if (!remote) return;
+        const rp = prompt("Enter Recovery Password to unlock & sync:");
+        if (!rp) return;
+        try { await runAction("recovery-key-sync", { remote: remote.trim(), recovery_password: rp }); refreshBackupV8(); } catch (e) { alert(e.message); }
+      });
+    } catch { /* ignore */ }
+  }
+
+  document.addEventListener("DOMContentLoaded", refreshBackupV8);
+})();
