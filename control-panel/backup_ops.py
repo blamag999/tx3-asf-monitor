@@ -12,15 +12,17 @@ from pathlib import Path
 from typing import Any
 
 BACKUP_DIR = Path(os.environ.get("TX3_BACKUP_DIR", "/var/backups/tx3"))
-BACKUP_LIB_DIR = Path(os.environ.get("TX3_BACKUP_LIB_DIR", "/opt/tx3-backup"))
-if not (BACKUP_LIB_DIR / "password_lifecycle.py").is_file():
-    BACKUP_LIB_DIR = Path(__file__).resolve().parent.parent / "backup"
 
-if str(BACKUP_LIB_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKUP_LIB_DIR))
 
-import password_lifecycle as pl  # type: ignore
-import recovery_envelope as re_env  # type: ignore
+def _load_libs():
+    lib_dir = Path(os.environ.get("TX3_BACKUP_LIB_DIR", "/opt/tx3-backup"))
+    if not (lib_dir / "password_lifecycle.py").is_file():
+        lib_dir = Path(__file__).resolve().parent.parent / "backup"
+    if str(lib_dir) not in sys.path:
+        sys.path.insert(0, str(lib_dir))
+    import password_lifecycle as pl  # type: ignore
+    import recovery_envelope as re_env  # type: ignore
+    return pl, re_env
 
 ENCRYPTION_CONFIG = Path(os.environ.get("TX3_ENCRYPTION_CONFIG", "/etc/tx3-backup/encryption.json"))
 KEYS_PATH = Path(os.environ.get("TX3_PASSWORD_REGISTRY", "/etc/tx3-backup/passwords.json"))
@@ -111,6 +113,7 @@ def _read_cached_status() -> dict[str, Any]:
 
 
 def backup_status() -> dict[str, Any]:
+    pl, re_env = _load_libs()
     inv = _read_cached_status()
     baseline = _read_baseline()
     job_running = _backup_job_running()
@@ -138,18 +141,22 @@ def backup_status() -> dict[str, Any]:
 
 
 def enable_encryption(password: str | None = None) -> dict[str, Any]:
+    pl, _ = _load_libs()
     return pl.enable_encryption(ENCRYPTION_CONFIG, KEYS_PATH, password)
 
 
 def disable_encryption() -> dict[str, Any]:
+    pl, _ = _load_libs()
     return pl.disable_encryption(ENCRYPTION_CONFIG)
 
 
 def rotate_password(new_password: str) -> dict[str, Any]:
+    pl, _ = _load_libs()
     return pl.rotate_password(KEYS_PATH, new_password)
 
 
 def delete_generation(generation_id: str) -> dict[str, Any]:
+    pl, _ = _load_libs()
     inv = _read_cached_status()
     baseline = _read_baseline()
     return pl.delete_generation(
@@ -165,6 +172,8 @@ def delete_generation(generation_id: str) -> dict[str, Any]:
 
 
 def set_baseline(archive_name: str) -> dict[str, Any]:
+    _load_libs()
+    from aes_archive import atomic_private  # type: ignore
     if not archive_name:
         if BASELINE_ENV.exists():
             BASELINE_ENV.unlink()
@@ -181,13 +190,14 @@ def set_baseline(archive_name: str) -> dict[str, Any]:
     sha = h.hexdigest()
     BASELINE_ENV.parent.mkdir(parents=True, exist_ok=True)
     content = f"TX3_BASELINE={archive_name}\nTX3_BASELINE_SHA256={sha}\n".encode("utf-8")
-    pl._write_private_json.__globals__["atomic_private"](BASELINE_ENV, content) if hasattr(os, "O_DIRECTORY") else BASELINE_ENV.write_bytes(content)
+    atomic_private(BASELINE_ENV, content) if hasattr(os, "O_DIRECTORY") else BASELINE_ENV.write_bytes(content)
     if hasattr(os, "chmod"):
         os.chmod(BASELINE_ENV, 0o600)
     return {"name": archive_name, "sha256": sha}
 
 
 def export_recovery_key(recovery_password: str) -> dict[str, Any]:
+    _, re_env = _load_libs()
     res = re_env.export_envelope(KEYS_PATH, recovery_password)
     return {
         "filename": res["filename"],
@@ -199,9 +209,11 @@ def export_recovery_key(recovery_password: str) -> dict[str, Any]:
 
 
 def import_recovery_key(envelope_b64: str, recovery_password: str) -> dict[str, Any]:
+    _, re_env = _load_libs()
     raw = base64.b64decode(envelope_b64.encode("ascii"), validate=True)
     return re_env.import_envelope(raw, recovery_password, KEYS_PATH)
 
 
 def sync_recovery_key(remote: str, recovery_password: str) -> dict[str, Any]:
+    _, re_env = _load_libs()
     return re_env.sync_envelope_cloud(RCLONE_CONF, remote, KEYS_PATH, recovery_password, RECOVERY_META)

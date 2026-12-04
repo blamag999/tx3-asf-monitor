@@ -74,6 +74,41 @@ class TestCpV8Integration(unittest.TestCase):
         self.assertEqual(cmd2, [])
         with self.assertRaises(ValueError):
             admin.validate({"action": "optimization-apply", "confirm": True, "args": {"id": "pcp"}})
+        cmd3, _ = admin.validate({"action": "backup-status"})
+        self.assertEqual(cmd3, [])
+        cmd4, _ = admin.validate({"action": "optimization-status"})
+        self.assertEqual(cmd4, [])
+
+    def test_install_sh_lists_all_python_modules(self):
+        install_sh = (CP_DIR / "install.sh").read_text(encoding="utf-8")
+        py_files = sorted(p.name for p in CP_DIR.glob("*.py"))
+        install_line = next(
+            (line for line in install_sh.splitlines() if 'install -m 644' in line and '"$stage/"' in line and 'VERSION' in line),
+            "",
+        )
+        for name in py_files:
+            self.assertIn(name, install_line, f"{name} missing from control-panel/install.sh")
+
+    def test_server_and_backup_ops_unprivileged_import_safety(self):
+        import ast
+        server_tree = ast.parse((CP_DIR / "server.py").read_text(encoding="utf-8"))
+        top_imports = {
+            alias.name
+            for node in server_tree.body
+            if isinstance(node, ast.Import)
+            for alias in node.names
+        } | {
+            node.module
+            for node in server_tree.body
+            if isinstance(node, ast.ImportFrom) and node.module
+        }
+        self.assertNotIn("backup_ops", top_imports)
+        self.assertNotIn("optimization_ops", top_imports)
+        import os
+        with mock.patch.dict(os.environ, {"TX3_BACKUP_LIB_DIR": "/nonexistent/tx3-backup"}):
+            import importlib
+            import backup_ops
+            importlib.reload(backup_ops)
 
 
 if __name__ == "__main__":

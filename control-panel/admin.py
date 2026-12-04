@@ -11,7 +11,6 @@ import time
 from pathlib import Path
 
 from update import key_ready, rollback_version, version
-import backup_ops
 import maintenance as maint
 import optimization_ops
 
@@ -192,6 +191,10 @@ def validate(payload):
                 "--property=RuntimeMaxSec=80s", "/usr/bin/journalctl", "--vacuum-time=30d"], 90
     if action == "backup-inventory":
         return [], 0
+    if action == "backup-status":
+        return [], 15
+    if action == "optimization-status":
+        return [], 15
     if action == "backup":
         return [SYSTEMCTL, "start", "tx3-backup.service"], 1850
     if action in ("backup-sync", "backup-verify"):
@@ -388,24 +391,38 @@ def execute(payload):
         return rclone_setup_recovery(payload["args"])
     if action == "backup-password":
         return backup_password_set(payload["args"])
+    if action == "backup-status":
+        import backup_ops
+        return {"backup_status": backup_ops.backup_status()}
+    if action == "optimization-status":
+        return {"optimization": optimization_ops.optimization_status()}
     if action == "backup-encryption-enable":
+        import backup_ops
         return {"encryption": backup_ops.enable_encryption(payload["args"].get("password")), "backup_status": backup_ops.backup_status()}
     if action == "backup-encryption-disable":
+        import backup_ops
         return {"encryption": backup_ops.disable_encryption(), "backup_status": backup_ops.backup_status()}
     if action == "backup-password-rotate":
+        import backup_ops
         return {"lifecycle": backup_ops.rotate_password(payload["args"]["password"]), "backup_status": backup_ops.backup_status()}
     if action == "backup-password-delete":
+        import backup_ops
         return {"deleted": backup_ops.delete_generation(payload["args"]["generation_id"]), "backup_status": backup_ops.backup_status()}
     if action == "backup-baseline-set":
+        import backup_ops
         return {"baseline": backup_ops.set_baseline(payload["args"]["archive"]), "backup_status": backup_ops.backup_status()}
     if action == "backup-schedule-toggle":
+        import backup_ops
         subprocess.run(command, check=True, timeout=timeout)
         return {"schedule": backup_ops._backup_timer_status(), "backup_status": backup_ops.backup_status()}
     if action == "recovery-key-export":
+        import backup_ops
         return {"recovery_key": backup_ops.export_recovery_key(payload["args"]["recovery_password"])}
     if action == "recovery-key-import":
+        import backup_ops
         return {"imported": backup_ops.import_recovery_key(payload["args"]["envelope_b64"], payload["args"]["recovery_password"]), "backup_status": backup_ops.backup_status()}
     if action == "recovery-key-sync":
+        import backup_ops
         remote = payload["args"]["remote"]
         proc = subprocess.run(
             [RUN, "--quiet", "--wait", "--pipe", "--collect", "--property=RuntimeMaxSec=80s",

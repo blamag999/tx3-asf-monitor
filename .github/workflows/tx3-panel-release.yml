@@ -106,6 +106,13 @@ jobs:
           bash .github/build-release.sh "$GITHUB_SHA" "$TAG" "$RUNNER_TEMP/tx3-release"
           python3 -B .github/check-release.py "$GITHUB_SHA" "$TAG" "$RUNNER_TEMP/tx3-release"
 
+      - name: Verify packaged artifact and runtime gate
+        if: steps.version.outputs.publish == 'true' && startsWith(steps.version.outputs.tag, 'panel-v')
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
+        run: sudo bash .github/verify-panel-gate.sh "$RUNNER_TEMP/tx3-release/tx3-control-$TAG.tar.gz" "$TAG"
+
       - name: Sign validated candidate
         if: steps.version.outputs.publish == 'true'
         env:

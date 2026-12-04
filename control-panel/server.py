@@ -19,11 +19,9 @@ from urllib.parse import parse_qs, urlparse
 from access import lan_listeners, protect, verifier
 from adguard import fetch_summary as adguard_summary
 from admin import ARCHIVE, dashboard_activity, inventory, validate
-import backup_ops
 import cmdlog
 import home_server
 import maintenance as maint
-import optimization_ops
 from resources import Resources
 from asf_summary import panel_summary
 from update import update_info
@@ -330,9 +328,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/home-server":
             return self.reply(200, self.server.panel.home_server_snapshot())
         if self.path == "/api/backup/status":
-            return self.reply(200, backup_ops.backup_status())
+            try:
+                data = admin_result(self.server.panel.helper_path, {"action": "backup-status"})["backup_status"]
+                return self.reply(200, data)
+            except (OSError, ValueError, KeyError) as exc:
+                return self.reply(502, {"error": str(exc)})
         if self.path == "/api/optimization":
-            return self.reply(200, optimization_ops.optimization_status())
+            try:
+                data = admin_result(self.server.panel.helper_path, {"action": "optimization-status"})["optimization"]
+                return self.reply(200, data)
+            except (OSError, ValueError, KeyError) as exc:
+                return self.reply(502, {"error": str(exc)})
         parsed = urlparse(self.path)
         if parsed.path == "/api/logs":
             params = parse_qs(parsed.query)

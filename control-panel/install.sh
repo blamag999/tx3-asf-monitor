@@ -158,9 +158,13 @@ if [[ -n $restore ]]; then
 else
     chmod 755 "$stage"
     install -d -m 755 "$stage/static"
-    install -m 644 access.py asf_summary.py adguard.py adguard_toggle.py cmdlog.py configure.py admin.py maintenance.py resources.py server.py helper.py update.py VERSION "$stage/"
+    install -m 644 access.py asf_summary.py adguard.py adguard_toggle.py backup_ops.py cmdlog.py configure.py admin.py home_server.py maintenance.py optimization_ops.py resources.py server.py helper.py update.py VERSION "$stage/"
     install -m 644 static/* "$stage/static/"
     install -m 644 install.sh "$stage/"
+    (cd "$stage"; /usr/bin/python3 -I -B -c 'import sys; sys.path.insert(0, "."); import server, admin, helper, home_server, backup_ops, optimization_ops, update')
+    if command -v runuser >/dev/null && id tx3-panel >/dev/null 2>&1; then
+        runuser -u tx3-panel -- /usr/bin/python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import server, admin, home_server, optimization_ops, update' "$stage"
+    fi
     # Discover only the local node's MagicDNS name, never trust request headers.
     if command -v tailscale >/dev/null; then
         if name=$(timeout 5 tailscale status --json 2>/dev/null | /usr/bin/python3 -c 'import json,sys,re; n=json.load(sys.stdin)["Self"]["DNSName"].rstrip(".").lower(); assert re.fullmatch(r"[a-z0-9-]+\.[a-z0-9-]+\.ts\.net",n); print(n)' 2>/dev/null); then
