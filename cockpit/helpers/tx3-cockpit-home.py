@@ -322,6 +322,8 @@ def _collect_tailscale() -> dict[str, Any]:
             "dns_name": dns_name,
             "peers_online": online,
             "peers_total": len(peers),
+            "device_url": f"http://{ipv4}:5252" if ipv4 else None,
+            "admin_url": "https://login.tailscale.com/admin/machines",
             "error": None,
         }
     except FileNotFoundError:

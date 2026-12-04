@@ -1,309 +1,348 @@
 import React, { useCallback, useEffect, useState } from "react";
-import {
-  Alert,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  CardTitle,
-  DescriptionList,
-  DescriptionListDescription,
-  DescriptionListGroup,
-  DescriptionListTerm,
-  Flex,
-  FlexItem,
-  Label,
-  TextInput,
-} from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { Button, FormSelect, FormSelectOption, TextInput } from "@patternfly/react-core";
 import { spawnJson } from "../../../shared/cockpitApi.js";
-import { detectLanguage, createTranslator } from "../../../shared/i18n.js";
-import { ConfirmModal, ErrorAlert, LoadingState, StatusLabel, Tx3Page } from "../../../shared/components.jsx";
+import {
+  ActionMenu,
+  ConfirmModal,
+  FeedbackDock,
+  LoadingState,
+  StatusBadge,
+  V5Card,
+  V5Header,
+  V5KV,
+  V5Workspace,
+  useFeedback,
+} from "../../../shared/components.jsx";
 
 const HELPER = ["/usr/bin/python3", "-B", "/usr/local/libexec/tx3-cockpit/tx3-cockpit-backup.py"];
 
-const DICT = {
-  en: {
-    title: "Backup & Recovery",
-    subtitle: "Encrypted local/cloud backups, baseline protection & Rclone",
-    backupNow: "Backup",
-    checkNow: "Check",
-    refreshList: "List",
-    archives: "Archives",
-    rclone: "Rclone Remotes",
-    schedule: "Schedule",
-    baseline: "Baseline",
-  },
-  vi: {
-    title: "Sao lưu & Phục hồi",
-    subtitle: "Sao lưu mã hóa Local/Cloud, bảo vệ baseline & Rclone",
-    backupNow: "Sao lưu",
-    checkNow: "Kiểm tra",
-    refreshList: "Danh sách",
-    archives: "Danh sách bản sao lưu",
-    rclone: "Rclone Remotes",
-    schedule: "Lịch chạy",
-    baseline: "Baseline",
-  },
-};
-
 export default function App() {
-  const t = createTranslator(DICT, detectLanguage());
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [archivesOpen, setArchivesOpen] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteTier, setDeleteTier] = useState("local");
+  const [schedModal, setSchedModal] = useState(false);
   const [calInput, setCalInput] = useState("*-*-01 03:00:00");
+  const [remoteModal, setRemoteModal] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const { dock, show, dismiss } = useFeedback();
 
-  const load = useCallback(async () => {
-    setError("");
+  const load = useCallback(async (manual = false) => {
     try {
       const res = await spawnJson([...HELPER, "status"], { superuser: "try" });
       setData(res);
+      if (manual) show("Data refreshed", "success");
     } catch (err) {
-      setError(err.message || "Failed to load backup status");
+      show(err.message || "Failed to load backup status", "error");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [show]);
 
   useEffect(() => {
-    load();
+    load(false);
   }, [load]);
 
   const runConfirmed = async () => {
     if (!confirmAction) return;
     setBusy(true);
+    show(`${confirmAction.title} running…`, "running");
     try {
       await spawnJson([...HELPER, confirmAction.cmd], {
         superuser: "require",
         input: { ...confirmAction.payload, confirm: true },
       });
+      show(`${confirmAction.title} completed`, "success");
       setConfirmAction(null);
-      await load();
+      await load(false);
     } catch (err) {
-      setError(err.message || "Operation failed");
+      show(err.message || "Operation failed", "error");
     } finally {
       setBusy(false);
     }
   };
 
-  const actions = (
-    <Flex spaceItems={{ default: "spaceItemsSm" }}>
-      <FlexItem>
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() =>
-            setConfirmAction({
-              title: t("backupNow"),
-              body: "Start encrypted local & cloud backup job?",
-              cmd: "run",
-              payload: { mode: "backup" },
-            })
-          }
-        >
-          {t("backupNow")}
-        </Button>
-      </FlexItem>
-      <FlexItem>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() =>
-            setConfirmAction({
-              title: t("checkNow"),
-              body: "Run cloud sync and archive integrity verification?",
-              cmd: "run",
-              payload: { mode: "check" },
-            })
-          }
-        >
-          {t("checkNow")}
-        </Button>
-      </FlexItem>
-      <FlexItem>
-        <Button variant="secondary" size="sm" onClick={load}>
-          {t("refreshList")}
-        </Button>
-      </FlexItem>
-    </Flex>
-  );
+  const runDelete = async () => {
+    if (!deleteTarget) return;
+    setBusy(true);
+    show(`Deleting ${deleteTarget.name}…`, "running");
+    try {
+      await spawnJson([...HELPER, "archive-delete"], {
+        superuser: "require",
+        input: { name: deleteTarget.name, tier: deleteTier, confirm: true },
+      });
+      show(`Deleted ${deleteTarget.name} (${deleteTier})`, "success");
+      setDeleteTarget(null);
+      await load(false);
+    } catch (err) {
+      show(err.message || "Delete failed", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveSchedule = async () => {
+    setBusy(true);
+    try {
+      await spawnJson([...HELPER, "schedule-set"], {
+        superuser: "require",
+        input: { on_calendar: calInput, confirm: true },
+      });
+      show("Backup schedule saved", "success");
+      setSchedModal(false);
+      await load(false);
+    } catch (err) {
+      show(err.message || "Failed to save schedule", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveRemote = async () => {
+    if (!remoteModal?.name?.trim()) return;
+    setBusy(true);
+    try {
+      await spawnJson([...HELPER, "rclone-save"], {
+        superuser: "require",
+        input: {
+          name: remoteModal.name.trim(),
+          type: remoteModal.type || "drive",
+          root_folder_id: remoteModal.root_folder_id || "",
+          token: remoteModal.token || "",
+          confirm: true,
+        },
+      });
+      show("Remote configuration saved", "success");
+      setRemoteModal(null);
+      await load(false);
+    } catch (err) {
+      show(err.message || "Failed to save remote", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const lastArchive = data?.archives?.[0]?.name?.slice(4, 14) || "None";
 
   return (
-    <Tx3Page title={t("title")} subtitle={t("subtitle")} actions={actions}>
-      <ErrorAlert message={error} />
-      {data?.job?.state === "running" ? (
-        <Alert variant="info" isInline title={`Backup job running (${data.job.unit})`} style={{ marginBottom: "1rem" }} />
-      ) : null}
+    <V5Workspace>
+      <V5Header
+        title="Backup & Recovery"
+        actions={
+          <Button variant="plain" size="sm" aria-label="Refresh" onClick={() => load(true)}>
+            ⟳
+          </Button>
+        }
+      />
+
       {loading && !data ? (
         <LoadingState />
       ) : data ? (
         <>
-          <Card isCompact style={{ marginBottom: "1rem" }}>
-            <CardHeader>
-              <CardTitle>{t("schedule")} &amp; {t("baseline")}</CardTitle>
-            </CardHeader>
-            <CardBody>
-              <DescriptionList isHorizontal isCompact>
-                <DescriptionListGroup>
-                  <DescriptionListTerm>Timer</DescriptionListTerm>
-                  <DescriptionListDescription>
-                    <StatusLabel state={data.timer?.active} /> {data.timer?.next || ""}
-                  </DescriptionListDescription>
-                </DescriptionListGroup>
-                <DescriptionListGroup>
-                  <DescriptionListTerm>Protected Baseline</DescriptionListTerm>
-                  <DescriptionListDescription>
-                    {data.baseline?.name || "None"}
-                  </DescriptionListDescription>
-                </DescriptionListGroup>
-                <DescriptionListGroup>
-                  <DescriptionListTerm>Update Schedule</DescriptionListTerm>
-                  <DescriptionListDescription>
-                    <Flex spaceItems={{ default: "spaceItemsSm" }}>
-                      <FlexItem>
-                        <TextInput
-                          aria-label="OnCalendar expression"
-                          value={calInput}
-                          onChange={(_e, val) => setCalInput(val)}
-                        />
-                      </FlexItem>
-                      <FlexItem>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() =>
-                            setConfirmAction({
-                              title: "Update Backup Schedule",
-                              body: `Set tx3-backup.timer OnCalendar=${calInput}?`,
-                              cmd: "schedule-set",
-                              payload: { on_calendar: calInput },
-                            })
-                          }
-                        >
-                          Save
-                        </Button>
-                      </FlexItem>
-                    </Flex>
-                  </DescriptionListDescription>
-                </DescriptionListGroup>
-              </DescriptionList>
-            </CardBody>
-          </Card>
+          <V5Card title="Backup">
+            <div className="tx3-three">
+              <div>
+                <small className="tx3-muted">Last backup</small>
+                <div><strong>{lastArchive}</strong></div>
+              </div>
+              <div>
+                <small className="tx3-muted">Local</small>
+                <div><StatusBadge state="active" text={`${data.local_count ?? 0} archives`} /></div>
+              </div>
+              <div>
+                <small className="tx3-muted">Cloud</small>
+                <div>
+                  <StatusBadge
+                    state={data.cloud_remote ? "connected" : "unavailable"}
+                    text={data.cloud_remote ? `${data.cloud_count ?? 0} · ${data.cloud_status}` : "Not configured"}
+                  />
+                </div>
+              </div>
+            </div>
 
-          <Card isCompact style={{ marginBottom: "1rem" }}>
-            <CardHeader>
-              <CardTitle>{t("archives")} ({data.local_count ?? 0})</CardTitle>
-            </CardHeader>
-            <CardBody>
-              <Table variant="compact" aria-label="Backup archives">
-                <Thead>
-                  <Tr>
-                    <Th>Archive</Th>
-                    <Th>Tier</Th>
-                    <Th>Protection</Th>
-                    <Th>Actions</Th>
-                  </Tr>
-                </Thead>
-                <Tbody>
-                  {(data.archives || []).map((a) => (
-                    <Tr key={a.name}>
-                      <Td>{a.name}</Td>
-                      <Td>
-                        {a.local ? <Label color="blue" isCompact>Local</Label> : null}{" "}
-                        {a.cloud ? <Label color="green" isCompact>Cloud</Label> : null}
-                      </Td>
-                      <Td>
-                        {a.baseline ? <Label color="gold" isCompact>Baseline</Label> : "—"}
-                      </Td>
-                      <Td>
-                        <Flex spaceItems={{ default: "spaceItemsSm" }}>
-                          {!a.baseline ? (
-                            <FlexItem>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() =>
+            <div className="tx3-toolbar tx3-section">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() =>
+                  setConfirmAction({
+                    title: "Backup",
+                    body: "Create and sync an encrypted backup archive?",
+                    cmd: "run",
+                    payload: { mode: "backup" },
+                  })
+                }
+              >
+                Backup now
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  setConfirmAction({
+                    title: "Verify",
+                    body: "Run cloud sync and archive integrity verification?",
+                    cmd: "run",
+                    payload: { mode: "check" },
+                  })
+                }
+              >
+                Verify
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setArchivesOpen((v) => !v)}>
+                {archivesOpen ? "Hide archives" : "Archives"}
+              </Button>
+            </div>
+
+            {archivesOpen ? (
+              <div className="tx3-scroll tx3-section">
+                <table className="tx3-table" aria-label="Backup archives">
+                  <thead>
+                    <tr>
+                      <th>Archive</th>
+                      <th>Local</th>
+                      <th>Cloud</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.archives || []).map((a) => (
+                      <tr key={a.name}>
+                        <td>
+                          {a.name}{" "}
+                          {a.baseline ? <span className="tx3-status state-on">● Baseline</span> : null}
+                        </td>
+                        <td>{a.local ? "✓" : "—"}</td>
+                        <td>{a.cloud ? "✓" : "—"}</td>
+                        <td>
+                          <ActionMenu
+                            items={[
+                              {
+                                label: "Stage restore…",
+                                disabled: !a.local,
+                                onClick: () =>
                                   setConfirmAction({
-                                    title: "Set Protected Baseline",
+                                    title: "Stage restore",
+                                    body: `Verify and stage ${a.name}?`,
+                                    cmd: "restore-stage",
+                                    payload: { name: a.name },
+                                  }),
+                              },
+                              {
+                                label: "Set baseline",
+                                disabled: Boolean(a.baseline) || !a.local,
+                                onClick: () =>
+                                  setConfirmAction({
+                                    title: "Set baseline",
                                     body: `Protect ${a.name} as baseline?`,
                                     cmd: "baseline-set",
                                     payload: { name: a.name },
-                                  })
-                                }
-                              >
-                                Set Baseline
-                              </Button>
-                            </FlexItem>
-                          ) : null}
-                          <FlexItem>
-                            <Button
-                              variant="danger"
-                              size="sm"
-                              isDisabled={Boolean(a.baseline)}
-                              onClick={() =>
-                                setConfirmAction({
-                                  title: "Delete Archive",
-                                  body: `Delete ${a.name} from local storage?`,
-                                  cmd: "archive-delete",
-                                  payload: { name: a.name, tier: "local" },
-                                })
-                              }
-                            >
-                              Delete
-                            </Button>
-                          </FlexItem>
-                        </Flex>
-                      </Td>
-                    </Tr>
-                  ))}
-                </Tbody>
-              </Table>
-            </CardBody>
-          </Card>
+                                  }),
+                              },
+                              {
+                                label: "Delete…",
+                                danger: true,
+                                disabled: Boolean(a.baseline),
+                                onClick: () => {
+                                  setDeleteTier(a.local && a.cloud ? "both" : a.cloud ? "cloud" : "local");
+                                  setDeleteTarget(a);
+                                },
+                              },
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </V5Card>
 
-          <Card isCompact>
-            <CardHeader>
-              <CardTitle>{t("rclone")}</CardTitle>
-            </CardHeader>
-            <CardBody>
-              <Table variant="compact" aria-label="Rclone remotes">
-                <Thead>
-                  <Tr>
-                    <Th>Name</Th>
-                    <Th>Type</Th>
-                    <Th>Actions</Th>
-                  </Tr>
-                </Thead>
-                <Tbody>
-                  {(data.remotes || []).map((r) => (
-                    <Tr key={r.name}>
-                      <Td>{r.name}</Td>
-                      <Td>{r.type}</Td>
-                      <Td>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() =>
-                            setConfirmAction({
-                              title: "Test Rclone Remote",
-                              body: `Verify connectivity and permissions for ${r.name}?`,
-                              cmd: "rclone-test",
-                              payload: { name: r.name },
-                            })
-                          }
-                        >
-                          Test
-                        </Button>
-                      </Td>
-                    </Tr>
-                  ))}
-                </Tbody>
-              </Table>
-            </CardBody>
-          </Card>
+          <div className="tx3-grid tx3-two tx3-section">
+            <V5Card title="Schedule">
+              <V5KV label="Timer" value={<StatusBadge state={data.timer?.active} />} />
+              <V5KV label="Next run" value={data.timer?.next || "—"} />
+              <div className="tx3-section">
+                <Button variant="secondary" size="sm" onClick={() => setSchedModal(true)}>
+                  Edit schedule
+                </Button>
+              </div>
+            </V5Card>
+
+            <V5Card
+              title="Cloud storage"
+              extra={
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setRemoteModal({ isNew: true, name: "", type: "drive", root_folder_id: "", token: "" })}
+                >
+                  New remote
+                </Button>
+              }
+            >
+              {(data.remotes || []).length ? (
+                data.remotes.map((r) => (
+                  <div key={r.name} className="tx3-kv" style={{ alignItems: "center" }}>
+                    <div>
+                      <strong>{r.name}</strong> <small className="tx3-muted">({r.type})</small>
+                    </div>
+                    <div className="tx3-toolbar">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          setRemoteModal({
+                            isNew: false,
+                            name: r.name,
+                            type: r.type,
+                            root_folder_id: r.root_folder_id || "",
+                            token: "",
+                          })
+                        }
+                      >
+                        Configure
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          setConfirmAction({
+                            title: `Test ${r.name}`,
+                            body: `Verify connectivity and permissions for ${r.name}?`,
+                            cmd: "rclone-test",
+                            payload: { name: r.name },
+                          })
+                        }
+                      >
+                        Test
+                      </Button>
+                      <ActionMenu
+                        items={[
+                          {
+                            label: "Remove remote…",
+                            danger: true,
+                            onClick: () =>
+                              setConfirmAction({
+                                title: "Remove remote",
+                                body: `Remove remote ${r.name}?`,
+                                cmd: "rclone-delete",
+                                payload: { name: r.name },
+                              }),
+                          },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="tx3-muted">No remote configured.</p>
+              )}
+            </V5Card>
+          </div>
         </>
       ) : null}
 
@@ -315,6 +354,81 @@ export default function App() {
         onConfirm={runConfirmed}
         onClose={() => setConfirmAction(null)}
       />
-    </Tx3Page>
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title="Delete archive"
+        body={
+          <>
+            <p>{deleteTarget?.name}</p>
+            <FormSelect value={deleteTier} onChange={(_e, val) => setDeleteTier(val)} aria-label="Delete tier">
+              <FormSelectOption value="local" label="Local" />
+              <FormSelectOption value="cloud" label="Cloud" />
+              <FormSelectOption value="both" label="Both" />
+            </FormSelect>
+          </>
+        }
+        confirmLabel="Delete"
+        variant="danger"
+        isBusy={busy}
+        onConfirm={runDelete}
+        onClose={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmModal
+        isOpen={schedModal}
+        title="Backup schedule"
+        body={<TextInput aria-label="OnCalendar" value={calInput} onChange={(_e, v) => setCalInput(v)} />}
+        confirmLabel="Save"
+        isBusy={busy}
+        onConfirm={saveSchedule}
+        onClose={() => setSchedModal(false)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(remoteModal)}
+        title={remoteModal?.isNew ? "Create remote" : "Configure remote"}
+        body={
+          remoteModal ? (
+            <div style={{ display: "grid", gap: "10px" }}>
+              <TextInput
+                aria-label="Remote name"
+                placeholder="Remote name"
+                value={remoteModal.name}
+                isDisabled={!remoteModal.isNew}
+                onChange={(_e, v) => setRemoteModal((m) => ({ ...m, name: v }))}
+              />
+              <FormSelect
+                aria-label="Type"
+                value={remoteModal.type}
+                onChange={(_e, v) => setRemoteModal((m) => ({ ...m, type: v }))}
+              >
+                <FormSelectOption value="drive" label="Google Drive" />
+                <FormSelectOption value="crypt" label="Encrypted remote" />
+              </FormSelect>
+              <TextInput
+                aria-label="Root folder ID"
+                placeholder="Root folder ID (optional)"
+                value={remoteModal.root_folder_id}
+                onChange={(_e, v) => setRemoteModal((m) => ({ ...m, root_folder_id: v }))}
+              />
+              <TextInput
+                aria-label="Rclone token JSON"
+                type="password"
+                placeholder="Token JSON (optional)"
+                value={remoteModal.token}
+                onChange={(_e, v) => setRemoteModal((m) => ({ ...m, token: v }))}
+              />
+            </div>
+          ) : null
+        }
+        confirmLabel={remoteModal?.isNew ? "Create" : "Save"}
+        isBusy={busy}
+        onConfirm={saveRemote}
+        onClose={() => setRemoteModal(null)}
+      />
+
+      <FeedbackDock dock={dock} onDismiss={dismiss} />
+    </V5Workspace>
   );
 }

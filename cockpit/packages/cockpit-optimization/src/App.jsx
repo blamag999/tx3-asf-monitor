@@ -1,140 +1,161 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Button, Card, CardBody, CardHeader, CardTitle, Flex, FlexItem } from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { Button } from "@patternfly/react-core";
 import { spawnJson } from "../../../shared/cockpitApi.js";
-import { detectLanguage, createTranslator } from "../../../shared/i18n.js";
-import { ConfirmModal, ErrorAlert, LoadingState, StatusLabel, Tx3Page } from "../../../shared/components.jsx";
+import {
+  ConfirmModal,
+  FeedbackDock,
+  LoadingState,
+  StatusBadge,
+  V5Card,
+  V5Header,
+  V5Switch,
+  V5Workspace,
+  useFeedback,
+} from "../../../shared/components.jsx";
 
 const HELPER = ["/usr/bin/python3", "-B", "/usr/local/libexec/tx3-cockpit/tx3-cockpit-optimization.py"];
 
-const DICT = {
-  en: {
-    title: "System Optimization",
-    subtitle: "Reversible TX3 tuning with provenance & safety guards",
-    refresh: "Refresh",
-    apply: "Apply",
-    rollback: "Rollback",
-  },
-  vi: {
-    title: "Tối ưu hệ thống",
-    subtitle: "Tinh chỉnh TX3 có provenance & rollback an toàn",
-    refresh: "Làm mới",
-    apply: "Áp dụng",
-    rollback: "Hoàn tác",
-  },
-};
+function displayState(item) {
+  if (item.state === "applied") {
+    return item.radio ? { badge: "off", text: "Off", on: true, locked: false } : { badge: "active", text: "Active", on: true, locked: false };
+  }
+  if (item.state === "unmanaged") {
+    return { badge: "active", text: "Active", on: true, locked: !item.radio };
+  }
+  if (item.state === "unsupported") {
+    return { badge: "unavailable", text: "Unavailable", on: false, locked: true };
+  }
+  if (item.state === "error") {
+    return { badge: "error", text: "Error", on: false, locked: false };
+  }
+  return item.radio
+    ? { badge: "active", text: "On", on: false, locked: false }
+    : { badge: "off", text: "Off", on: false, locked: false };
+}
 
 export default function App() {
-  const t = createTranslator(DICT, detectLanguage());
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [pending, setPending] = useState(null);
   const [busy, setBusy] = useState(false);
+  const { dock, show, dismiss } = useFeedback();
 
-  const load = useCallback(async () => {
-    setError("");
+  const load = useCallback(async (manual = false) => {
     try {
       const res = await spawnJson([...HELPER, "status"], { superuser: "try" });
       setData(res);
+      if (manual) show("Data refreshed", "success");
     } catch (err) {
-      setError(err.message || "Failed to load optimization status");
+      show(err.message || "Failed to load optimization status", "error");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [show]);
 
   useEffect(() => {
-    load();
+    load(false);
   }, [load]);
 
   const runAction = async () => {
     if (!pending) return;
     setBusy(true);
+    show(`${pending.label} change running…`, "running");
     try {
       await spawnJson([...HELPER, pending.action], {
         superuser: "require",
         input: { id: pending.id, confirm: true },
       });
+      show(`${pending.label} updated`, "success");
       setPending(null);
-      await load();
+      await load(false);
     } catch (err) {
-      setError(err.message || "Optimization action failed");
+      show(err.message || "Optimization action failed", "error");
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Tx3Page
-      title={t("title")}
-      subtitle={t("subtitle")}
-      actions={<Button variant="primary" size="sm" onClick={load}>{t("refresh")}</Button>}
-    >
-      <ErrorAlert message={error} />
+    <V5Workspace>
+      <V5Header
+        title="Optimization"
+        actions={
+          <Button variant="plain" size="sm" aria-label="Refresh" onClick={() => load(true)}>
+            ⟳
+          </Button>
+        }
+      />
+
       {loading && !data ? (
         <LoadingState />
       ) : data ? (
-        <Card isCompact>
-          <CardHeader>
-            <CardTitle>TX3 System Optimizations</CardTitle>
-          </CardHeader>
-          <CardBody>
-            <Table variant="compact" aria-label="System optimizations">
-              <Thead>
-                <Tr>
-                  <Th>Optimization</Th>
-                  <Th>Status</Th>
-                  <Th>Notes</Th>
-                  <Th>Actions</Th>
-                </Tr>
-              </Thead>
-              <Tbody>
-                {(data.items || []).map((item) => (
-                  <Tr key={item.id}>
-                    <Td>{item.label}</Td>
-                    <Td><StatusLabel state={item.state} /></Td>
-                    <Td>{item.warning || "—"}</Td>
-                    <Td>
-                      <Flex spaceItems={{ default: "spaceItemsSm" }}>
-                        <FlexItem>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            isDisabled={!item.can_apply}
-                            onClick={() => setPending({ id: item.id, action: "apply", label: item.label })}
-                          >
-                            {t("apply")}
-                          </Button>
-                        </FlexItem>
-                        <FlexItem>
-                          <Button
-                            variant="link"
-                            size="sm"
-                            isDisabled={!item.can_rollback}
-                            onClick={() => setPending({ id: item.id, action: "rollback", label: item.label })}
-                          >
-                            {t("rollback")}
-                          </Button>
-                        </FlexItem>
-                      </Flex>
-                    </Td>
-                  </Tr>
-                ))}
-              </Tbody>
-            </Table>
-          </CardBody>
-        </Card>
+        <V5Card title="System optimization">
+          <div className="tx3-scroll">
+            <table className="tx3-table" aria-label="System optimization">
+              <thead>
+                <tr>
+                  <th>Optimization</th>
+                  <th>Status</th>
+                  <th>Purpose</th>
+                  <th>Enabled</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data.items || []).map((item) => {
+                  const st = displayState(item);
+                  return (
+                    <tr key={item.id}>
+                      <td>{item.label}</td>
+                      <td>
+                        <StatusBadge state={st.badge} text={st.text} />
+                      </td>
+                      <td>{item.purpose || "—"}</td>
+                      <td>
+                        <V5Switch
+                          checked={st.on}
+                          disabled={st.locked}
+                          ariaLabel={`${item.label} optimization`}
+                          title={
+                            st.locked
+                              ? "Previously configured manually; no verified restore point"
+                              : `${item.label}: ${st.on ? "On" : "Off"}`
+                          }
+                          onChange={(next) =>
+                            setPending({
+                              id: item.id,
+                              label: item.label,
+                              radio: item.radio,
+                              action: next ? "apply" : "rollback",
+                            })
+                          }
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="tx3-muted" style={{ paddingTop: "8px" }}>
+            On = optimization enabled. Locked switches require a verified restore point.
+          </div>
+        </V5Card>
       ) : null}
 
       <ConfirmModal
         isOpen={Boolean(pending)}
-        title={pending ? `${pending.action === "apply" ? t("apply") : t("rollback")}: ${pending.label}` : ""}
-        body={pending ? `Proceed with ${pending.action} for ${pending.id}?` : ""}
+        title={pending ? `${pending.action === "apply" ? "Enable" : "Restore"} ${pending.label}` : ""}
+        body={
+          pending?.radio
+            ? "Wired Ethernet access guard must pass before disabling Wi-Fi."
+            : `Apply ${pending?.action} for ${pending?.label}?`
+        }
+        variant="danger"
         isBusy={busy}
         onConfirm={runAction}
         onClose={() => setPending(null)}
       />
-    </Tx3Page>
+      <FeedbackDock dock={dock} onDismiss={dismiss} />
+    </V5Workspace>
   );
 }

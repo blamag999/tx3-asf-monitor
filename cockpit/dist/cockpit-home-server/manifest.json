@@ -3,10 +3,10 @@
   "requires": {
     "cockpit": "337"
   },
-  "menu": {
+  "tools": {
     "index": {
       "label": "Home Server",
-      "order": 10
+      "order": 20
     }
   },
   "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"

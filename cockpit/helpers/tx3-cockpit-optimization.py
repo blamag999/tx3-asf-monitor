@@ -23,46 +23,52 @@ OPT_LOCK = common.LOCK_DIR / "tx3-optimization.lock"
 
 ITEMS: dict[str, dict[str, Any]] = {
     "cpufreq": {
-        "label": "CPUFreq (schedutil 100-1200 MHz)",
+        "label": "CPU frequency",
+        "purpose": "Faster boot; adjusts CPU speed to demand.",
         "script": "tx3-cpufreq.sh",
         "apply": "apply",
         "rollback": "rollback",
-        "warning": None,
+        "radio": False,
     },
     "journal-persistent": {
-        "label": "Persistent Journal (20M/10M)",
+        "label": "Persistent journal",
+        "purpose": "Keeps logs after reboot; limits storage use.",
         "script": "tx3-journal-persistent.sh",
         "apply": "apply",
         "rollback": "rollback",
-        "warning": None,
+        "radio": False,
     },
     "journal-nocow": {
-        "label": "Journal NoCoW Override",
+        "label": "Journal NoCoW",
+        "purpose": "Prevents unsupported journal warnings.",
         "script": "tx3-journal-nocow.sh",
         "apply": "apply",
         "rollback": "rollback",
-        "warning": None,
+        "radio": False,
     },
     "wifi": {
-        "label": "Wi-Fi Radio Off (Ethernet Guard)",
+        "label": "Wi-Fi",
+        "purpose": "Avoids unused Wi-Fi startup delays.",
         "script": "tx3-radio.sh",
         "apply": "wifi-off",
         "rollback": "wifi-on",
-        "warning": "Requires active wired Ethernet; refused if Wi-Fi is in use.",
+        "radio": True,
     },
     "bluetooth": {
-        "label": "Bluetooth Radio Off",
+        "label": "Bluetooth",
+        "purpose": "Disables unused Bluetooth radio.",
         "script": "tx3-radio.sh",
         "apply": "bluetooth-off",
         "rollback": "bluetooth-on",
-        "warning": None,
+        "radio": True,
     },
     "pcp": {
-        "label": "PCP Metrics History (Local-Only, 7d)",
+        "label": "PCP history",
+        "purpose": "Keeps local performance history for 7 days.",
         "script": "tx3-pcp.sh",
         "apply": "apply",
         "rollback": "rollback",
-        "warning": "7-day retention configured; archive expiration pending live verification.",
+        "radio": False,
     },
 }
 
@@ -89,10 +95,11 @@ def cmd_status() -> None:
             {
                 "id": opt_id,
                 "label": meta["label"],
+                "purpose": meta["purpose"],
+                "radio": meta["radio"],
                 "state": state,
                 "can_apply": state == "not_applied",
                 "can_rollback": state == "applied",
-                "warning": meta["warning"],
             }
         )
     common.emit_json({"ok": True, "collected_at": common.now_iso(), "items": results})

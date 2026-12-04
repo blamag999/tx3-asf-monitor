@@ -1,19 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  CardTitle,
-  DescriptionList,
-  DescriptionListDescription,
-  DescriptionListGroup,
-  DescriptionListTerm,
-  Gallery,
-  Progress,
-} from "@patternfly/react-core";
-import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
+import { Button } from "@patternfly/react-core";
 import { hasCockpit, jumpTo } from "../../../shared/cockpitApi.js";
+import { StatusBadge, V5Card, V5KV, V5MetricBar } from "../../../shared/components.jsx";
 
 const INTERVAL = 5000;
 
@@ -67,7 +55,7 @@ function fmtBytes(val) {
   return `${Math.round(val)} B`;
 }
 
-function topServices(names, values, n = 5) {
+function topServices(names, values, n = 3) {
   if (!Array.isArray(names) || !Array.isArray(values)) return [];
   const merged = [];
   names.forEach((k, i) => {
@@ -80,7 +68,7 @@ function topServices(names, values, n = 5) {
   return merged.slice(0, n);
 }
 
-export default function CurrentMetrics() {
+export default function CurrentMetrics({ lanIp }) {
   const [metrics, setMetrics] = useState({
     cpuUsed: null,
     cpuCores: [],
@@ -137,8 +125,7 @@ export default function CurrentMetrics() {
         .read()
         .then((content) => {
           if (unmounted || !content) return;
-          const parts = content.trim().split(/\s+/).slice(0, 3);
-          setMetrics((prev) => ({ ...prev, loadAvg: parts }));
+          setMetrics((prev) => ({ ...prev, loadAvg: content.trim().split(/\s+/).slice(0, 3) }));
         })
         .catch(() => {});
       refs.current.loadTimer = window.setTimeout(pollLoad, INTERVAL);
@@ -228,7 +215,7 @@ export default function CurrentMetrics() {
         }
       });
       merged.sort((a, b) => b.total - a.total);
-      setMetrics((prev) => ({ ...prev, topDisk: merged.slice(0, 5) }));
+      setMetrics((prev) => ({ ...prev, topDisk: merged.slice(0, 3) }));
     };
 
     const openChannels = () => {
@@ -284,146 +271,128 @@ export default function CurrentMetrics() {
       ? Math.min(100, Math.round((metrics.memUsed / metrics.memTotal) * 100))
       : null;
 
+  const rootMount = metrics.mounts.find((m) => m.target === "/") || metrics.mounts[0] || null;
+  const secMount = metrics.mounts.find((m) => m.target !== rootMount?.target) || null;
+  const maxCore = metrics.cpuCores.length ? Math.max(...metrics.cpuCores) : null;
+  const primaryNet = metrics.netIfaces.find((n) => n.name !== "lo" && !n.name.startsWith("tailscale")) || metrics.netIfaces[0];
+
   return (
-    <Card isCompact style={{ marginBottom: "1rem" }}>
-      <CardHeader
-        actions={{
-          actions: (
-            <Button variant="link" size="sm" onClick={() => jumpTo("/metrics")}>
-              Metrics &amp; History
-            </Button>
-          ),
-        }}
-      >
-        <CardTitle>Current Metrics</CardTitle>
-      </CardHeader>
-      <CardBody>
-        <Gallery hasGutter minWidths={{ default: "240px" }}>
-          <Card isPlain isCompact>
-            <CardTitle>CPU</CardTitle>
-            <CardBody>
-              {metrics.cpuUsed !== null ? (
-                <Progress value={metrics.cpuUsed} title={`Usage: ${metrics.cpuUsed}%`} size="sm" />
-              ) : (
-                <p>Usage: —</p>
-              )}
-              <DescriptionList isHorizontal isCompact style={{ marginTop: "0.5rem" }}>
-                <DescriptionListGroup>
-                  <DescriptionListTerm>Load</DescriptionListTerm>
-                  <DescriptionListDescription>{metrics.loadAvg ? metrics.loadAvg.join(" / ") : "—"}</DescriptionListDescription>
-                </DescriptionListGroup>
-                <DescriptionListGroup>
-                  <DescriptionListTerm>Cores</DescriptionListTerm>
-                  <DescriptionListDescription>
-                    {metrics.cpuCores.length > 0 ? metrics.cpuCores.map((c) => `${c}%`).join(" · ") : "—"}
-                  </DescriptionListDescription>
-                </DescriptionListGroup>
-              </DescriptionList>
-              {metrics.topCPU.length > 0 ? (
-                <Table variant="compact" aria-label="Top CPU services" style={{ marginTop: "0.5rem" }}>
-                  <Thead><Tr><Th>Service</Th><Th>CPU</Th></Tr></Thead>
-                  <Tbody>
-                    {metrics.topCPU.map((s) => (
-                      <Tr key={s.name}><Td>{s.name}</Td><Td>{s.val}</Td></Tr>
-                    ))}
-                  </Tbody>
-                </Table>
-              ) : null}
-            </CardBody>
-          </Card>
+    <>
+      <div className="tx3-grid tx3-four">
+        <V5Card
+          title="CPU"
+          extra={<small className="tx3-muted">{metrics.cpuCores.length ? `${metrics.cpuCores.length} cores` : "—"}</small>}
+        >
+          <div className="tx3-value">{metrics.cpuUsed !== null ? `${metrics.cpuUsed}%` : "—"}</div>
+          <V5MetricBar value={metrics.cpuUsed} />
+          <V5KV label="Load" value={metrics.loadAvg ? metrics.loadAvg.join(" / ") : "—"} />
+          <V5KV
+            label="Cores"
+            value={metrics.cpuCores.length ? `${metrics.cpuCores.length} · max ${maxCore}%` : "—"}
+          />
+          {metrics.topCPU.length > 0 ? (
+            <div className="tx3-scroll">
+              <table className="tx3-table" aria-label="Top CPU services">
+                <thead><tr><th>Service</th><th>CPU</th></tr></thead>
+                <tbody>
+                  {metrics.topCPU.map((s) => (
+                    <tr key={s.name}><td>{s.name}</td><td>{s.val}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </V5Card>
 
-          <Card isPlain isCompact>
-            <CardTitle>Memory</CardTitle>
-            <CardBody>
-              {memPct !== null ? (
-                <Progress value={memPct} title={`${fmtBytes(metrics.memUsed)} / ${fmtBytes(metrics.memTotal)}`} size="sm" />
-              ) : (
-                <p>RAM: —</p>
-              )}
-              <DescriptionList isHorizontal isCompact style={{ marginTop: "0.5rem" }}>
-                <DescriptionListGroup>
-                  <DescriptionListTerm>Swap</DescriptionListTerm>
-                  <DescriptionListDescription>
-                    {metrics.swapUsed !== null ? `${fmtBytes(metrics.swapUsed)}${metrics.swapTotal ? ` / ${fmtBytes(metrics.swapTotal)}` : ""}` : "—"}
-                  </DescriptionListDescription>
-                </DescriptionListGroup>
-              </DescriptionList>
-              {metrics.topMem.length > 0 ? (
-                <Table variant="compact" aria-label="Top Memory services" style={{ marginTop: "0.5rem" }}>
-                  <Thead><Tr><Th>Service</Th><Th>RAM</Th></Tr></Thead>
-                  <Tbody>
-                    {metrics.topMem.map((s) => (
-                      <Tr key={s.name}><Td>{s.name}</Td><Td>{s.val}</Td></Tr>
-                    ))}
-                  </Tbody>
-                </Table>
-              ) : null}
-            </CardBody>
-          </Card>
+        <V5Card
+          title="Memory"
+          extra={
+            <small className="tx3-muted">
+              {metrics.memUsed !== null && metrics.memTotal ? `${fmtBytes(metrics.memUsed)} / ${fmtBytes(metrics.memTotal)}` : "—"}
+            </small>
+          }
+        >
+          <div className="tx3-value">{memPct !== null ? `${memPct}%` : "—"}</div>
+          <V5MetricBar value={memPct} />
+          <V5KV
+            label="Swap"
+            value={metrics.swapUsed !== null ? `${fmtBytes(metrics.swapUsed)}${metrics.swapTotal ? ` / ${fmtBytes(metrics.swapTotal)}` : ""}` : "—"}
+          />
+          {metrics.topMem.length > 0 ? (
+            <div className="tx3-scroll">
+              <table className="tx3-table" aria-label="Top Memory services">
+                <thead><tr><th>Service</th><th>RAM</th></tr></thead>
+                <tbody>
+                  {metrics.topMem.map((s) => (
+                    <tr key={s.name}><td>{s.name}</td><td>{s.val}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </V5Card>
 
-          <Card isPlain isCompact>
-            <CardTitle>Disks</CardTitle>
-            <CardBody>
-              <DescriptionList isHorizontal isCompact>
-                <DescriptionListGroup>
-                  <DescriptionListTerm>Read</DescriptionListTerm>
-                  <DescriptionListDescription>{metrics.disksRead !== null ? `${fmtBytes(metrics.disksRead)}/s` : "—"}</DescriptionListDescription>
-                </DescriptionListGroup>
-                <DescriptionListGroup>
-                  <DescriptionListTerm>Write</DescriptionListTerm>
-                  <DescriptionListDescription>{metrics.disksWritten !== null ? `${fmtBytes(metrics.disksWritten)}/s` : "—"}</DescriptionListDescription>
-                </DescriptionListGroup>
-              </DescriptionList>
-              {metrics.mounts.length > 0 ? (
-                <Table variant="compact" aria-label="Mounts" style={{ marginTop: "0.5rem" }}>
-                  <Thead><Tr><Th>Mount</Th><Th>Use</Th><Th>Avail</Th></Tr></Thead>
-                  <Tbody>
-                    {metrics.mounts.slice(0, 5).map((m) => (
-                      <Tr key={m.target}>
-                        <Td>{m.target}</Td>
-                        <Td>{m.use !== null ? `${m.use}%` : "—"}</Td>
-                        <Td>{fmtBytes(m.avail)}</Td>
-                      </Tr>
-                    ))}
-                  </Tbody>
-                </Table>
-              ) : null}
-              {metrics.topDisk.length > 0 ? (
-                <Table variant="compact" aria-label="Top Disk services" style={{ marginTop: "0.5rem" }}>
-                  <Thead><Tr><Th>Service</Th><Th>R/W</Th></Tr></Thead>
-                  <Tbody>
-                    {metrics.topDisk.map((s) => (
-                      <Tr key={s.name}><Td>{s.name}</Td><Td>{`${fmtBytes(s.rd)}/s / ${fmtBytes(s.wr)}/s`}</Td></Tr>
-                    ))}
-                  </Tbody>
-                </Table>
-              ) : null}
-            </CardBody>
-          </Card>
+        <V5Card
+          title="Storage"
+          extra={<small className="tx3-muted">{rootMount?.avail != null ? `${fmtBytes(rootMount.avail)} free` : "—"}</small>}
+        >
+          <div className="tx3-value">{rootMount?.use != null ? `${rootMount.use}%` : "—"}</div>
+          <V5MetricBar value={rootMount?.use} />
+          {secMount ? <V5KV label={secMount.target} value={secMount.avail != null ? `${fmtBytes(secMount.avail)} free` : "—"} /> : null}
+          <V5KV
+            label="Read / Write"
+            value={
+              metrics.disksRead !== null
+                ? `${fmtBytes(metrics.disksRead)}/s / ${fmtBytes(metrics.disksWritten)}/s`
+                : "—"
+            }
+          />
+          {metrics.topDisk.length > 0 ? (
+            <div className="tx3-scroll">
+              <table className="tx3-table" aria-label="Top Disk services">
+                <thead><tr><th>Service</th><th>Write</th></tr></thead>
+                <tbody>
+                  {metrics.topDisk.map((s) => (
+                    <tr key={s.name}><td>{s.name}</td><td>{`${fmtBytes(s.wr)}/s`}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </V5Card>
 
-          <Card isPlain isCompact style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-            <CardTitle>Network</CardTitle>
-            <CardBody>
-              {metrics.netIfaces.length > 0 ? (
-                <Table variant="compact" aria-label="Network interfaces">
-                  <Thead><Tr><Th>Interface</Th><Th>In</Th><Th>Out</Th></Tr></Thead>
-                  <Tbody>
-                    {metrics.netIfaces.map((n) => (
-                      <Tr key={n.name}>
-                        <Td>{n.name}</Td>
-                        <Td>{n.rx !== null ? `${fmtBytes(n.rx)}/s` : "—"}</Td>
-                        <Td>{n.tx !== null ? `${fmtBytes(n.tx)}/s` : "—"}</Td>
-                      </Tr>
-                    ))}
-                  </Tbody>
-                </Table>
-              ) : (
-                <p>—</p>
-              )}
-            </CardBody>
-          </Card>
-        </Gallery>
-      </CardBody>
-    </Card>
+        <V5Card
+          title="Network"
+          extra={primaryNet ? <StatusBadge state="online" text="Online" /> : <StatusBadge state="unavailable" text="Unavailable" />}
+        >
+          <V5KV label="Primary" value={primaryNet?.name || "—"} />
+          <V5KV label="LAN" value={lanIp || "—"} />
+          <div className="tx3-scroll">
+            <table className="tx3-table" aria-label="Network interfaces">
+              <thead><tr><th>Interface</th><th>In</th><th>Out</th></tr></thead>
+              <tbody>
+                {metrics.netIfaces.length > 0 ? (
+                  metrics.netIfaces.slice(0, 4).map((n) => (
+                    <tr key={n.name}>
+                      <td>{n.name}</td>
+                      <td>{n.rx !== null ? `${fmtBytes(n.rx)}/s` : "—"}</td>
+                      <td>{n.tx !== null ? `${fmtBytes(n.tx)}/s` : "—"}</td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr><td colSpan={3}>—</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </V5Card>
+      </div>
+
+      <div className="tx3-row tx3-section" style={{ justifyContent: "flex-end" }}>
+        <Button variant="secondary" size="sm" onClick={() => jumpTo("/metrics")}>
+          Metrics &amp; History ↗
+        </Button>
+      </div>
+    </>
   );
 }

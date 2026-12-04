@@ -1,29 +1,35 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert } from "@patternfly/react-core";
 import { hasCockpit } from "../../../shared/cockpitApi.js";
-import { Tx3Page } from "../../../shared/components.jsx";
-import SystemCard from "./SystemCard.jsx";
+import { ActionMenu, ConfirmModal, FeedbackDock, V5Header, V5Workspace, useFeedback } from "../../../shared/components.jsx";
 import CurrentMetrics from "./CurrentMetrics.jsx";
+import SystemCard from "./SystemCard.jsx";
 
 export default function App() {
   const [info, setInfo] = useState(null);
   const [motd, setMotd] = useState("");
+  const [powerAction, setPowerAction] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const { dock, show, dismiss } = useFeedback();
 
   const load = useCallback(async () => {
     if (!hasCockpit()) return;
     try {
-      const [hostOut, osOut, uptimeOut, failedOut, timeOut] = await Promise.all([
+      const [hostOut, osOut, uptimeOut, failedOut, timeOut, ipOut] = await Promise.all([
         window.cockpit.spawn(["/bin/hostname"], { err: "ignore" }),
         window.cockpit.spawn(["/bin/uname", "-sr"], { err: "ignore" }),
         window.cockpit.spawn(["/usr/bin/uptime", "-p"], { err: "ignore" }),
         window.cockpit.spawn(["/usr/bin/systemctl", "list-units", "--state=failed", "--no-legend", "--plain"], { err: "ignore" }),
         window.cockpit.spawn(["/bin/date", "+%Y-%m-%d %H:%M %Z"], { err: "ignore" }),
+        window.cockpit.spawn(["/bin/hostname", "-I"], { err: "ignore" }),
       ]);
+      const lanIp = (ipOut || "").trim().split(/\s+/).find((ip) => ip && !ip.startsWith("100.") && !ip.includes(":")) || null;
       setInfo({
         hostname: (hostOut || "").trim() || null,
         os: (osOut || "").trim() || null,
         uptime: (uptimeOut || "").trim() || null,
         time: (timeOut || "").trim() || null,
+        lanIp,
         failed_units: typeof failedOut === "string"
           ? (failedOut.trim() ? failedOut.trim().split("\n").length : 0)
           : null,
@@ -43,17 +49,55 @@ export default function App() {
     load();
   }, [load]);
 
+  const runPower = async () => {
+    if (!powerAction || !hasCockpit()) return;
+    setBusy(true);
+    try {
+      await window.cockpit.spawn(["/usr/bin/systemctl", powerAction], { superuser: "require" });
+      show(`${powerAction} initiated`, "success");
+    } catch (err) {
+      show(err?.message || `${powerAction} failed`, "error");
+    } finally {
+      setBusy(false);
+      setPowerAction(null);
+    }
+  };
+
   return (
-    <Tx3Page title={info?.hostname || "Overview (Compact)"} subtitle="Compact host health, configuration & live metrics">
-      <div style={{ maxWidth: "1200px", margin: "0 auto" }}>
-        {motd ? (
-          <Alert variant="info" isInline title="MOTD" style={{ marginBottom: "1rem" }}>
-            <pre style={{ margin: 0, whiteSpace: "pre-wrap" }}>{motd}</pre>
-          </Alert>
-        ) : null}
-        <CurrentMetrics />
-        <SystemCard info={info} onRefresh={load} />
-      </div>
-    </Tx3Page>
+    <V5Workspace>
+      <V5Header
+        title={info?.hostname || "Dashboard"}
+        meta={info?.os}
+        actions={
+          <ActionMenu
+            items={[
+              { label: "Refresh", onClick: () => { load(); show("Data refreshed", "success"); } },
+              { label: "Reboot…", onClick: () => setPowerAction("reboot") },
+              { label: "Shutdown…", danger: true, onClick: () => setPowerAction("poweroff") },
+            ]}
+          />
+        }
+      />
+
+      {motd ? (
+        <Alert variant="info" isInline title="MOTD" style={{ marginBottom: "14px" }}>
+          <pre style={{ margin: 0, whiteSpace: "pre-wrap" }}>{motd}</pre>
+        </Alert>
+      ) : null}
+
+      <CurrentMetrics lanIp={info?.lanIp} />
+      <SystemCard info={info} onRefresh={load} showFeedback={show} />
+
+      <ConfirmModal
+        isOpen={Boolean(powerAction)}
+        title={powerAction === "reboot" ? "Reboot system" : "Shutdown system"}
+        body={`Are you sure you want to ${powerAction} this host?`}
+        variant="danger"
+        isBusy={busy}
+        onConfirm={runPower}
+        onClose={() => setPowerAction(null)}
+      />
+      <FeedbackDock dock={dock} onDismiss={dismiss} />
+    </V5Workspace>
   );
 }
