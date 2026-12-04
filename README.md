@@ -18,4 +18,4 @@ Vận hành TX3 Mini chạy Armbian và ArchiSteamFarm. Control Panel quản tr�
 | [extensions/home-server/](extensions/home-server/README.md), [optimization/](optimization/) | AdGuard Home, firewall, WOL và tối ưu hệ thống |
 | [armbian/](armbian/README.md), [asf/](asf/README.md), [tailscale/](tailscale/README.md) | Hướng dẫn nền tảng và truy cập |
 
-[Cài máy mới](docs/CENTRALIZED-UPDATE.md) · [Chỉ mục tài liệu](docs/README.md)
+[Cài mới](docs/PORTABLE-INSTALL.md) · [Phục hồi khi mất thiết bị](docs/07-RECOVERY.md) · [Cập nhật, sửa và rollback](docs/CENTRALIZED-UPDATE.md) · [Chỉ mục tài liệu](docs/README.md)

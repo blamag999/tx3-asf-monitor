@@ -107,3 +107,6 @@ recovery/tests/test_install_suite.py
 recovery/tests/test_restore_adguard.py
 recovery/tests/test_stage_and_restore.py
 tx3-install.sh
+recovery/adguard-vendor.sh
+recovery/install-adguard.sh
+recovery/verified-release.sh

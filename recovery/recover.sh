@@ -5,19 +5,20 @@ script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 baseline=${TX3_BASELINE:-}
 baseline_sha=${TX3_BASELINE_SHA256:-}
 pattern='^tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.(zip|tar\.gz)$'
-conf= snapshot= digest= resume=0 mode= local_file= remote_override= password_registry= password_file=
+conf= snapshot= digest= resume=0 mode= local_file= remote_override= password_registry= password_file= recovery_key=
 usage() {
     cat <<'HELP'
 Usage: recover.sh (--rclone-conf FILE | --local FILE) [--remote REMOTE]
                   [--latest | --snapshot NAME] [--sha256 DIGEST]
-                  [--password-registry FILE | --password-file FILE]
+                  [--password-registry FILE | --password-file FILE | --recovery-key FILE]
                   [--resume] [--dry-run | --verify-only | --stage-only]
 HELP
 }
 fail() { printf '%s\n' "$1" >&2; exit 1; }
+original_args=("$@")
 while (( $# )); do
     case "$1" in
-        --rclone-conf|--snapshot|--sha256|--local|--remote|--password-registry|--password-file)
+        --rclone-conf|--snapshot|--sha256|--local|--remote|--password-registry|--password-file|--recovery-key)
             (( $# >= 2 )) && [[ $2 != --* ]] || fail "Missing value for $1"
             case "$1" in
                 --rclone-conf) conf=$(realpath -- "$2") ;;
@@ -27,6 +28,7 @@ while (( $# )); do
                 --remote) remote_override=$2 ;;
                 --password-registry) password_registry=$2 ;;
                 --password-file) password_file=$2 ;;
+                --recovery-key) recovery_key=$(realpath -- "$2") ;;
             esac
             shift ;;
         --latest) [[ -z $snapshot ]] || fail "Choose one snapshot"; snapshot=latest ;;
@@ -43,6 +45,51 @@ if [[ -n "$baseline$baseline_sha" ]]; then
         fail "Configure TX3_BASELINE and TX3_BASELINE_SHA256 together"
 fi
 [[ -z $password_registry || -z $password_file ]] || fail "Choose one credential input"
+if [[ -n $recovery_key && $mode != --dry-run ]]; then
+    [[ -z $password_registry$password_file && -f $recovery_key && -r $recovery_key ]] || fail "Choose one readable recovery credential input"
+    command -v openssl >/dev/null || fail "Missing dependency: openssl"
+    (
+        envelope_python=${TX3_BACKUP_PYTHON:-python3}
+        if [[ $mode == apply && $EUID == 0 && $(uname -m) == aarch64 && -r /etc/armbian-release &&
+              $(. /etc/os-release; printf '%s' "${VERSION_CODENAME:-}") == bookworm ]]; then
+            if ! dpkg-query -W -f='${Status}' python3-venv 2>/dev/null | grep -qx 'install ok installed'; then
+                apt-get update
+                DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv
+            fi
+            bash "$script_dir/../backup/aes-install.sh"
+            envelope_python=$(bash "$script_dir/../backup/aes-install.sh" --path)
+        fi
+        private=$(mktemp -d)
+        trap 'rm -rf -- "$private"' EXIT
+        "$envelope_python" - "$script_dir/../backup" "$recovery_key" "$private/passwords.json" <<'RECOVERY_KEY'
+from getpass import getpass
+from pathlib import Path
+import sys
+import warnings
+from getpass import GetPassWarning
+
+sys.path.insert(0, sys.argv[1])
+from recovery_envelope import import_envelope
+
+warnings.simplefilter("error", GetPassWarning)
+with Path(sys.argv[2]).open("rb") as source:
+    data = source.read(1024 * 1024 + 1)
+if len(data) > 1024 * 1024:
+    sys.exit("Recovery Key exceeds size limit")
+try:
+    import_envelope(data, getpass("Recovery Key password: "), Path(sys.argv[3]))
+except (OSError, ValueError, EOFError):
+    sys.exit("Recovery Key could not be authenticated or imported")
+RECOVERY_KEY
+        args=()
+        set -- "${original_args[@]}"
+        while (( $# )); do
+            if [[ $1 == --recovery-key ]]; then shift 2; else args+=("$1"); shift; fi
+        done
+        bash "$0" "${args[@]}" --password-registry "$private/passwords.json"
+    )
+    exit
+fi
 if [[ $mode == apply ]]; then
     [[ $EUID == 0 && $(uname -m) == aarch64 && -r /etc/armbian-release ]] ||
         fail "System recovery requires root on Armbian ARM64"
@@ -53,12 +100,12 @@ if [[ $mode == apply ]]; then
         [[ ! -e $path || $resume == 1 ]] || fail "Use a freshly booted TX3 for system recovery"
     done
     missing=0
-    for tool in rclone curl unzip openssl; do
+    for tool in rclone curl unzip openssl vnstat iptables ip; do
         command -v "$tool" >/dev/null || missing=1
     done
     if (( missing )) || ! dpkg-query -W -f='${Status}\n' libicu72 python3-venv 2>/dev/null | grep -cx 'install ok installed' | grep -qx 2; then
         apt-get update
-        apt-get install -y rclone ca-certificates curl unzip openssl libicu72 python3-venv
+        apt-get install -y rclone ca-certificates curl unzip openssl libicu72 python3-venv vnstat iptables iproute2
     fi
 fi
 
@@ -85,7 +132,10 @@ if [[ -z $local_file ]]; then
     [[ $snapshot == latest || $snapshot =~ $pattern ]] || fail "Invalid snapshot name"
 fi
 
-if [[ $mode == apply ]]; then
+if [[ $mode == --dry-run ]]; then
+    state=$(mktemp -d)
+    trap 'rm -rf -- "$state"' EXIT
+elif [[ $mode == apply ]]; then
     state=/var/lib/tx3-recovery
 else
     state=${TX3_RECOVERY_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/tx3-recovery}

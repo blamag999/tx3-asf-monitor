@@ -1,5 +1,7 @@
 import json
 import sys
+from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -10,6 +12,20 @@ import metrics
 
 
 class CollectorTests(unittest.TestCase):
+    def test_local_collection_does_not_upload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "monitor.json"
+            state = Path(directory) / "state.json"
+            config.write_text(json.dumps(dict(device="test-host", interface="enp1s0", url="", secret="")))
+            with patch.object(collector, "CONFIG", config), patch.object(collector, "STATE", state), \
+                    patch.object(metrics, "collect", return_value=({"cpu": 75}, {"cpu": 100})), \
+                    patch.object(asf, "collect", return_value={}), \
+                    patch("socket.create_connection", side_effect=OSError), \
+                    patch("urllib.request.urlopen") as upload:
+                collector.main()
+                upload.assert_not_called()
+            self.assertEqual(json.loads(state.read_text())["latest"]["metrics"]["cpu"], 75)
+
     def test_metrics(self):
         self.assertEqual(metrics.memory('MemTotal: 100 kB\nMemAvailable: 20 kB'), (102400, 81920))
         self.assertEqual(metrics.memory(''), (None, None))

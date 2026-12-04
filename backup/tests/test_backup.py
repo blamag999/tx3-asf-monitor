@@ -450,6 +450,13 @@ class BackupTest(unittest.TestCase):
         self.assertIn("Persistent=true", (self.root / V1_FILES[2]).read_text())
         self.assertEqual((self.root / "tx3-backup.timer").read_text(), "active")
 
+    def test_repair_missing_module_keeps_inactive_schedule(self):
+        (self.root / "tx3-backup.timer").write_text("inactive")
+        calls = self.run_script("install.sh")
+        self.assertTrue((self.root / "opt/tx3-backup/recovery_envelope.py").is_file())
+        self.assertEqual((self.root / "tx3-backup.timer").read_text(), "inactive")
+        self.assertNotIn("systemctl start tx3-backup.timer", calls)
+
     def test_installer_rollback(self):
         for failure in ("stop:tx3-backup.timer", "install", "daemon-reload:daemon-reload",
                         "start:tx3-backup.timer", "is-active:tx3-backup.timer"):

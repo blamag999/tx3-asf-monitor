@@ -11,7 +11,7 @@ LOCK_FILE=${TX3_INSTALL_LOCK:-/run/lock/tx3-unified-install.lock}
 
 MODE=${1:-install}
 case "$MODE" in
-    install|update|repair|restore|health-check|uninstall|--help|-h)
+    install|update|repair|restore|health-check|uninstall|rollback|help|--help|-h)
         if [[ $# -gt 0 ]]; then shift; fi
         ;;
     *)
@@ -21,6 +21,11 @@ case "$MODE" in
 esac
 
 TARGET_USER=
+LAN_IF=
+COMPONENTS=panel,asf,monitor,adguard,tailscale,vnstat,backup,optimization
+RESTORE_ARGS=()
+SELECTION_EXPLICIT=0
+RESUME=0
 LAN_IP=
 ROUTER_IP=
 RCLONE_CONF=
@@ -36,13 +41,18 @@ usage() {
 TX3 System Unified Installer (Armbian Bookworm ARM64)
 Usage:
   tx3-install.sh install [options]
-  tx3-install.sh update [options]
+  tx3-install.sh update [--snapshot PANEL_RELEASE_TAG]
   tx3-install.sh repair [options]
-  tx3-install.sh restore --rclone-conf FILE [--snapshot NAME] [options]
+  tx3-install.sh restore (--local FILE | --rclone-conf FILE) [recovery options]
+  tx3-install.sh rollback
+  tx3-install.sh install --interactive
   tx3-install.sh health-check
   tx3-install.sh uninstall --confirm
 
 Options:
+  --components LIST         Comma-separated panel,asf,monitor,adguard,tailscale,vnstat,backup,optimization
+  --resume                  Retry a previous installation or restore
+  --interactive             Prompt for components (default uses the full suite)
   --user USER               Non-root owner user (auto-detected if omitted)
   --lan-ip IP               TX3 LAN IPv4 address (auto-detected if omitted)
   --router-ip IP            LAN gateway/router IPv4 for AdGuard firewall (auto-detected)
@@ -56,13 +66,24 @@ Options:
 HELP
 }
 
-if [[ "$MODE" == --help || "$MODE" == -h ]]; then
+if [[ "$MODE" == help || "$MODE" == --help || "$MODE" == -h ]]; then
     usage
     exit 0
 fi
 
 while (( $# )); do
     case "$1" in
+        --components) SELECTION_EXPLICIT=1; COMPONENTS=${2:?Missing --components}; shift 2 ;;
+        --interactive)
+            SELECTION_EXPLICIT=1
+            read -r -p "Components [$COMPONENTS]: " answer
+            COMPONENTS=${answer:-$COMPONENTS}
+            shift ;;
+        --local|--remote|--password-file|--recovery-key)
+            RESTORE_ARGS+=("$1" "${2:?Missing recovery option value}"); shift 2 ;;
+        --resume) RESUME=1; RESTORE_ARGS+=("$1"); shift ;;
+        --latest|--verify-only|--stage-only)
+            RESTORE_ARGS+=("$1"); shift ;;
         --user) TARGET_USER=${2:?Missing --user}; shift 2 ;;
         --lan-ip) LAN_IP=${2:?Missing --lan-ip}; shift 2 ;;
         --router-ip) ROUTER_IP=${2:?Missing --router-ip}; shift 2 ;;
@@ -110,69 +131,93 @@ detect_network() {
     fi
 }
 
-health_check() {
-    local failures=0
-    local services=(asf.service AdGuardHome.service tx3-adguard-firewall.service tailscaled.service tx3-panel.service tx3-panel-helper.socket vnstat.service)
-    local timers=(tx3-asf-monitor.timer tx3-maintenance.timer)
-    if [[ -r /etc/tx3-backup/passwords.json ]]; then
-        timers+=(tx3-backup.timer)
-    elif [[ -f /opt/tx3-backup/backup.sh ]]; then
-        echo "Backup staged. Initialize and verify backup credentials before enabling its timers."
-    fi
-    echo "=== TX3 Health Check ==="
-    for svc in "${services[@]}"; do
-        local state
-        state=$(systemctl is-active "$svc" 2>/dev/null || echo "inactive")
-        printf "  %-32s %s\n" "$svc" "$state"
-        if [[ "$state" != active ]]; then failures=$((failures + 1)); fi
-    done
-    for tmr in "${timers[@]}"; do
-        local state enabled
-        state=$(systemctl is-active "$tmr" 2>/dev/null || echo "inactive")
-        enabled=$(systemctl is-enabled "$tmr" 2>/dev/null || echo "disabled")
-        printf "  %-32s %s (%s)\n" "$tmr" "$state" "$enabled"
-        if [[ "$state" != active || "$enabled" != enabled ]]; then failures=$((failures + 1)); fi
-    done
-    if command -v ss >/dev/null 2>&1; then
-        local listening
-        listening=$(ss -H -ltnu 2>/dev/null || true)
-        for port in 22 53 8780; do
-            if grep -qE ":${port}\b" <<< "$listening"; then
-                printf "  port %-27s OK\n" "$port"
-            else
-                printf "  port %-27s MISSING\n" "$port"
-                failures=$((failures + 1))
-            fi
-        done
-        for port in 80 443 9443 3003 1242; do
-            if grep -qE ":${port}\b" <<< "$listening"; then
-                printf "  port %-27s OK\n" "$port"
-            else
-                printf "  port %-27s INACTIVE (optional/if configured)\n" "$port"
-            fi
-        done
-    fi
-    local failed_units
-    failed_units=$(systemctl list-units --state=failed --no-legend --no-pager 2>/dev/null || true)
-    if [[ -n "$failed_units" ]]; then
-        echo "Failed systemd units:"
-        echo "$failed_units"
-        failures=$((failures + 1))
-    fi
-    if (( failures > 0 )); then
-        echo "Health check finished with $failures issue(s)." >&2
-        return 1
-    fi
-    echo "Health check PASS."
-    return 0
+selected() {
+    [[ ,$COMPONENTS, == *,"$1",* ]]
 }
 
-if [[ "$MODE" == health-check ]]; then
-    health_check
-    exit $?
-fi
+health_check() {
+    local component unit state probe failures=0 pending=0
+    local -a units
+    IFS=, read -ra components <<< "$COMPONENTS"
+    for component in "${components[@]}"; do
+        state=Ready
+        units=()
+        case "$component" in
+            panel)
+                units=(tx3-panel.service tx3-panel-helper.socket tx3-maintenance.timer)
+                curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:8780/admin.js >/dev/null || state=Failed
+                if [[ ! -f /etc/tx3-panel-lan/config.json && $state == Ready ]]; then
+                    state="Pending configuration"
+                fi ;;
+            asf)
+                units=(asf.service)
+                if python3 - "$SCRIPT_DIR/monitor" <<'PYASF'
+import json
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv[1])
+import asf
 
-[[ $EUID == 0 ]] || { echo "Run with sudo/root" >&2; exit 1; }
+password = Path("/etc/tx3-panel-asf/ipc-password")
+if not password.is_file():
+    password = Path("/etc/tx3-asf-monitor/config.json")
+    value = json.loads(password.read_text()).get("ipc_password") if password.is_file() else ""
+else:
+    value = password.read_text().strip()
+result = asf.collect(value)
+if any(bot.get("IsConnectedAndLoggedOn") is True for bot in result.get("bots") or []):
+    sys.exit(0)
+sys.exit(3 if result.get("Version") else 4)
+PYASF
+                then
+                    state=Ready
+                else
+                    probe=$?
+                    if (( probe == 3 )); then state="Pending authentication"; else state=Failed; fi
+                fi ;;
+            monitor)
+                units=(tx3-asf-monitor.timer)
+                [[ -s /var/lib/private/tx3-asf-monitor/state.json &&
+                   $(systemctl show --property=Result --value tx3-asf-monitor.service) == success ]] || state=Failed ;;
+            adguard)
+                units=(AdGuardHome.service)
+                if systemctl cat AdGuardHome.service | grep -Fq 'IPAddressDeny=any'; then
+                    state="Pending configuration"
+                else
+                    units+=(tx3-adguard-firewall.service)
+                fi ;;
+            tailscale)
+                units=(tailscaled.service)
+                if ! tailscale status --json 2>/dev/null |
+                    python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("BackendState") != "Running")' 2>/dev/null; then
+                    state="Pending authentication"
+                fi ;;
+            vnstat) units=(vnstat.service) ;;
+            backup)
+                if systemctl is-enabled --quiet tx3-backup.timer; then
+                    units=(tx3-backup.timer tx3-backup-queue.timer)
+                elif [[ -x /opt/tx3-backup/backup.sh ]]; then
+                    state="Pending configuration"
+                else
+                    state=Failed
+                fi ;;
+            optimization)
+                compgen -G '/sys/devices/system/cpu/cpufreq/policy*' >/dev/null || state=Unsupported ;;
+        esac
+        for unit in "${units[@]}"; do
+            if ! systemctl is-active --quiet "$unit"; then state=Failed; fi
+        done
+        printf '  %-16s %s\n' "$component" "$state"
+        case "$state" in
+            Failed) failures=$((failures + 1)) ;;
+            Pending*) pending=$((pending + 1)) ;;
+        esac
+    done
+    if (( failures )); then return 1; fi
+    if (( pending )); then return 3; fi
+    echo 'Health check PASS.'
+}
+
 
 preflight_checks() {
     local arch codename free_mb
@@ -193,13 +238,24 @@ preflight_checks() {
     free_mb=$(df -PM / | awk 'END {print $4}')
     (( free_mb >= 512 )) || { echo "Insufficient disk space on /: ${free_mb} MiB (need >= 512 MiB)" >&2; exit 1; }
 
+    [[ $(ps -p 1 -o comm=) == systemd ]] || { echo "systemd must be PID 1" >&2; exit 1; }
+    for tool in apt-get dpkg-query df flock curl python3 ip ss systemctl sha256sum; do
+        command -v "$tool" >/dev/null || { echo "Missing dependency: $tool" >&2; exit 1; }
+    done
+    if selected adguard && [[ ! -f /etc/systemd/system/AdGuardHome.service ]]; then
+        [[ -z $(ss -H -lntu '( sport = :53 or sport = :3000 )') ]] || { echo "AdGuard port conflict (53 or 3000)" >&2; exit 1; }
+    fi
     # Check port conflicts only against non-TX3 processes
-    if command -v ss >/dev/null 2>&1; then
-        local ss_out
+    if selected asf && ! systemctl is-active --quiet asf.service; then
+        [[ -z $(ss -H -ltn 'sport = :1242') ]] || { echo "ASF IPC port conflict (1242)" >&2; exit 1; }
+    fi
+    if selected panel; then
+        local ss_out panel_pid
+        panel_pid=$(systemctl show --property=MainPID --value tx3-panel.service)
         ss_out=$(ss -H -ltnp 2>/dev/null || true)
         for port in 80 443 9443 8780; do
             if grep -qE ":${port}\b" <<< "$ss_out"; then
-                if ! grep -E ":${port}\b" <<< "$ss_out" | grep -qE "tx3-panel|server\.py"; then
+                if grep -E ":${port}\b" <<< "$ss_out" | grep -vF "pid=$panel_pid," >/dev/null; then
                     echo "Port $port is already bound by another process" >&2
                     exit 1
                 fi
@@ -209,35 +265,47 @@ preflight_checks() {
 }
 
 install_dependencies() {
-    local missing=()
-    for pkg in python3 python3-venv curl unzip openssl rclone vnstat ca-certificates iproute2 iptables; do
-        command -v "${pkg%%2}" >/dev/null 2>&1 || dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx 'install ok installed' || missing+=("$pkg")
+    local -a missing=() packages=(python3 ca-certificates curl iproute2)
+    if selected asf; then packages+=(libicu72 unzip); fi
+    if selected panel; then packages+=(openssl libpam0g); fi
+    if selected backup; then packages+=(python3-venv rclone); fi
+    if selected vnstat; then packages+=(vnstat); fi
+    if selected adguard; then packages+=(iptables); fi
+    for pkg in "${packages[@]}"; do
+        if ! dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx 'install ok installed'; then
+            missing+=("$pkg")
+        fi
     done
-    if ! dpkg-query -W -f='${Status}' libicu72 2>/dev/null | grep -qx 'install ok installed'; then
-        missing+=(libicu72)
-    fi
     if (( ${#missing[@]} > 0 )); then
         DEBIAN_FRONTEND=noninteractive apt-get update
         DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
     fi
-    systemctl enable --now vnstat.service >/dev/null 2>&1 || true
+    if selected vnstat; then systemctl enable --now vnstat.service; fi
 }
 
 install_asf_if_needed() {
-    if [[ -x /opt/asf/ArchiSteamFarm ]]; then
-        return 0
+    local asf_user
+    asf_user=$(systemctl show --property=User --value asf.service)
+    asf_user=${asf_user:-$TARGET_USER}
+    [[ $(id -u "$asf_user") != 0 && "$asf_user" =~ ^[a-z_][a-z0-9_-]*$ ]]
+    if [[ ! -x /opt/asf/ArchiSteamFarm ]]; then
+        (
+            tmp_asf=$(mktemp -d)
+            trap 'rm -rf -- "$tmp_asf"' EXIT
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 180 \
+                https://github.com/JustArchiNET/ArchiSteamFarm/releases/download/6.3.11.7/ASF-linux-arm64.zip -o "$tmp_asf/asf.zip"
+            printf '%s  %s\n' ef5384a6afa434c008dce9ee11184578b5027879165449e8360d9b09f08448e9 "$tmp_asf/asf.zip" | sha256sum -c -
+            install -d -m 755 /opt/asf
+            unzip -qn "$tmp_asf/asf.zip" -d /opt/asf
+            chmod 755 /opt/asf/ArchiSteamFarm
+            chown -R --no-dereference "$asf_user:$(id -gn "$asf_user")" /opt/asf
+        )
     fi
-    echo "Installing ArchiSteamFarm ARM64..."
-    local tmp_asf
-    tmp_asf=$(mktemp -d)
-    trap 'rm -rf -- "$tmp_asf"' RETURN
-    local asf_url="https://github.com/JustArchiNET/ArchiSteamFarm/releases/download/6.3.11.7/ASF-linux-arm64.zip"
-    curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 180 "$asf_url" -o "$tmp_asf/asf.zip"
-    printf '%s  %s\n' ef5384a6afa434c008dce9ee11184578b5027879165449e8360d9b09f08448e9 "$tmp_asf/asf.zip" | sha256sum -c -
-    install -d -m 755 /opt/asf /opt/asf/config
-    unzip -q -o "$tmp_asf/asf.zip" -d /opt/asf
-    chmod 755 /opt/asf/ArchiSteamFarm
-    chown -R "$TARGET_USER:$(id -gn "$TARGET_USER")" /opt/asf
+    if [[ ! -e /opt/asf/config/ASF.json ]]; then
+        install -d -m 700 -o "$asf_user" -g "$(id -gn "$asf_user")" /opt/asf/config
+        printf '{"IPC":true,"AutoUpdates":false}\n' > /opt/asf/config/ASF.json
+        chown "$asf_user:$(id -gn "$asf_user")" /opt/asf/config/ASF.json
+    fi
     if [[ ! -f /etc/systemd/system/asf.service ]]; then
         cat > /etc/systemd/system/asf.service <<EOF
 [Unit]
@@ -247,7 +315,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=$TARGET_USER
+User=$asf_user
 WorkingDirectory=/opt/asf
 ExecStart=/opt/asf/ArchiSteamFarm --no-restart
 Restart=on-failure
@@ -262,22 +330,30 @@ EOF
 }
 
 install_tailscale_if_needed() {
-    if command -v tailscale >/dev/null 2>&1; then
-        systemctl enable --now tailscaled.service >/dev/null 2>&1 || true
-        return 0
+    if ! command -v tailscale >/dev/null 2>&1; then
+        (
+            work=$(mktemp -d)
+            trap 'rm -rf -- "$work"' EXIT
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 \
+                https://pkgs.tailscale.com/stable/debian/bookworm.noarmor.gpg -o "$work/tailscale.gpg"
+            install -m 644 "$work/tailscale.gpg" /usr/share/keyrings/tailscale-archive-keyring.gpg
+            printf '%s\n' 'deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/debian bookworm main' > /etc/apt/sources.list.d/tailscale.list
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y tailscale
+        )
     fi
-    echo "Tailscale not found; install via https://tailscale.com/download/linux and run 'sudo tailscale up' manually."
+    systemctl enable --now tailscaled.service
 }
 
 install_service_hardening() {
     local asf_dropin=/etc/systemd/system/asf.service.d
     local adguard_dropin=/etc/systemd/system/AdGuardHome.service.d
-    if [[ -x /opt/asf/ArchiSteamFarm ]]; then
+    if selected asf && [[ -x /opt/asf/ArchiSteamFarm ]]; then
         [[ ! -L $asf_dropin && ! -L $asf_dropin/tx3-hardening.conf ]] || return 1
         install -d -m 755 "$asf_dropin"
         install -m 644 "$SCRIPT_DIR/asf/systemd/asf.service.d/tx3-hardening.conf" "$asf_dropin/"
     fi
-    if [[ -x /opt/AdGuardHome/AdGuardHome ]]; then
+    if selected adguard && [[ -x /opt/AdGuardHome/AdGuardHome ]]; then
         [[ ! -L $adguard_dropin && ! -L $adguard_dropin/tx3-hardening.conf ]] || return 1
         install -d -m 755 "$adguard_dropin"
         install -m 644 "$SCRIPT_DIR/extensions/home-server/AdGuardHome.service.d/tx3-hardening.conf" "$adguard_dropin/"
@@ -289,31 +365,87 @@ write_manifest() {
     local panel_ver="unknown"
     [[ -f "$SCRIPT_DIR/control-panel/VERSION" ]] && panel_ver=$(tr -d '\r\n' < "$SCRIPT_DIR/control-panel/VERSION")
     install -d -m 755 "$MANIFEST_DIR"
-    python3 - "$MANIFEST_PATH" "$MODE" "$panel_ver" "$TARGET_USER" "$LAN_IP" <<'PY'
-import datetime, json, sys
-path, mode, ver, user, lan_ip = sys.argv[1:]
+    python3 - "$MANIFEST_PATH" "$MODE" "$panel_ver" "$TARGET_USER" "$LAN_IP" "$COMPONENTS" "${1:-running}" "${2:-}" <<'PY'
+import datetime, json, os, subprocess, sys, tempfile
+from pathlib import Path
+path, mode, ver, user, lan_ip, components, checkpoint, health = sys.argv[1:]
+vendor = {
+    "asf": ("GitHub JustArchiNET/ArchiSteamFarm", "6.3.11.7"),
+    "adguard": ("GitHub AdguardTeam/AdGuardHome", "v1.0.1"),
+    "tailscale": ("Tailscale APT repository", None),
+    "vnstat": ("Debian APT repository", None),
+}
+states = dict(line.strip().split(maxsplit=1) for line in health.splitlines() if line.startswith("  "))
+runtime = {}
+for component in components.split(","):
+    source, version = vendor.get(component, ("TX3 unified suite", ver))
+    if component in ("tailscale", "vnstat") and checkpoint == "complete":
+        package = subprocess.run(["dpkg-query", "-W", "-f=${Version}", component],
+                                 capture_output=True, text=True)
+        version = package.stdout if package.returncode == 0 else None
+    if component == "asf" and Path("/opt/asf/ArchiSteamFarm").is_file():
+        version = None  # Existing deployments may carry their own vendor build.
+    if component == "adguard" and checkpoint == "complete":
+        vendor_version = subprocess.run(["/opt/AdGuardHome/AdGuardHome", "--version"],
+                                        capture_output=True, text=True)
+        version = vendor_version.stdout.strip() if vendor_version.returncode == 0 else None
+    runtime[component] = {"source": source, "version": version, "status": states.get(component, "Pending")}
+
 data = {
-    "schema": 1,
+    "schema": 2,
+    "components": components,
+    "component_details": runtime,
+    "checkpoint": checkpoint,
     "panel_version": ver,
     "last_mode": mode,
     "user": user,
     "lan_ip": lan_ip,
     "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
 }
-with open(path, "w", encoding="utf-8") as f:
+with tempfile.NamedTemporaryFile(mode="w", dir=Path(path).parent, delete=False, encoding="utf-8") as f:
     json.dump(data, f, indent=2)
     f.write("\n")
+os.replace(f.name, path)
 PY
 }
 
+if (( ! SELECTION_EXPLICIT )) && [[ -r $MANIFEST_PATH ]] &&
+    [[ $MODE == health-check || $MODE == repair || $RESUME == 1 && $MODE == install ]]; then
+    COMPONENTS=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("components", sys.argv[2]))' "$MANIFEST_PATH" "$COMPONENTS")
+fi
+[[ $COMPONENTS =~ ^(panel|asf|monitor|adguard|tailscale|vnstat|backup|optimization)(,(panel|asf|monitor|adguard|tailscale|vnstat|backup|optimization))*$ ]] || {
+    echo "Invalid component selection" >&2
+    exit 2
+}
+if [[ $MODE == health-check ]] && (( ! DRY_RUN )); then
+    [[ $EUID == 0 ]] || { echo "Run health-check with sudo to read protected runtime state" >&2; exit 1; }
+    health_check
+    exit
+fi
+[[ $EUID == 0 ]] || { echo "Run with sudo/root" >&2; exit 1; }
 detect_user
 detect_network
+LAN_IF=$(ip -4 route get "${ROUTER_IP:-1.1.1.1}" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}' || true)
+
 
 if (( DRY_RUN )); then
+    if [[ $MODE == restore ]]; then
+        args=("${RESTORE_ARGS[@]}" --dry-run)
+        if [[ -n $RCLONE_CONF ]]; then args+=(--rclone-conf "$RCLONE_CONF"); fi
+        if [[ -n $SNAPSHOT ]]; then args+=(--snapshot "$SNAPSHOT"); fi
+        if [[ -n $SNAPSHOT_SHA256 ]]; then args+=(--sha256 "$SNAPSHOT_SHA256"); fi
+        if [[ -n $PASSWORD_REGISTRY ]]; then args+=(--password-registry "$PASSWORD_REGISTRY"); fi
+        exec bash "$SCRIPT_DIR/recovery/recover.sh" "${args[@]}"
+    fi
     if [[ "$MODE" != uninstall ]]; then preflight_checks; fi
     echo "DRY RUN: mode=$MODE user=$TARGET_USER lan_ip=${LAN_IP:-none} router_ip=${ROUTER_IP:-none}"
-    uname -m
-    df -h /
+    uname -mr
+    lscpu | sed -n '/Model name/p'
+    free -h
+    df -hT /
+    printf 'LAN interface: %s\n' "${LAN_IF:-unknown}"
+    ls /sys/class/{net,bluetooth,ieee80211} /sys/devices/system/cpu/cpufreq 2>/dev/null || true
+    ss -H -lntu
     echo "Dependencies (missing packages will be installed):"
     for pkg in python3 python3-venv curl unzip openssl rclone vnstat ca-certificates iproute2 iptables libicu72; do
         dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx "install ok installed" && echo "  $pkg installed" || echo "  $pkg missing"
@@ -321,85 +453,118 @@ if (( DRY_RUN )); then
     exit 0
 fi
 
-exec 9>"$LOCK_FILE"
-flock -n 9 || { echo "Another TX3 installation/update is already running" >&2; exit 1; }
+exec 8>"$LOCK_FILE"
+flock -n 8 || { echo "Another TX3 installation/update is already running" >&2; exit 1; }
+
+if [[ "$MODE" == update || "$MODE" == rollback ]]; then
+    if [[ $MODE == rollback ]]; then exec python3 -B /opt/tx3-panel/update.py --rollback; fi
+    [[ -n $SNAPSHOT ]] || {
+        SNAPSHOT=$(cd /opt/tx3-panel && python3 -B -c 'from update import release; print(release()[0])')
+    }
+    exec python3 -B /opt/tx3-panel/update.py "$SNAPSHOT"
+fi
 
 if [[ "$MODE" == uninstall ]]; then
     (( CONFIRM )) || { echo "Use: $0 uninstall --confirm" >&2; exit 2; }
-    if [[ -f "$SCRIPT_DIR/control-panel/install.sh" ]]; then
-        bash "$SCRIPT_DIR/control-panel/install.sh" uninstall --confirm || true
+    if [[ -f /opt/tx3-panel/install.sh ]]; then
+        bash /opt/tx3-panel/install.sh uninstall --confirm
     fi
-    systemctl disable --now tx3-maintenance.timer tx3-asf-monitor.timer tx3-backup.timer tx3-backup-queue.timer 2>/dev/null || true
+    for unit in tx3-asf-monitor.timer tx3-backup.timer tx3-backup-queue.timer; do
+        if [[ -f /etc/systemd/system/$unit ]]; then systemctl disable --now "$unit"; fi
+    done
     rm -f -- /etc/systemd/system/tx3-maintenance.{service,timer} \
         /etc/systemd/system/tx3-asf-monitor.{service,timer} \
         /etc/systemd/system/tx3-backup.{service,timer} \
         /etc/systemd/system/tx3-backup-queue.{service,timer}
-    rm -rf -- /opt/tx3-asf-monitor /opt/tx3-backup /opt/tx3-recovery
+    rm -f -- /opt/tx3-asf-monitor/{collector,asf,metrics}.py \
+        /opt/tx3-backup/{backup.sh,registry.json,rclone-recovery.py,aes_archive.py,password_lifecycle.py,recovery_envelope.py}
+    rm -f -- "$MANIFEST_PATH"
     systemctl daemon-reload
     echo "TX3 components uninstalled. SSH, Tailscale, AdGuard, ASF data and /var/backups/tx3 preserved."
     exit 0
 fi
 
 if [[ "$MODE" == restore ]]; then
-    RCLONE_CONF=${RCLONE_CONF:-/etc/tx3-backup/rclone.conf}
-    if [[ ! -r "$RCLONE_CONF" ]]; then
-        echo "Supply the protected root-owned rclone configuration with --rclone-conf." >&2
-        exit 1
-    fi
-    if [[ -z "$PASSWORD_REGISTRY" && -r /etc/tx3-backup/passwords.json ]]; then
-        PASSWORD_REGISTRY=/etc/tx3-backup/passwords.json
-    fi
-    args=(--rclone-conf "$RCLONE_CONF")
-    [[ -z "$SNAPSHOT" ]] || args+=(--snapshot "$SNAPSHOT")
-    [[ -z "$SNAPSHOT_SHA256" ]] || args+=(--sha256 "$SNAPSHOT_SHA256")
-    [[ -z "$PASSWORD_REGISTRY" ]] || args+=(--password-registry "$PASSWORD_REGISTRY")
-    bash "$SCRIPT_DIR/recovery/recover.sh" "${args[@]}"
-    write_manifest
-    log_cmd "succeeded" 0 "Restore completed"
-    echo "Restore complete. Sign in with your authorized Armbian account; re-authenticate Tailscale if needed."
-    exit 0
+    args=("${RESTORE_ARGS[@]}")
+    if [[ -n "$RCLONE_CONF" ]]; then args+=(--rclone-conf "$RCLONE_CONF"); fi
+    if [[ -n "$SNAPSHOT" ]]; then args+=(--snapshot "$SNAPSHOT"); fi
+    if [[ -n "$SNAPSHOT_SHA256" ]]; then args+=(--sha256 "$SNAPSHOT_SHA256"); fi
+    if [[ -n "$PASSWORD_REGISTRY" ]]; then args+=(--password-registry "$PASSWORD_REGISTRY"); fi
+    exec bash "$SCRIPT_DIR/recovery/recover.sh" "${args[@]}"
 fi
 
-# install / update / repair
+# Install and repair converge by rerunning each idempotent component installer.
 preflight_checks
+write_manifest dependencies
 install_dependencies
-install_asf_if_needed
-install_tailscale_if_needed
 
-if [[ -f "$SCRIPT_DIR/monitor/install.sh" ]]; then
+if selected asf; then
+    write_manifest asf
+    install_asf_if_needed
+fi
+if selected tailscale; then
+    write_manifest tailscale
+    install_tailscale_if_needed
+fi
+if selected adguard; then
+    write_manifest adguard
+    bash "$SCRIPT_DIR/recovery/install-adguard.sh"
+fi
+if selected monitor; then
+    write_manifest monitor
+    if [[ ! -e /etc/tx3-asf-monitor/config.json ]]; then
+        install -d -m 700 /etc/tx3-asf-monitor
+        python3 - "$(hostname -s)" "$LAN_IF" > /etc/tx3-asf-monitor/config.json <<'PYCONFIG'
+import json
+import sys
+print(json.dumps(dict(device=sys.argv[1], interface=sys.argv[2], url="", secret="", ipc_password="")))
+PYCONFIG
+    fi
     bash "$SCRIPT_DIR/monitor/install.sh"
 fi
-if [[ -f "$SCRIPT_DIR/backup/install.sh" ]]; then
-    if [[ -f /opt/tx3-backup/backup.sh ]]; then
-        if systemctl is-active --quiet tx3-backup.timer; then
-            bash "$SCRIPT_DIR/backup/install.sh"
-        else
-            echo "Backup already staged; preserving inactive schedule and configuration."
+if selected backup; then
+    write_manifest backup
+    if [[ -n $RCLONE_CONF ]]; then
+        install -d -m 700 /etc/tx3-backup
+        if [[ ! -e /etc/tx3-backup/rclone.conf && ! -L /etc/tx3-backup/rclone.conf ]]; then
+            install -m 600 "$RCLONE_CONF" /etc/tx3-backup/rclone.conf
+        elif ! cmp -s "$RCLONE_CONF" /etc/tx3-backup/rclone.conf; then
+            echo "Existing rclone configuration differs; use Control Panel to manage it" >&2
+            exit 1
         fi
+    fi
+    if [[ -d /opt/tx3-backup ]]; then
+        bash "$SCRIPT_DIR/backup/install.sh"
     else
         bash "$SCRIPT_DIR/backup/install.sh" --fresh --no-start
     fi
 fi
-if [[ -f "$SCRIPT_DIR/control-panel/install.sh" ]]; then
+if selected panel; then
+    write_manifest panel
     bash "$SCRIPT_DIR/control-panel/install.sh" install
+    if [[ -n ${TX3_VERIFIED_RELEASE_KEY:-} ]]; then
+        fingerprint=$(openssl pkey -pubin -in "$TX3_VERIFIED_RELEASE_KEY" -outform DER | sha256sum)
+        [[ ${fingerprint%% *} == daf23a3e71c7b7d344b3980a35e09c015eb5548a940201e598bd9c3853dc98fb ]]
+        install -m 644 "$TX3_VERIFIED_RELEASE_KEY" /etc/tx3-panel-release.pub
+    fi
+    if [[ -n "$LAN_IP" && ! -f /etc/tx3-panel-lan/config.json ]]; then
+        python3 -B /opt/tx3-panel/configure.py lan "$LAN_IP"
+    fi
 fi
-
-install -d -m 755 /usr/local/libexec/tx3-optimization
-install -m 755 "$SCRIPT_DIR"/optimization/{tx3-cpufreq.sh,tx3-journal-persistent.sh,tx3-journal-nocow.sh,tx3-radio.sh} /usr/local/libexec/tx3-optimization/
-
-# Optional Home Server tools (do NOT enable tx3-home-status.timer)
-if (( WITH_HOME_TOOLS )) && [[ -f "$SCRIPT_DIR/extensions/home-server/lan_tools.py" ]]; then
-    install -d -m 755 /opt/tx3-home-server
-    install -m 755 "$SCRIPT_DIR/extensions/home-server/lan_tools.py" /opt/tx3-home-server/
+if selected optimization; then
+    install -d -m 755 /usr/local/libexec/tx3-optimization
+    install -m 755 "$SCRIPT_DIR"/optimization/{tx3-cpufreq.sh,tx3-journal-persistent.sh,tx3-journal-nocow.sh,tx3-radio.sh} /usr/local/libexec/tx3-optimization/
+fi
+if (( WITH_HOME_TOOLS )); then
+    install -D -m 755 "$SCRIPT_DIR/extensions/home-server/lan_tools.py" /opt/tx3-home-server/lan_tools.py
 fi
 
 install_service_hardening
-systemctl enable --now asf.service
-
-if [[ -n "$LAN_IP" && ! -f /etc/tx3-panel-lan/config.json && -f /opt/tx3-panel/configure.py ]]; then
-    python3 -B /opt/tx3-panel/configure.py lan "$LAN_IP" || echo "LAN HTTPS setup skipped (configure manually with configure.py lan $LAN_IP)" >&2
-fi
-
-write_manifest
-log_cmd "succeeded" 0 "tx3-install.sh $MODE completed"
-health_check
+if selected asf; then systemctl enable --now asf.service; fi
+if selected monitor; then systemctl start tx3-asf-monitor.service; fi
+health_rc=0
+health_output=$(health_check) || health_rc=$?
+printf '%s\n' "$health_output"
+write_manifest complete "$health_output"
+if (( health_rc != 1 )); then log_cmd "succeeded" 0 "tx3-install.sh $MODE completed"; fi
+exit "$health_rc"

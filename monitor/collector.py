@@ -89,10 +89,12 @@ def repair_pending_adguard(sample):
 def main():
     os.umask(0o077)
     cfg = json.loads(CONFIG.read_text())
-    if not (re.fullmatch(r'https://script\.google\.com/macros/s/[\w-]+/exec', cfg['url'])
-            and re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,31}', cfg['device'])
-            and re.fullmatch(r'[A-Za-z0-9_.-]+', cfg['interface'])
-            and re.fullmatch(r'[0-9a-f]{64}', cfg['secret'])):
+    telemetry = bool(cfg["url"] or cfg["secret"])
+    if (not re.fullmatch(r'[A-Za-z0-9_.-]+', cfg["interface"])
+            or (telemetry and not (
+                re.fullmatch(r'https://script\.google\.com/macros/s/[\w-]+/exec', cfg["url"])
+                and re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,31}', cfg["device"])
+                and re.fullmatch(r'[0-9a-f]{64}', cfg["secret"])))):
         sys.exit('Kiểm tra cấu hình monitor.')
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     now = int(time.time())
@@ -100,7 +102,7 @@ def main():
     # Optional local AdGuard DNS TCP endpoint; no credentials or web dependency.
     import socket
     try:
-        with socket.create_connection(('192.168.31.11', 53), timeout=1):
+        with socket.create_connection(('127.0.0.1', 53), timeout=1):
             values['dnsAvailable'] = 1
     except OSError:
         values['dnsAvailable'] = 0
@@ -109,11 +111,14 @@ def main():
         values.update(adguard_metrics())
     sample = dict(device=cfg['device'], id=uuid.uuid4().hex, at=now, metrics=values,
                   asf=asf.collect(cfg.get('ipc_password')))
+    if not telemetry:
+        persist({**state, "counters": counters, "latest": sample})
+        return
     pending = [p for p in state.get('pending', []) if now - p['at'] < 86400]
     for item in pending:
         repair_pending_adguard(item)
     pending.append(sample)
-    state = dict(counters=counters, pending=pending[-288:])
+    state = dict(counters=counters, pending=pending[-288:], latest=sample)
     persist(state)
     for item in state['pending'][:12]:
         body = envelope(item, cfg['secret'], int(time.time()))

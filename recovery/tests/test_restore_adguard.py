@@ -44,9 +44,11 @@ class AdGuardRestoreTest(unittest.TestCase):
             member.size = len(payload)
             output.addfile(member, io.BytesIO(payload))
         digest = hashlib.sha256(release.read_bytes()).hexdigest()
-        script = SCRIPT.read_text().replace(
+        vendor = SCRIPT.with_name("adguard-vendor.sh").read_text().replace(
             "65f64d207757b6335a79cae2c4de5576c61d42baefd09486dab4df8102ffd34e", digest
         )
+        self.write(self.root / "adguard-vendor.sh", vendor)
+        script = SCRIPT.read_text()
         script = script.replace('[[ $EUID == 0 ]]', '[[ -n ${FIXTURE:-} ]]')
         self.script = self.write(self.root / "restore.sh", script)
         self.script.chmod(0o755)

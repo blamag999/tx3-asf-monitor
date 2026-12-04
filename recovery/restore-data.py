@@ -23,14 +23,12 @@ DATA = {
     "var/lib/private/tx3-asf-monitor": (0o700, 0o600),
     "etc/tx3-panel-adguard": (0o750, 0o640),
     "var/lib/vnstat": (0o755, 0o644),
-    "var/lib/tx3-system-optimization": (0o700, 0o600),
 }
 SINGLE_FILES = {
     "var/lib/tx3-panel-update/status.json": 0o644,
     "etc/tx3-backup/baseline.env": 0o600,
     "etc/tx3-backup/encryption.json": 0o600,
     "etc/tx3-backup/recovery-key.meta.json": 0o600,
-    "etc/tx3-panel-release.pub": 0o644,
     "etc/systemd/journald.conf.d/99-tx3-persistent.conf": 0o644,
     "etc/systemd/journald.conf.d/99-tx3-logging.conf": 0o644,
     "etc/tmpfiles.d/journal-nocow.conf": 0o644,
@@ -136,7 +134,18 @@ def apply_data(stage, user, group, root=Path("/")):
                 file_gid = gid
                 if name == "etc/tx3-panel-adguard" and path.name not in PANEL_ADGUARD:
                     continue
-                put(path, root / path.relative_to(stage), mode, uid, file_gid, root=root)
+                if name == "etc/tx3-asf-monitor" and path.name == "config.json" and root == Path("/"):
+                    config = json.loads(path.read_text())
+                    route = subprocess.run(["ip", "-j", "-4", "route", "get", "1.1.1.1"],
+                                           capture_output=True, text=True)
+                    if route.returncode == 0:
+                        config["interface"] = json.loads(route.stdout)[0]["dev"]
+                    with tempfile.NamedTemporaryFile(mode="w") as adjusted:
+                        json.dump(config, adjusted)
+                        adjusted.flush()
+                        put(Path(adjusted.name), root / path.relative_to(stage), mode, uid, file_gid, root=root)
+                else:
+                    put(path, root / path.relative_to(stage), mode, uid, file_gid, root=root)
 
     for rel, mode in SINGLE_FILES.items():
         src = stage / rel

@@ -284,7 +284,7 @@ if [[ ${changed[monitor]+present} ]]; then
 fi
 if [[ ${changed[recovery]+present} ]]; then
     install -d -m 755 /opt/tx3-recovery/{recovery,backup,docs,extensions/home-server,armbian/ssh}
-    install -m 644 recovery/{recover.sh,inventory.sh,stage.py,apply.sh,restore-data.py,restore-adguard.sh,install-suite.sh} /opt/tx3-recovery/recovery/
+    install -m 644 recovery/{recover.sh,inventory.sh,stage.py,apply.sh,restore-data.py,restore-adguard.sh,adguard-vendor.sh,install-adguard.sh,verified-release.sh,install-suite.sh} /opt/tx3-recovery/recovery/
     install -m 644 backup/{registry.json,rclone-recovery.py,aes-install.sh,aes_archive.py,aes-requirements.txt} /opt/tx3-recovery/backup/
     for bf in backup/password_lifecycle.py backup/recovery_envelope.py; do
         if [[ -f "$bf" ]]; then install -m 644 "$bf" /opt/tx3-recovery/backup/; fi

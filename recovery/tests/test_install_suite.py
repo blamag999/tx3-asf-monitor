@@ -35,7 +35,8 @@ class SuiteInstallTest(unittest.TestCase):
         for name in ("rclone-recovery.py", "aes-install.sh", "aes_archive.py", "aes-requirements.txt"):
             self.write(f"bundle/backup/{name}", "")
         for path in ("recovery/recover.sh", "recovery/inventory.sh", "recovery/stage.py", "recovery/apply.sh", "recovery/restore-data.py",
-                     "recovery/restore-adguard.sh",
+                     "recovery/restore-adguard.sh", "recovery/adguard-vendor.sh",
+                     "recovery/install-adguard.sh", "recovery/verified-release.sh",
                      "docs/07-RECOVERY.md"):
             self.write("bundle/" + path, "")
         self.write("bundle/backup/install.sh",

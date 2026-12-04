@@ -3,9 +3,6 @@
 set -Eeuo pipefail
 umask 077
 
-version=v1.0.1
-archive_sha=65f64d207757b6335a79cae2c4de5576c61d42baefd09486dab4df8102ffd34e
-archive_url=https://github.com/AdguardTeam/AdGuardHome/releases/download/v1.0.1/AdGuardHome_linux_arm64.tar.gz
 root=${TX3_RECOVERY_ROOT:-/}
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 stage=${1:-}
@@ -30,8 +27,8 @@ src_filters=$stage/opt/AdGuardHome/data/filters
 [[ -f $src_yaml && ! -L $src_yaml ]] || { echo "Snapshot has no AdGuardHome.yaml" >&2; exit 1; }
 [[ -d $src_filters && ! -L $src_filters ]] || { echo "Snapshot has no AdGuard filter directory" >&2; exit 1; }
 trusted_paths=(firewall.sh tx3-adguard-firewall.service AdGuardHome.service.d/firewall.conf)
-if [[ -e "$trusted/AdGuardHome.service.d/hardening.conf" || -L "$trusted/AdGuardHome.service.d/hardening.conf" ]]; then
-    trusted_paths+=(AdGuardHome.service.d/hardening.conf)
+if [[ -e "$trusted/AdGuardHome.service.d/tx3-hardening.conf" || -L "$trusted/AdGuardHome.service.d/tx3-hardening.conf" ]]; then
+    trusted_paths+=(AdGuardHome.service.d/tx3-hardening.conf)
 fi
 for path in "${trusted_paths[@]}"; do
     [[ -f "$trusted/$path" && ! -L "$trusted/$path" ]] || {
@@ -55,8 +52,10 @@ firewall_config="$root/etc/tx3-adguard-firewall.conf"
     $(stat -c '%a' "$firewall_config") == 600 ]] || {
     echo "Provision the root-only LAN interface and router configuration before restoring DNS" >&2; exit 1;
 }
-python3 - "$firewall_config" <<'NETWORK'
+python3 - "$firewall_config" "$root" <<'NETWORK'
 import ipaddress
+import json
+import subprocess
 from pathlib import Path
 import re
 import sys
@@ -67,37 +66,25 @@ try:
     assert re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", config["TX3_LAN_IF"])
     router = ipaddress.IPv4Address(config["TX3_ROUTER_IPV4"])
     assert not (router.is_unspecified or router.is_loopback or router.is_multicast)
-except (AssertionError, OSError, ValueError):
+    if sys.argv[2] == "/":
+        interface = config["TX3_LAN_IF"]
+        assert interface not in ("lo", "tailscale0")
+        devices = json.loads(subprocess.check_output(["ip", "-j", "-4", "addr", "show", "dev", interface]))
+        assert len(devices) == 1 and "UP" in devices[0]["flags"]
+        addresses = [ipaddress.IPv4Interface((item["local"], item["prefixlen"]))
+                     for item in devices[0]["addr_info"] if item["scope"] == "global"]
+        assert any(router in address.network and router != address.ip for address in addresses)
+        routes = json.loads(subprocess.check_output(["ip", "-j", "-4", "route", "get", str(router)]))
+        assert routes[0]["dev"] == interface and "gateway" not in routes[0]
+except (AssertionError, OSError, ValueError, IndexError, KeyError, subprocess.SubprocessError):
     sys.exit("Invalid DNS firewall configuration")
 NETWORK
 
 work=$(mktemp -d)
 saved=$(mktemp -d)
 trap 'rm -rf -- "$work" "$saved"' EXIT
-archive=${TX3_ADGUARD_VENDOR_CACHE:-$work/adguard.tar.gz}
-if [[ ! -f "$archive" ]]; then
-    curl --proto '=https' --proto-redir '=https' -fLsS --retry 2 --connect-timeout 10 --max-time 180 \
-    -o "$work/vendor.tar.gz" "$archive_url"
-    mv -T "$work/vendor.tar.gz" "$archive"
-fi
-printf '%s  %s\n' "$archive_sha" "$archive" | sha256sum -c --status || {
-    echo "AdGuard Home archive checksum mismatch" >&2; exit 1;
-}
-python3 - "$archive" "$work/unpack" <<'PY'
-import pathlib
-import sys
-import tarfile
-
-archive, destination = sys.argv[1:]
-with tarfile.open(archive, "r:gz") as source:
-    for item in source.getmembers():
-        path = pathlib.PurePosixPath(item.name)
-        if path.is_absolute() or ".." in path.parts or item.issym() or item.islnk() or not (item.isdir() or item.isfile()):
-            raise SystemExit(f"Unsafe AdGuard release member: {item.name}")
-    source.extractall(destination, filter="data")
-PY
-binary=$(find "$work/unpack" -type f -name AdGuardHome -print -quit)
-[[ -n $binary ]] || { echo "AdGuard release has no binary" >&2; exit 1; }
+source "$script_dir/adguard-vendor.sh"
+adguard_vendor "$work"
 
 install -m 700 "$binary" "$work/AdGuardHome"
 if [[ "$root" == / ]]; then
@@ -173,8 +160,8 @@ for unit in AdGuardHome.service tx3-adguard-firewall.service; do
     rm -rf -- "$root/etc/systemd/system/$unit.d"
 done
 install -D -o root -g root -m 644 "$trusted/AdGuardHome.service.d/firewall.conf"     "$root/etc/systemd/system/AdGuardHome.service.d/firewall.conf"
-if [[ -f "$trusted/AdGuardHome.service.d/hardening.conf" ]]; then
-    install -o root -g root -m 644 "$trusted/AdGuardHome.service.d/hardening.conf"         "$root/etc/systemd/system/AdGuardHome.service.d/hardening.conf"
+if [[ -f "$trusted/AdGuardHome.service.d/tx3-hardening.conf" ]]; then
+    install -o root -g root -m 644 "$trusted/AdGuardHome.service.d/tx3-hardening.conf"         "$root/etc/systemd/system/AdGuardHome.service.d/tx3-hardening.conf"
 fi
 if [[ $root == / ]]; then
     "$root/opt/AdGuardHome/AdGuardHome" --version | grep -Fq "$version"
