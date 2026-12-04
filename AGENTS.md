@@ -13,3 +13,10 @@
 
 - Chỉ phát hành sau khi các test local áp dụng được đã pass.
 - Báo rõ phần nào chưa kiểm tra được (ví dụ phần cần Linux thật) khi phát hành.
+
+## Line endings (LF/CRLF)
+
+- Repo dùng **LF** cho mọi file văn bản (xem `.gitattributes`: `* text=auto eol=lf`). Script chạy trên Armbian/Linux (`.sh`, `.py`, `.service`, `.timer`, `.socket`, `.conf`) tuyệt đối không được chứa CRLF.
+- Trên Windows, ghi file bằng LF (không để editor/PowerShell tự đổi sang CRLF). Khi dùng `Set-Content`/`Out-File` phải kiểm tra lại kết thúc dòng.
+- Trước khi commit chạy `git ls-files --eol` và đảm bảo cột `i/` (index) không có `crlf`; dùng `git add --renormalize .` nếu cần.
+- Với heredoc trong script bash, kiểm tra không có `\r` (`grep -c $'\r' file` phải bằng 0).
