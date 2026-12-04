@@ -120,8 +120,8 @@ def is_lock_held(lock_path: Path) -> bool:
         return False
 
 
-def run_cmd(argv: list[str], timeout: float = 10.0) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+def run_cmd(argv: list[str], timeout: float = 10.0, max_output: int = 512 * 1024) -> subprocess.CompletedProcess[str]:
+    res = subprocess.run(
         argv,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
@@ -130,6 +130,12 @@ def run_cmd(argv: list[str], timeout: float = 10.0) -> subprocess.CompletedProce
         timeout=timeout,
         env={**os.environ, "LC_ALL": "C"},
     )
+    if max_output > 0:
+        if res.stdout and len(res.stdout) > max_output:
+            res.stdout = res.stdout[:max_output]
+        if res.stderr and len(res.stderr) > max_output:
+            res.stderr = res.stderr[:max_output]
+    return res
 
 
 def atomic_write_json(path: Path, data: Any, mode: int = 0o600) -> None:

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button, FormSelect, FormSelectOption, TextInput } from "@patternfly/react-core";
 import { spawnJson } from "../../../shared/cockpitApi.js";
 import {
@@ -33,21 +33,35 @@ export default function App() {
   const [recEnvText, setRecEnvText] = useState("");
   const [busy, setBusy] = useState(false);
   const { dock, show, dismiss } = useFeedback();
+  const inFlightRef = useRef(false);
+  const abortRef = useRef(null);
 
   const load = useCallback(async (manual = false) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const res = await spawnJson([...HELPER, "status"], { superuser: "try" });
+      const res = await spawnJson([...HELPER, "status"], {
+        superuser: "try",
+        timeoutMs: 25000,
+        signal: controller.signal,
+      });
       setData(res);
       if (manual) show("Data refreshed", "success");
     } catch (err) {
+      if (err?.name === "AbortError") return;
       show(err.message || "Failed to load backup status", "error");
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      inFlightRef.current = false;
       setLoading(false);
     }
   }, [show]);
 
   useEffect(() => {
     load(false);
+    return () => abortRef.current?.abort();
   }, [load]);
 
   const runConfirmed = async () => {
@@ -57,6 +71,7 @@ export default function App() {
     try {
       await spawnJson([...HELPER, confirmAction.cmd], {
         superuser: "require",
+        timeoutMs: confirmAction.cmd === "restore-stage" ? 130000 : 30000,
         input: { ...confirmAction.payload, confirm: true },
       });
       show(`${confirmAction.title} completed`, "success");

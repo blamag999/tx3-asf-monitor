@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@patternfly/react-core";
 import { spawnJson } from "../../../shared/cockpitApi.js";
 import {
@@ -26,25 +26,35 @@ export default function App() {
   const [infoModal, setInfoModal] = useState(null);
   const [busy, setBusy] = useState(false);
   const { dock, show, dismiss } = useFeedback();
+  const inFlightRef = useRef(false);
+  const abortRef = useRef(null);
 
   const load = useCallback(async (manual = false) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       const [st, lg] = await Promise.all([
-        spawnJson([...HELPER, "status"], { superuser: "try" }),
-        spawnJson([...HELPER, "logs"], { superuser: "try" }),
+        spawnJson([...HELPER, "status"], { superuser: "try", timeoutMs: 20000, signal: controller.signal }),
+        spawnJson([...HELPER, "logs"], { superuser: "try", timeoutMs: 20000, signal: controller.signal }),
       ]);
       setData(st);
       setLogs(lg?.logs || []);
       if (manual) show("Data refreshed", "success");
     } catch (err) {
+      if (err?.name === "AbortError") return;
       show(err.message || "Failed to load maintenance status", "error");
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      inFlightRef.current = false;
       setLoading(false);
     }
   }, [show]);
 
   useEffect(() => {
     load(false);
+    return () => abortRef.current?.abort();
   }, [load]);
 
   const checkUpdates = async () => {
@@ -75,6 +85,7 @@ export default function App() {
     try {
       await spawnJson([...HELPER, confirmAction.cmd], {
         superuser: "require",
+        timeoutMs: confirmAction.cmd === "update-apply" || confirmAction.cmd === "rollback" ? 130000 : 30000,
         input: { ...confirmAction.payload, confirm: true },
       });
       show(`${confirmAction.title} completed`, "success");

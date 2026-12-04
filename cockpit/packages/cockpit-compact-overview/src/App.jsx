@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "@patternfly/react-core";
-import { hasCockpit } from "../../../shared/cockpitApi.js";
+import { hasCockpit, readFileOnce, spawnText } from "../../../shared/cockpitApi.js";
 import { ActionMenu, ConfirmModal, FeedbackDock, V5Header, V5Workspace, useFeedback } from "../../../shared/components.jsx";
 import CurrentMetrics from "./CurrentMetrics.jsx";
 import SystemCard from "./SystemCard.jsx";
@@ -11,17 +11,23 @@ export default function App() {
   const [powerAction, setPowerAction] = useState(null);
   const [busy, setBusy] = useState(false);
   const { dock, show, dismiss } = useFeedback();
+  const inFlightRef = useRef(false);
+  const abortRef = useRef(null);
 
   const load = useCallback(async () => {
-    if (!hasCockpit()) return;
+    if (!hasCockpit() || inFlightRef.current) return;
+    inFlightRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const opts = { err: "ignore", timeoutMs: 10000, signal: controller.signal };
     try {
       const [hostOut, osOut, uptimeOut, failedOut, timeOut, ipOut] = await Promise.all([
-        window.cockpit.spawn(["/bin/hostname"], { err: "ignore" }),
-        window.cockpit.spawn(["/bin/uname", "-sr"], { err: "ignore" }),
-        window.cockpit.spawn(["/usr/bin/uptime", "-p"], { err: "ignore" }),
-        window.cockpit.spawn(["/usr/bin/systemctl", "list-units", "--state=failed", "--no-legend", "--plain"], { err: "ignore" }),
-        window.cockpit.spawn(["/bin/date", "+%Y-%m-%d %H:%M %Z"], { err: "ignore" }),
-        window.cockpit.spawn(["/bin/hostname", "-I"], { err: "ignore" }),
+        spawnText(["/bin/hostname"], opts),
+        spawnText(["/bin/uname", "-sr"], opts),
+        spawnText(["/usr/bin/uptime", "-p"], opts),
+        spawnText(["/usr/bin/systemctl", "list-units", "--state=failed", "--no-legend", "--plain"], opts),
+        spawnText(["/bin/date", "+%Y-%m-%d %H:%M %Z"], opts),
+        spawnText(["/bin/hostname", "-I"], opts),
       ]);
       const lanIp = (ipOut || "").trim().split(/\s+/).find((ip) => ip && !ip.startsWith("100.") && !ip.includes(":")) || null;
       setInfo({
@@ -38,15 +44,19 @@ export default function App() {
       // keep unavailable state
     }
     try {
-      const m = await window.cockpit.file("/etc/motd").read();
+      const m = await readFileOnce("/etc/motd", { signal: controller.signal });
       if (m && m.trim()) setMotd(m.trim());
     } catch {
       // ignore missing motd
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      inFlightRef.current = false;
     }
   }, []);
 
   useEffect(() => {
     load();
+    return () => abortRef.current?.abort();
   }, [load]);
 
   const runPower = async () => {

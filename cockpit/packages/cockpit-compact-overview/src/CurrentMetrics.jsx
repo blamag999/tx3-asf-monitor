@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button } from "@patternfly/react-core";
-import { hasCockpit, jumpTo } from "../../../shared/cockpitApi.js";
+import { hasCockpit, isPageVisible, jumpTo, onVisibilityChange, readFileOnce } from "../../../shared/cockpitApi.js";
 import { StatusBadge, V5Card, V5KV, V5MetricBar } from "../../../shared/components.jsx";
 
 const INTERVAL = 5000;
@@ -90,6 +90,8 @@ export default function CurrentMetrics({ lanIp }) {
     ch: null,
     privCh: null,
     loadTimer: null,
+    loadInFlight: false,
+    loadAbort: null,
     samples: [],
     privSamples: [],
     netNames: [],
@@ -105,10 +107,9 @@ export default function CurrentMetrics({ lanIp }) {
   useEffect(() => {
     if (!hasCockpit()) return;
     let unmounted = false;
+    const initAbort = new AbortController();
 
-    window.cockpit
-      .file("/proc/meminfo")
-      .read()
+    readFileOnce("/proc/meminfo", { signal: initAbort.signal })
       .then((content) => {
         if (unmounted || !content) return;
         const mTotal = content.match(/^MemTotal:\s+(\d+)\s+kB/m);
@@ -119,20 +120,34 @@ export default function CurrentMetrics({ lanIp }) {
       .catch(() => {});
 
     const pollLoad = () => {
-      if (unmounted || document.hidden || window.cockpit.hidden) return;
-      window.cockpit
-        .file("/proc/loadavg")
-        .read()
+      const r = refs.current;
+      if (unmounted || !isPageVisible() || r.loadInFlight) return;
+      r.loadInFlight = true;
+      const controller = new AbortController();
+      r.loadAbort = controller;
+      readFileOnce("/proc/loadavg", { signal: controller.signal })
         .then((content) => {
           if (unmounted || !content) return;
           setMetrics((prev) => ({ ...prev, loadAvg: content.trim().split(/\s+/).slice(0, 3) }));
         })
-        .catch(() => {});
-      refs.current.loadTimer = window.setTimeout(pollLoad, INTERVAL);
+        .catch(() => {})
+        .finally(() => {
+          r.loadInFlight = false;
+          if (r.loadAbort === controller) r.loadAbort = null;
+          if (!unmounted && isPageVisible()) {
+            if (r.loadTimer) window.clearTimeout(r.loadTimer);
+            r.loadTimer = window.setTimeout(pollLoad, INTERVAL);
+          }
+        });
     };
 
     const onMessage = (_ev, message) => {
-      const data = JSON.parse(message);
+      let data;
+      try {
+        data = JSON.parse(message);
+      } catch {
+        return;
+      }
       const r = refs.current;
       if (!Array.isArray(data)) {
         r.samples = [];
@@ -195,7 +210,12 @@ export default function CurrentMetrics({ lanIp }) {
     };
 
     const onPrivMessage = (_ev, message) => {
-      const data = JSON.parse(message);
+      let data;
+      try {
+        data = JSON.parse(message);
+      } catch {
+        return;
+      }
       const r = refs.current;
       if (!Array.isArray(data)) {
         r.privSamples = [];
@@ -218,29 +238,51 @@ export default function CurrentMetrics({ lanIp }) {
       setMetrics((prev) => ({ ...prev, topDisk: merged.slice(0, 3) }));
     };
 
+    const onChClose = () => {
+      const r = refs.current;
+      if (r.ch) {
+        r.ch.removeEventListener("message", onMessage);
+        r.ch.removeEventListener("close", onChClose);
+        r.ch = null;
+      }
+    };
+
+    const onPrivClose = () => {
+      const r = refs.current;
+      if (r.privCh) {
+        r.privCh.removeEventListener("message", onPrivMessage);
+        r.privCh.removeEventListener("close", onPrivClose);
+        r.privCh = null;
+      }
+    };
+
     const openChannels = () => {
       const r = refs.current;
-      if (document.hidden || window.cockpit.hidden) return;
+      if (!isPageVisible()) return;
       if (!r.ch) {
         r.ch = window.cockpit.channel({ payload: "metrics1", source: "internal", interval: INTERVAL, metrics: CURRENT_METRICS });
         r.ch.addEventListener("message", onMessage);
+        r.ch.addEventListener("close", onChClose);
       }
       if (!r.privCh) {
         r.privCh = window.cockpit.channel({ superuser: "try", payload: "metrics1", source: "internal", interval: INTERVAL, metrics: PRIVILEGED_METRICS });
         r.privCh.addEventListener("message", onPrivMessage);
+        r.privCh.addEventListener("close", onPrivClose);
       }
-      if (!r.loadTimer) pollLoad();
+      if (!r.loadTimer && !r.loadInFlight) pollLoad();
     };
 
     const closeChannels = () => {
       const r = refs.current;
       if (r.ch) {
         r.ch.removeEventListener("message", onMessage);
+        r.ch.removeEventListener("close", onChClose);
         r.ch.close();
         r.ch = null;
       }
       if (r.privCh) {
         r.privCh.removeEventListener("message", onPrivMessage);
+        r.privCh.removeEventListener("close", onPrivClose);
         r.privCh.close();
         r.privCh = null;
       }
@@ -248,20 +290,23 @@ export default function CurrentMetrics({ lanIp }) {
         window.clearTimeout(r.loadTimer);
         r.loadTimer = null;
       }
+      r.loadAbort?.abort();
+      r.loadAbort = null;
+      r.samples = [];
+      r.privSamples = [];
     };
 
     const onVis = () => {
-      if (document.hidden || window.cockpit.hidden) closeChannels();
-      else openChannels();
+      if (isPageVisible()) openChannels();
+      else closeChannels();
     };
 
     openChannels();
-    document.addEventListener("visibilitychange", onVis);
-    window.cockpit.addEventListener("visibilitychange", onVis);
+    const offVis = onVisibilityChange(onVis);
     return () => {
       unmounted = true;
-      document.removeEventListener("visibilitychange", onVis);
-      window.cockpit.removeEventListener("visibilitychange", onVis);
+      initAbort.abort();
+      offVis();
       closeChannels();
     };
   }, []);

@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@patternfly/react-core";
-import { spawnJson, jumpTo } from "../../../shared/cockpitApi.js";
+import { isPageVisible, jumpTo, onVisibilityChange, spawnJson } from "../../../shared/cockpitApi.js";
 import {
   ActionMenu,
   ConfirmModal,
@@ -21,24 +21,72 @@ export default function App() {
   const [pendingProt, setPendingProt] = useState(null);
   const [busyProt, setBusyProt] = useState(false);
   const { dock, show, dismiss } = useFeedback();
+  const inFlightRef = useRef(false);
+  const abortRef = useRef(null);
+  const timerRef = useRef(null);
+  const mountedRef = useRef(true);
+
+  const clearPollTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
 
   const load = useCallback(async (manual = false) => {
+    if (!manual && !isPageVisible()) return;
+    if (inFlightRef.current) return;
+    clearPollTimer();
+    inFlightRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const res = await spawnJson([...HELPER, "status"], { superuser: "try" });
+      const res = await spawnJson([...HELPER, "status"], {
+        superuser: "try",
+        timeoutMs: 20000,
+        signal: controller.signal,
+      });
+      if (!mountedRef.current) return;
       setData(res);
       if (manual) show("Data refreshed", "success");
     } catch (err) {
+      if (err?.name === "AbortError" || !mountedRef.current) return;
       show(err.message || "Failed to load Home Server status", "error");
     } finally {
-      setLoading(false);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
+      inFlightRef.current = false;
+      if (mountedRef.current) {
+        setLoading(false);
+        if (isPageVisible()) {
+          clearPollTimer();
+          timerRef.current = setTimeout(() => load(false), 15000);
+        }
+      }
     }
-  }, [show]);
+  }, [clearPollTimer, show]);
 
   useEffect(() => {
-    load(false);
-    const timer = setInterval(() => load(false), 15000);
-    return () => clearInterval(timer);
-  }, [load]);
+    mountedRef.current = true;
+    if (isPageVisible()) {
+      load(false);
+    }
+    const offVis = onVisibilityChange(() => {
+      if (isPageVisible()) {
+        load(false);
+      } else {
+        clearPollTimer();
+        abortRef.current?.abort();
+      }
+    });
+    return () => {
+      mountedRef.current = false;
+      offVis();
+      clearPollTimer();
+      abortRef.current?.abort();
+    };
+  }, [clearPollTimer, load]);
 
   const toggleProtection = async () => {
     if (pendingProt === null) return;
