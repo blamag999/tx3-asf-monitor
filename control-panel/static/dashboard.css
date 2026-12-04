@@ -431,3 +431,21 @@ body{background:radial-gradient(ellipse at 85% 0%,var(--raised),transparent 55%)
 #admin-system{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#settings .admin-card form{max-width:none}#admin-services .admin-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:12px}
 @media(max-width:767px){#settings-nav{width:auto;flex:1;flex-wrap:wrap}#sections button,#settings-nav button{padding:8px;gap:5px}#settings .admin-grid,.dashboard-details{grid-template-columns:1fr}.dashboard-details>.services,.info-card{grid-column:auto;grid-row:auto}#admin-system{grid-template-columns:1fr}#admin-services .admin-item{grid-template-columns:1fr 1fr}#admin-services .admin-item>.actions{grid-column:1/-1}.resource-grid .metric{font-size:20px}.resource-grid h2{font-size:12px}.resource-grid h2 .icon{width:18px;height:18px}}
 @media(prefers-reduced-motion:no-preference){.card{transition:box-shadow .15s}.card:hover{box-shadow:0 5px 18px #235fa51a}}
+
+#sections{position:relative}
+#settings-nav{position:absolute;top:calc(100% + 6px);left:0;z-index:30;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:6px;box-shadow:0 8px 24px #00000028}
+#notice{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:var(--surface);margin:8px 0}
+#notice[hidden]{display:none}
+#notice[data-kind="running"]{border-color:#3985ed;color:var(--text)}
+#notice[data-kind="success"]{border-color:#22c55e;color:#16a34a}
+#notice[data-kind="warning"]{border-color:#e5a044;color:#b45309}
+#notice[data-kind="error"]{border-color:#ef4444;color:#dc2626}
+.notice-close{background:none;border:0;color:inherit;font-size:18px;line-height:1;padding:2px 6px;cursor:pointer}
+.switch-btn{min-width:58px;padding:5px 12px;border-radius:999px;border:1px solid var(--border);font-weight:600;cursor:pointer}
+.switch-btn[aria-pressed="true"]{background:#16a34a;border-color:#16a34a;color:#fff}
+.switch-btn[aria-pressed="false"]{background:#64748b;border-color:#64748b;color:#fff}
+.switch-btn:disabled{opacity:.5;cursor:not-allowed}
+.compact-btn{padding:4px 10px;font-size:12px;border-radius:8px}
+.danger-btn{border-color:#ef4444;color:#ef4444}
+.warn-text{color:#d97706;font-size:12px;margin:4px 0}
+.gen-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)}

@@ -30,7 +30,7 @@
     </form>
     <div id="login-feedback"></div>
   </section>
-  <p id="notice" role="status" aria-live="polite" hidden></p>
+  <p id="notice" role="status" aria-live="polite" hidden><span id="notice-text"></span><button id="notice-close" type="button" class="notice-close" aria-label="Close" hidden>×</button></p>
 
   <nav id="sections" class="actions" aria-label="Control Panel" hidden>
     <button id="overview-tab" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.9 19a10 10 0 1 1 14.2 0M12 13l4-4M5.5 12h1M12 5.5v1M17.5 12h1M8 20h8"/><circle cx="12" cy="13" r="1.5"/></svg><span data-text="overview">Tổng quan</span></button>
@@ -122,9 +122,12 @@
             <span id="adguard-protection" class="badge neutral" hidden>—</span>
             <span id="adguard-version" class="muted adguard-version" hidden></span>
           </div>
-          <a id="adguard-webui" aria-label="AdGuard Dashboard" title="AdGuard Dashboard" class="adguard-link" hidden target="_blank" rel="noopener noreferrer">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M9 8v12M12 12h6M12 16h6"/></svg>
-          </a>
+          <div class="actions">
+            <button id="adguard-protection-toggle" type="button" class="compact-btn" hidden>—</button>
+            <a id="adguard-webui" aria-label="AdGuard Dashboard" title="AdGuard Dashboard" class="adguard-link" hidden target="_blank" rel="noopener noreferrer">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M9 8v12M12 12h6M12 16h6"/></svg>
+            </a>
+          </div>
         </div>
         <p id="adguard-note" class="card-note" hidden></p>
         <div class="adguard-stats">
@@ -146,7 +149,33 @@
           </div>
         </div>
       </article>
-    <article class="card info-card"><h2 data-text="system">Thiết bị</h2><div id="system-summary" class="rows"></div></article></div>
+    <article class="card info-card"><h2 data-text="system">Thiết bị</h2><div id="system-summary" class="rows"></div></article>
+      <article class="card cr8806-card">
+        <div class="adguard-head">
+          <div class="actions"><h2>CR8806</h2><span id="cr8806-status" class="badge neutral">—</span></div>
+          <a id="cr8806-webui" aria-label="CR8806 Admin" title="CR8806 Admin" class="adguard-link" hidden target="_blank" rel="noopener noreferrer">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M9 8v12M12 12h6M12 16h6"/></svg>
+          </a>
+        </div>
+        <div class="rows">
+          <div class="row"><span data-text="routerQuality">Chất lượng</span><strong id="cr8806-quality">—</strong></div>
+          <div class="row"><span data-text="routerLatency">Độ trễ</span><strong id="cr8806-latency">—</strong></div>
+          <div class="row"><span>DNS</span><strong id="cr8806-dns">—</strong></div>
+        </div>
+      </article>
+      <article class="card tailscale-card">
+        <div class="adguard-head">
+          <div class="actions"><h2>Tailscale</h2><span id="tailscale-status" class="badge neutral">—</span></div>
+          <a id="tailscale-admin" href="https://login.tailscale.com/admin/machines" aria-label="Tailscale Admin Console" title="Tailscale Admin Console" class="adguard-link" target="_blank" rel="noopener noreferrer">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M9 8v12M12 12h6M12 16h6"/></svg>
+          </a>
+        </div>
+        <div class="rows">
+          <div class="row"><span>IP</span><strong id="tailscale-card-ip">—</strong></div>
+          <div class="row"><span data-text="tailscalePeers">Peers</span><strong id="tailscale-peers">—</strong></div>
+        </div>
+      </article>
+    </div>
   </section>
   <section id="settings" hidden>
     <div class="overview">
@@ -163,6 +192,9 @@
         <h2 data-admin="system">Hệ thống</h2>
         <p class="card-note" data-admin="systemNote"></p>
         <div id="admin-system"></div>
+        <div id="admin-power" class="settings-subsection"></div>
+        <div id="admin-optimization" class="settings-subsection"></div>
+        <div id="admin-wireless" class="settings-subsection"></div>
         <div class="action-result" id="result-system" role="status" aria-live="polite" hidden></div>
         <section class="settings-subsection" aria-labelledby="password-title">
           <h3 id="password-title" data-admin="changePassword">Đổi mật khẩu</h3>

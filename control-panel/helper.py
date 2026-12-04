@@ -31,10 +31,10 @@ def handle(connection, allowed_uid):
         connection.sendall(b"denied\n")
         return
     with connection.makefile("rb") as request:
-        line = request.readline(1025)
+        line = request.readline(65537)
     legacy = line == ACTION
     try:
-        if len(line) > 1024 or not line.endswith(b"\n"):
+        if len(line) > 65536 or not line.endswith(b"\n"):
             raise ValueError("invalid request")
         result = dispatch({"action": "journal-usage"} if legacy else decode(line))
         reply = result["usage"].encode() if legacy else json.dumps(result).encode()

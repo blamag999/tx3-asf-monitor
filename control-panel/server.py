@@ -19,8 +19,11 @@ from urllib.parse import parse_qs, urlparse
 from access import lan_listeners, protect, verifier
 from adguard import fetch_summary as adguard_summary
 from admin import ARCHIVE, dashboard_activity, inventory, validate
+import backup_ops
 import cmdlog
+import home_server
 import maintenance as maint
+import optimization_ops
 from resources import Resources
 from asf_summary import panel_summary
 from update import update_info
@@ -59,14 +62,20 @@ def admin_result(path, payload):
         connection.connect(path)
         connection.sendall(json.dumps(payload, separators=(",", ":")).encode() + b"\n")
         with connection.makefile("rb") as reply:
-            raw = reply.readline(32768)
+            raw = reply.readline(131072)
             try:
                 data = json.loads(raw)
             except ValueError:
                 raise ValueError("Helper returned invalid or empty response") from None
     if isinstance(data, dict) and set(data) == {"error"} and isinstance(data["error"], str):
         raise ValueError(data["error"])
-    if not isinstance(data, dict) or set(data) - {"local", "cloud", "cloud_known", "rclone_recovery", "maintenance", "rclone_remotes", "rclone_mode"}:
+    allowed_keys = {
+        "local", "cloud", "cloud_known", "rclone_recovery", "maintenance",
+        "rclone_remotes", "rclone_mode", "backup_status", "recovery_key",
+        "optimization", "wireless", "reboot", "shutdown", "encryption",
+        "baseline", "schedule", "lifecycle", "deleted", "imported", "synced",
+    }
+    if not isinstance(data, dict) or set(data) - allowed_keys:
         raise ValueError("Invalid helper reply")
     if "rclone_recovery" in data and data["rclone_recovery"] not in ("unconfigured", "verified", "failed"):
         raise ValueError("Invalid Rclone recovery state")
@@ -112,11 +121,21 @@ def run_job(job_id, path, payload):
         exit_code = 1
         data = {"error": str(error)}
     duration_ms = round((time.monotonic() - started) * 1000)
+    sensitive_actions = {
+        "backup-password", "backup-encryption-enable", "backup-password-rotate",
+        "recovery-key-export", "recovery-key-import", "recovery-key-sync", "rclone-save",
+    }
+    log_output = ""
+    if isinstance(data, dict):
+        if action in sensitive_actions and exit_code == 0:
+            log_output = json.dumps({"ok": True})
+        else:
+            log_output = json.dumps(data, ensure_ascii=False)
     try:
         cmdlog.record(
             action, cmd_desc, result["state"],
             exit_code=exit_code, duration_ms=duration_ms,
-            output=json.dumps(data, ensure_ascii=False) if isinstance(data, dict) else "",
+            output=log_output,
             job_id=job_id,
         )
     except OSError:
@@ -155,6 +174,18 @@ class Panel(HTTPServer):
         self.adguard_at = 0
         self.asf = None
         self.asf_at = -30
+        self.home_server_data = None
+        self.home_server_at = 0
+
+    def home_server_snapshot(self):
+        now = time.monotonic()
+        if self.adguard is None or now - self.adguard_at >= 5:
+            self.adguard = adguard_summary()
+            self.adguard_at = now
+        if self.home_server_data is None or now - self.home_server_at >= 15:
+            self.home_server_data = home_server.collect_home_server(self.adguard)
+            self.home_server_at = now
+        return self.home_server_data
 
     def resource_snapshot(self):
         now = time.monotonic()
@@ -170,7 +201,15 @@ class Panel(HTTPServer):
         if now - self.asf_at >= 30:
             self.asf = panel_summary() if self.snapshot["services"].get("asf.service") == "active" else None
             self.asf_at = now
-        return self.snapshot | {"activity": self.activity, "adguard": self.adguard, "asf": self.asf}
+        if self.home_server_data is None or now - self.home_server_at >= 15:
+            self.home_server_data = home_server.collect_home_server(self.adguard)
+            self.home_server_at = now
+        return self.snapshot | {
+            "activity": self.activity,
+            "adguard": self.adguard,
+            "asf": self.asf,
+            "home_server": self.home_server_data,
+        }
 
     def get_request(self):
         connection, address = super().get_request()
@@ -239,8 +278,8 @@ class Handler(BaseHTTPRequestHandler):
         length = self.headers.get_all("Content-Length") or []
         if (self.headers.get("Transfer-Encoding") is not None or
                 self.headers.get_all("Content-Type") != ["application/json"] or
-                len(length) != 1 or not re.fullmatch(r"[0-9]{1,4}", length[0]) or
-                not 0 < int(length[0]) <= 1024):
+                len(length) != 1 or not re.fullmatch(r"[0-9]{1,5}", length[0]) or
+                not 0 < int(length[0]) <= 65536):
             raise ValueError
         size = int(length[0])
         raw = self.rfile.read(size)
@@ -288,6 +327,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, inventory())
         if self.path == "/api/maintenance":
             return self.reply(200, maint.status())
+        if self.path == "/api/home-server":
+            return self.reply(200, self.server.panel.home_server_snapshot())
+        if self.path == "/api/backup/status":
+            return self.reply(200, backup_ops.backup_status())
+        if self.path == "/api/optimization":
+            return self.reply(200, optimization_ops.optimization_status())
         parsed = urlparse(self.path)
         if parsed.path == "/api/logs":
             params = parse_qs(parsed.query)

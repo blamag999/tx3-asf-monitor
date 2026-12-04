@@ -33,8 +33,10 @@ if (( ! fresh )); then
     conf=${TX3_RCLONE_CONF:-/etc/tx3-backup/rclone.conf}
     [[ -f $conf && ! -L $conf && -O $conf && $(stat -c '%a' "$conf") == 600 ]] ||
         { echo "Migrate rclone to a root-owned mode 600 configuration before upgrading backup" >&2; exit 1; }
-    "$aes_python" aes_archive.py check /etc/tx3-backup/passwords.json ||
-        { echo "Initialize or restore the encrypted backup registry before enabling backup" >&2; exit 1; }
+    if [[ -f /etc/tx3-backup/passwords.json ]]; then
+        "$aes_python" aes_archive.py check /etc/tx3-backup/passwords.json ||
+            { echo "Initialize or restore the encrypted backup registry before enabling backup" >&2; exit 1; }
+    fi
 fi
 queue_units=(tx3-backup-queue.service tx3-backup-queue.timer)
 if (( fresh )); then
@@ -46,7 +48,7 @@ if (( fresh )); then
         trap - EXIT
         if (( rc )); then
             rm -f -- /etc/systemd/system/tx3-backup.{service,timer} /etc/systemd/system/tx3-backup-queue.{service,timer}
-            rm -f -- /opt/tx3-backup/{backup.sh,registry.json,rclone-recovery.py,aes_archive.py}
+            rm -f -- /opt/tx3-backup/{backup.sh,registry.json,rclone-recovery.py,aes_archive.py,password_lifecycle.py,recovery_envelope.py}
             rmdir /opt/tx3-backup 2>/dev/null || true
             systemctl daemon-reload || true
         fi
@@ -56,7 +58,7 @@ if (( fresh )); then
     trap 'exit 130' INT
     trap 'exit 143' TERM
     mkdir -m 700 /opt/tx3-backup
-    install -m 644 registry.json rclone-recovery.py aes_archive.py /opt/tx3-backup/
+    install -m 644 registry.json rclone-recovery.py aes_archive.py password_lifecycle.py recovery_envelope.py /opt/tx3-backup/
     install -m 700 backup.sh /opt/tx3-backup/backup.sh
     install -m 644 systemd/tx3-backup.{service,timer} "${queue_units[@]/#/systemd/}" /etc/systemd/system/
     systemctl daemon-reload
@@ -81,7 +83,7 @@ if [[ -f /etc/systemd/system/tx3-backup-queue.timer ]]; then
     queue_was_installed=1
     if systemctl is-active --quiet tx3-backup-queue.timer; then queue_was_active=1; fi
 fi
-for helper in rclone-recovery.py aes_archive.py; do
+for helper in rclone-recovery.py aes_archive.py password_lifecycle.py recovery_envelope.py; do
     if [[ -e "/opt/tx3-backup/$helper" ]]; then
         cp -a "/opt/tx3-backup/$helper" "$old/"
     fi
@@ -120,7 +122,7 @@ rollback() {
             else
                 rm -f -- /opt/tx3-backup/registry.json || failed=1
             fi
-            for helper in rclone-recovery.py aes_archive.py; do
+            for helper in rclone-recovery.py aes_archive.py password_lifecycle.py recovery_envelope.py; do
                 if [[ -e "$old/$helper" ]]; then
                     cp -a --remove-destination "$old/$helper" /opt/tx3-backup/ || failed=1
                 else
@@ -152,7 +154,7 @@ if (( queue_was_active )); then systemctl stop tx3-backup-queue.timer; fi
 systemctl stop tx3-backup.timer
 [[ $(systemctl show -p ActiveState --value tx3-backup.service) =~ ^(inactive|failed)$ ]]
 replaced=1
-install -m 644 registry.json rclone-recovery.py aes_archive.py /opt/tx3-backup/
+install -m 644 registry.json rclone-recovery.py aes_archive.py password_lifecycle.py recovery_envelope.py /opt/tx3-backup/
 install -m 700 backup.sh /opt/tx3-backup/backup.sh
 install -m 644 systemd/tx3-backup.{service,timer} "${queue_units[@]/#/systemd/}" /etc/systemd/system/
 systemctl daemon-reload

@@ -252,7 +252,8 @@ function renderAsf(data, service) {
   el("asf-status").className = "badge " + (valid && bots.some(b => b.NowFarming) ? "good" : service === "failed" ? "bad" : "neutral");
   el("asf-cards").textContent = known ? bots.reduce((sum,b) => sum + b.remaining,0).toLocaleString(language) : "—";
   el("asf-queue").textContent = count === null ? "—" : count.toLocaleString(language);
-  el("asf-remaining").textContent = duration(eta);
+  const formattedEta = valid ? bots.map(b => b.TimeRemainingFormatted).find(Boolean) : null;
+  el("asf-remaining").textContent = formattedEta || duration(eta);
   el("asf-runtime").textContent = service === "active" ? duration((Date.now() - start) / 1000) : "—";
   const games = valid ? bots.flatMap(b => (b.CurrentGamesFarming || []).map(g => [
     g.GameName || String(g.AppID), Number.isInteger(g.CardsRemaining) ? g.CardsRemaining + " card" : "—"
@@ -422,8 +423,21 @@ el("login-form").addEventListener("submit", async event => {
     button.disabled = false;
   }
 });
+let refreshTimer = null;
+let refreshController = null;
+function startPolling() {
+  if (refreshTimer) return;
+  refreshTimer = setInterval(() => {
+    if (document.visibilityState !== "hidden" && csrf) refresh();
+  }, 5000);
+}
+function stopPolling() {
+  if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+  if (refreshController) { refreshController.abort(); refreshController = null; }
+}
 el("logout").addEventListener("click", async () => {
   try {
+    stopPolling();
     const response = await fetch("/api/logout", {method: "POST", headers: {"X-CSRF-Token": csrf}});
     if (!response.ok && response.status !== 401) throw new Error();
     setSession(null);
@@ -432,8 +446,15 @@ el("logout").addEventListener("click", async () => {
     showNotice("connection");
   }
 });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    stopPolling();
+  } else if (csrf) {
+    refresh();
+    startPolling();
+  }
+});
+startPolling();
 
 applyTheme();
 applyLanguage();

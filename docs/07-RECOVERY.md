@@ -239,3 +239,8 @@ root-only, cài lại unit/drop-in/firewall từ snapshot, kiểm unit, rồi kh
 lỗi, file cũ và trạng thái chạy trước đó được rollback. Sau restore phải kiểm
 DNS TCP/UDP, UI nội bộ, negative-client và reboot theo
 [AdGuard Home UAT](ADGUARD-HOME-UAT.md); script không merge hoặc deploy.
+
+## CP V8 Final Integration (panel-v1.6.0)
+- **Backup Encryption ON/OFF**: Toggle encryption in Control Panel -> Backup. First-time enable requires a user-chosen password (min 8 chars). Disabling encryption affects future backups only and preserves existing password generations.
+- **Recovery Key Envelope**: Export an authenticated encrypted `.tx3key.json` envelope protected by an independent Recovery Password, or sync it to cloud (`rclone`). Keep an offline copy of the Recovery Key and Recovery Password for fresh Armbian recovery.
+- **Cockpit / PCP Cleanup (Post-Acceptance)**: After verifying CP V8 on TX3, preview cleanup with `sudo /opt/tx3-recovery/recovery/cleanup-cockpit-pcp.sh --dry-run` before running `--apply --confirm`.

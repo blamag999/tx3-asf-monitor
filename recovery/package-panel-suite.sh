@@ -9,7 +9,7 @@ git -c tar.umask=0022 archive "$commit" control-panel/ | tar -x -C "$stage"
 mkdir "$stage/control-panel/suite"
 paths=(control-panel/ backup/ recovery/ monitor/ docs/07-RECOVERY.md)
 if [[ ${3:-} == --unified ]]; then
-    paths+=(tx3-install.sh extensions/home-server/ asf/systemd/ armbian/ssh/)
+    paths+=(tx3-install.sh extensions/home-server/ asf/systemd/ armbian/ssh/ optimization/tx3-cpufreq.sh optimization/tx3-journal-persistent.sh optimization/tx3-journal-nocow.sh optimization/tx3-radio.sh)
 fi
 git -c tar.umask=0022 archive "$commit" "${paths[@]}" |
     tar -x -C "$stage/control-panel/suite"

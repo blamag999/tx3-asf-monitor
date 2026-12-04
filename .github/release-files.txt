@@ -8,7 +8,9 @@ extensions/home-server/tx3-management-firewall.service
 backup/README.md
 backup/backup.sh
 backup/install.sh
+backup/password_lifecycle.py
 backup/rclone-recovery.py
+backup/recovery_envelope.py
 backup/registry.json
 backup/systemd/tx3-backup-queue.service
 backup/systemd/tx3-backup-queue.timer
@@ -18,6 +20,7 @@ backup/tests/mock.py
 backup/tests/test_backup.py
 backup/tests/test_rclone_recovery.py
 backup/tests/test_registry_and_zip.py
+control-panel/CP-MODULAR-01-DESIGN.md
 control-panel/PLAN.md
 control-panel/README.md
 control-panel/SYSTEM-CHECK.md
@@ -27,11 +30,14 @@ control-panel/adguard.py
 control-panel/adguard_toggle.py
 control-panel/admin.py
 control-panel/asf_summary.py
+control-panel/backup_ops.py
 control-panel/cmdlog.py
 control-panel/configure.py
 control-panel/helper.py
+control-panel/home_server.py
 control-panel/install.sh
 control-panel/maintenance.py
+control-panel/optimization_ops.py
 control-panel/resources.py
 control-panel/server.py
 control-panel/static/admin.js
@@ -48,6 +54,7 @@ control-panel/tests/test_adguard.py
 control-panel/tests/test_admin.py
 control-panel/tests/test_cmdlog.py
 control-panel/tests/test_core.py
+control-panel/tests/test_cp_v8_integration.py
 control-panel/tests/test_maintenance.py
 control-panel/tests/test_resources.py
 control-panel/tests/test_update.py
@@ -85,8 +92,13 @@ monitor/systemd/tx3-asf-monitor.timer
 monitor/tests/ingestion.js
 monitor/tests/test_collector.py
 monitor/uninstall.sh
+optimization/tx3-cpufreq.sh
+optimization/tx3-journal-nocow.sh
+optimization/tx3-journal-persistent.sh
+optimization/tx3-radio.sh
 recovery/VERSION
 recovery/apply.sh
+recovery/cleanup-cockpit-pcp.sh
 recovery/install-suite.sh
 recovery/inventory.sh
 recovery/package-panel-suite.sh
@@ -94,6 +106,7 @@ recovery/recover.sh
 recovery/restore-adguard.sh
 recovery/restore-data.py
 recovery/stage.py
+recovery/tests/test_cleanup_cockpit_pcp.py
 recovery/tests/test_install_suite.py
 recovery/tests/test_restore_adguard.py
 recovery/tests/test_stage_and_restore.py
