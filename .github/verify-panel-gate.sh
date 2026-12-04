@@ -15,7 +15,13 @@ CREDS_DIR="$WORK/creds"
 mkdir -p "$SHIM_BIN" "$STATE_DIR" "$CREDS_DIR" "$WORK/unpack"
 
 cleanup_gate() {
+    rc=$?
     set +e
+    if (( rc )); then
+        echo "=== gate failed rc=$rc; panel log ==="; cat "$STATE_DIR/panel.log" 2>&1 | tail -40
+        ls -la /run/tx3-panel-helper.sock "$STATE_DIR" 2>&1
+        journalctl -n 0 >/dev/null 2>&1
+    fi
     if [[ -f "$STATE_DIR/panel.pid" ]]; then
         kill "$(cat "$STATE_DIR/panel.pid")" 2>/dev/null || true
     fi
