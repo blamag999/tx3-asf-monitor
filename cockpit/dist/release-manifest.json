@@ -3,7 +3,7 @@
   "version": "cockpit-v1.0.0",
   "cockpit_target": "337",
   "patternfly_target": "6.1.0",
-  "built_at": "2026-12-04T05:00:58.309Z",
+  "built_at": "2026-12-04T05:02:24.654Z",
   "packages": {
     "cockpit-compact-overview": {
       "cockpit_requires": "337",
@@ -27,7 +27,7 @@
         },
         {
           "path": "cockpit/dist/cockpit-compact-overview/manifest.json",
-          "sha256": "28e2b086d2465f7b5a486b5be75183b4dd23b054d36da6cf1cfa9faa38dbd5ac"
+          "sha256": "60a2677e2405801241d77b6ba61b78a781de622e5fd3b57af6e050a6465f8303"
         }
       ]
     },
@@ -49,7 +49,7 @@
         },
         {
           "path": "cockpit/dist/cockpit-home-server/manifest.json",
-          "sha256": "955133ecc3ded3f17d7c77ffa45bcb631449256e2bfcd4496342353c917f2264"
+          "sha256": "ec715d517f0136ae54123f7158069ba3c98ef02b5bc0de50815f7188755ee888"
         }
       ]
     },
@@ -71,7 +71,7 @@
         },
         {
           "path": "cockpit/dist/cockpit-backup/manifest.json",
-          "sha256": "457ebbfd17e0de73cfdb852193c50b8bca9590df244a72ef1aa284911a9b60ab"
+          "sha256": "2eb89fa0772e82d3ac174c8f08966078d77a9f9101ef1a5699be5ea419c06e76"
         }
       ]
     },
@@ -93,7 +93,7 @@
         },
         {
           "path": "cockpit/dist/cockpit-optimization/manifest.json",
-          "sha256": "065b42003ec979581aae07f24c9f4bc1d6cef56d364b023ca97f4f3d9f2d143d"
+          "sha256": "1dbabc08febb2409bb98fc60ed5f462fa1adea894fd9fb02eba1159e424e034c"
         }
       ]
     },
@@ -115,7 +115,7 @@
         },
         {
           "path": "cockpit/dist/cockpit-maintenance/manifest.json",
-          "sha256": "4dd132fc8a8d117e1288096c3af88ebed15b4d9bd2e1553ff89772c1dc6ddf93"
+          "sha256": "e89f9296f03503cb4808b7e53ae3347f77d5a8ddf7a25a334b2dc2658709761c"
         }
       ]
     }
@@ -187,7 +187,7 @@
     },
     {
       "path": "cockpit-compact-overview/manifest.json",
-      "sha256": "28e2b086d2465f7b5a486b5be75183b4dd23b054d36da6cf1cfa9faa38dbd5ac"
+      "sha256": "60a2677e2405801241d77b6ba61b78a781de622e5fd3b57af6e050a6465f8303"
     },
     {
       "path": "cockpit-home-server/index.css",
@@ -203,7 +203,7 @@
     },
     {
       "path": "cockpit-home-server/manifest.json",
-      "sha256": "955133ecc3ded3f17d7c77ffa45bcb631449256e2bfcd4496342353c917f2264"
+      "sha256": "ec715d517f0136ae54123f7158069ba3c98ef02b5bc0de50815f7188755ee888"
     },
     {
       "path": "cockpit-backup/index.css",
@@ -219,7 +219,7 @@
     },
     {
       "path": "cockpit-backup/manifest.json",
-      "sha256": "457ebbfd17e0de73cfdb852193c50b8bca9590df244a72ef1aa284911a9b60ab"
+      "sha256": "2eb89fa0772e82d3ac174c8f08966078d77a9f9101ef1a5699be5ea419c06e76"
     },
     {
       "path": "cockpit-optimization/index.css",
@@ -235,7 +235,7 @@
     },
     {
       "path": "cockpit-optimization/manifest.json",
-      "sha256": "065b42003ec979581aae07f24c9f4bc1d6cef56d364b023ca97f4f3d9f2d143d"
+      "sha256": "1dbabc08febb2409bb98fc60ed5f462fa1adea894fd9fb02eba1159e424e034c"
     },
     {
       "path": "cockpit-maintenance/index.css",
@@ -251,7 +251,7 @@
     },
     {
       "path": "cockpit-maintenance/manifest.json",
-      "sha256": "4dd132fc8a8d117e1288096c3af88ebed15b4d9bd2e1553ff89772c1dc6ddf93"
+      "sha256": "e89f9296f03503cb4808b7e53ae3347f77d5a8ddf7a25a334b2dc2658709761c"
     }
   ]
 }
