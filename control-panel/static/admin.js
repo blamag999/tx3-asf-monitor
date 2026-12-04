@@ -710,7 +710,7 @@ function switchSection(settings) {
   el("overview-tab").setAttribute("aria-pressed", String(!adminOpen));
   el("settings-nav").hidden = !csrf;
   el("reload-admin").hidden = selectedPage === "updates";
-  if (csrf && adminOpen && selectedPage === "updates") {
+  if (csrf && adminOpen && selectedPage === "maintenance") {
     if (!updateState) loadUpdates();
     loadAdmin();
   } else if (csrf && (adminOpen || !admin)) loadAdmin();

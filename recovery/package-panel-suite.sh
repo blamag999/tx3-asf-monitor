@@ -20,7 +20,7 @@ import sys
 import tarfile
 
 stage = Path(sys.argv[1])
-destination, commit = sys.argv[2:]
+destination, commit = sys.argv[2:4]
 timestamp = int(sys.argv[4])
 
 def normalize(info):
