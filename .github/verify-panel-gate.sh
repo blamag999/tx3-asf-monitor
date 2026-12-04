@@ -1,5 +1,6 @@
 #!/bin/bash
 set -Eeuo pipefail
+set -x
 
 TARBALL=${1:?Usage: verify-panel-gate.sh <tarball> <tag>}
 TAG=${2:?Usage: verify-panel-gate.sh <tarball> <tag>}
