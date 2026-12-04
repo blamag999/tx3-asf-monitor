@@ -110,7 +110,7 @@ class TestCpV8Integration(unittest.TestCase):
         cmd2, _ = admin.validate({"action": "optimization-apply", "confirm": True, "args": {"id": "cpufreq"}})
         self.assertEqual(cmd2, [])
         with self.assertRaises(ValueError):
-            admin.validate({"action": "optimization-apply", "confirm": True, "args": {"id": "pcp"}})
+            admin.validate({"action": "optimization-apply", "confirm": True, "args": {"id": "unsupported"}})
         cmd3, _ = admin.validate({"action": "backup-status"})
         self.assertEqual(cmd3, [])
         cmd4, _ = admin.validate({"action": "optimization-status"})

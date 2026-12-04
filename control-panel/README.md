@@ -1,249 +1,37 @@
-# TX3 Control Panel Core
+# TX3 Control Panel
 
-Control Panel cung cấp giao diện quản trị và API JSON cho quản trị viên qua HTTPS. Backend dùng Python
-stdlib và chạy dưới user riêng `tx3-panel`. Core đã nghiệm thu trên TX3 ngày 02/12/2026. [Kết quả nghiệm thu](SYSTEM-CHECK.md#12-control-panel-core--tx3-02). Dashboard hiển thị CPU, RAM/swap/ZRAM, lưu trữ, phần cứng, nhiệt độ, Mạng/Tailscale và dịch vụ bằng tiếng Việt hoặc tiếng Anh.
+Đăng nhập qua HTTPS bằng tài khoản Armbian đang hoạt động thuộc nhóm `sudo`. Panel chạy dưới user `tx3-panel`; helper systemd xử lý thao tác đặc quyền. Mật khẩu backup và Recovery Password quản lý riêng với PAM.
 
-## Quyền truy cập
+## Truy cập
 
-- HTTP tại `127.0.0.1:8780` dùng để kiểm tra tình trạng dịch vụ và làm upstream cho Tailscale Serve. Người dùng đăng nhập qua HTTPS LAN hoặc Tailscale Serve đã cấu hình. HTTPS LAN lắng nghe cổng `443` và `9443`, chuyển hướng HTTP `80 → 443` và chỉ nhận kết nối từ cùng subnet.
-- Đăng nhập bằng tên người dùng và mật khẩu Armbian. PAM áp dụng chính sách
-  `login` của hệ thống. Tài khoản cần thuộc nhóm `sudo` và đáp ứng chính sách
-  tài khoản tương tác. Panel giới hạn tốc độ thử đăng nhập. Phiên gắn với tên
-  người dùng, tồn tại tối đa 30 phút và dùng cookie Secure, HttpOnly,
-  SameSite=Strict. Các POST kiểm tra Host và Origin. POST sau khi đăng nhập
-  cũng yêu cầu token CSRF. Helper kiểm tra lại quyền trước thao tác quản trị.
-- Helper root chỉ chạy khi có yêu cầu qua Unix socket. Nó kiểm tra UID của bên kết nối và xác minh lại từng thao tác theo allowlist. API trả trạng thái job hoặc kết quả đã lọc. Job và session lưu trong RAM. Journal
-  của panel ghi trạng thái đăng nhập và job, không ghi khóa hay token.
+- Dùng HTTPS LAN đã cấu hình hoặc Tailscale Serve. HTTP loopback `127.0.0.1:8780` dùng kiểm tra tình trạng và làm upstream cho Tailscale Serve.
+- Cấu hình HTTPS LAN trên IP thực của TX3, ví dụ:
+  ```bash
+  sudo /usr/bin/python3 -B /opt/tx3-panel/configure.py lan 192.168.31.11
+  ```
+  Cài CA công khai `/etc/tx3-panel-lan/ca.crt` trên máy truy cập và mở địa chỉ HTTPS đã cấu hình. Giữ khóa CA trên TX3.
 
-## Kiểm thử
+## Ba tab
 
-```bash
-python3 -B -m unittest discover -s control-panel/tests -v
-```
-
-## Cài hoặc cập nhật trên TX3
-
-Chạy từ gốc checkout hoặc thư mục vừa giải nén. Bộ cài dùng tài khoản và
-credential hiện hữu nếu đã có, lưu bản sao ứng dụng và unit trước khi thay,
-rồi thử truy cập dashboard. Nếu lỗi, bộ cài khôi phục bản trước.
-
-```bash
-(
-  set -e
-  python3 -B -m unittest discover -s control-panel/tests -v
-  sudo bash control-panel/install.sh
-)
-```
-
-Sau khi bật service, đợi API lắng nghe. Kiểm tra bằng
-`curl --noproxy '*' -i http://127.0.0.1:8780/api/session`. HTTP 401 xác nhận API
-đã nhận yêu cầu chưa đăng nhập.
-
-Trình cài đặt kiểm tra PAM và yêu cầu ít nhất một tài khoản quản trị đủ điều
-kiện. Tệp khóa Panel từ phiên bản cũ chỉ phục vụ rollback và tiếp tục được bảo
-vệ bằng quyền root 0600. Mật khẩu sao lưu và Recovery Password dùng riêng.
-
-## HTTPS nội bộ
-
-Bật HTTPS với IPv4 đang gán cho TX3. Ví dụ với địa chỉ LAN
-`192.168.50.10`:
-
-```bash
-sudo /usr/bin/python3 -B /opt/tx3-panel/configure.py lan 192.168.50.10
-sudo cat /etc/tx3-panel-lan/ca.crt > "$HOME/tx3-panel-lan-ca.crt"
-```
-
-Cài chứng chỉ công khai `tx3-panel-lan-ca.crt` vào kho CA trên thiết bị
-truy cập, rồi mở `https://192.168.50.10:9443/`. Trên Samsung, tìm **Cài
-chứng chỉ CA** trong **Bảo mật và quyền riêng tư**. Chỉ chép tệp CA công
-khai. Khóa ký CA nằm trên TX3. Nếu IP LAN đổi, chạy lại lệnh `lan` với
-IP mới để cấp lại chứng chỉ máy chủ bằng cùng CA. Nếu muốn tắt HTTPS LAN,
-chạy `sudo /usr/bin/python3 -B /opt/tx3-panel/configure.py disable-lan`.
-
-## Dashboard
-
-Mở địa chỉ HTTPS đã cấu hình và đăng nhập bằng tài khoản Armbian. Dashboard có bốn thẻ tài nguyên và lịch systemd theo múi giờ TX3. Trạng thái Đã lưu dựa vào lần chạy backup gần nhất mà systemd ghi nhận là thành công. Danh sách archive tải khi mở rộng. Dọn dẹp và kiểm tra cập nhật nằm trong Cài đặt. Settings chứa các thay đổi hệ thống. Chọn sáng/tối trên thanh đầu trang. Tùy chọn lưu trong trình duyệt. Trang tự lấy số liệu mỗi 5 giây khi tab
-đang hiển thị. CPU cần hai mẫu để tính mức sử dụng. Khi cảm biến hoặc ZRAM
-không có dữ liệu, giao diện hiển thị dấu gạch hoặc trạng thái chưa có dữ liệu.
-
-Trên TX3, đối chiếu tổng RAM và swap với `free -b`, phân vùng gốc với
-`df -B1 /`, IP với `ip address` và trạng thái dịch vụ với `systemctl
-is-active`. Tải CPU và bộ nhớ có thể thay đổi giữa hai lần đo. Kiểm tra bố
-cục và đăng nhập/đăng xuất trên điện thoại và desktop.
-
-## Cài đặt
-
-| Mục | Thao tác |
+| Tab | Nội dung |
 |---|---|
-| Hệ thống | Xem và đổi hostname, timezone, NTP, có hộp thoại xác nhận. |
-| Dịch vụ | Xem inventory systemd, trạng thái active/enabled, điều khiển ASF và timer Monitor bằng công tắc chạy/dừng và tự khởi động độc lập. |
-| Sao lưu | Xem lịch, liệt kê archive local/cloud (`.zip` và `.tar.gz` cũ), chạy backup, sync và verify. |
-| Bảo trì & Nhật ký | Công tắc bảo trì tự động (04:00 hằng ngày), đo dung lượng tạm/cache/journal, kiểm tra/dọn ngay, xem/lọc/tải nhật ký lệnh đã redaction. |
+| Tổng quan | CPU, RAM, đĩa, nhiệt độ, ASF, AdGuard Home và Tailscale |
+| Hệ thống | Hostname, múi giờ/NTP, radio, tối ưu và dịch vụ. Menu trên cùng có thao tác nguồn. |
+| Bảo trì | Sao lưu, Rclone, mã hóa, Recovery Key, lịch bảo trì, cập nhật và nhật ký |
 
-Các thay đổi đang chờ kiểm chứng trên TX3 gồm rollback cấu hình mạng,
-mount/unmount, thay governor, locale, reboot/shutdown và chỉnh chu kỳ
-Monitor. Tác vụ quản lý SSH/firewall, tìm kiếm toàn bộ kho APT, tải archive
-qua web và các thay đổi sâu của Tailscale cũng chưa có trong bản này.
-Kiểm tra smoke qua Android và desktop, hệ thống dịch vụ, thao tác backup verify,
-mô phỏng APT, đo RAM lúc chạy và lặp lại cài đặt trước khi nghiệm thu release.
+**Làm mới** lấy dữ liệu của tab đang mở. Các tác vụ quản trị dài hiển thị tiến độ ở cuối màn hình.
 
-Để gỡ ứng dụng và unit panel, dùng `sudo bash control-panel/install.sh
-uninstall --confirm`. Giữ lại credential để có thể cài lại cùng khóa.
+## Tối ưu hệ thống
 
-## Cập nhật từ GitHub Releases
+Trong **Hệ thống**, kiểm tra trạng thái CPU Frequency, Persistent Journal và Journal NoCoW trước khi áp dụng. Dùng menu của mục tương ứng để rollback thay đổi do Panel quản lý. Khi đổi trạng thái Wi-Fi hoặc Bluetooth, dùng SSH qua Ethernet hoặc console nếu phiên hiện tại có thể bị ngắt.
 
-Trong **Cài đặt → Cập nhật**, bấm **Kiểm tra**. Để cài từ giao diện,
-TX3 cần một khóa công khai tin cậy tại `/etc/tx3-panel-release.pub`.
-Khóa này do root cài một lần. Khi cài bản mới, panel có thể khởi động lại
-và yêu cầu đăng nhập lại. Bấm **Kiểm tra** để xem phiên bản đã cài và trạng
-thái lượt cập nhật. Log của trình cài nằm ở
-`sudo journalctl -u tx3-panel-online-update.service --no-pager`.
-
-### Thiết lập khóa lần đầu
-
-Trên máy người phát hành, tạo khóa nếu chưa có:
+## Kiểm tra qua SSH
 
 ```bash
-umask 077
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out tx3-panel-release.key
-openssl pkey -in tx3-panel-release.key -pubout -out tx3-panel-release.pub
+systemctl is-active tx3-panel.service tx3-panel-helper.socket
+curl --noproxy '*' -fsS http://127.0.0.1:8780/
+cat /opt/tx3-panel/VERSION
+sudo journalctl -u tx3-panel.service -n 30 --no-pager
 ```
 
-Chép **chỉ khóa công khai** lên TX3. Trên TX3, cài khóa đó:
-
-```bash
-sudo install -o root -g root -m 644 "$HOME/tx3-panel-release.pub" /etc/tx3-panel-release.pub
-```
-
-### Tự động phát hành bằng GitHub Actions
-
-Workflow **Publish TX3 Control Panel** chỉ chạy khi owner chọn Run workflow trên `main`. `run_tests` mặc định false; chỉ bật khi yêu cầu kiểm thử. GitHub tạo gói, ký, xác minh và phát hành Release tại đúng commit.
-Workflow không sửa Release đã tồn tại. Commit không đổi phiên bản sẽ không
-phát hành. Có thể chạy thủ công trên `main` qua **Actions → Publish TX3
-Control Panel → Run workflow**.
-
-Thiết lập một lần từ nơi quản lý khóa đã cài public key tương ứng trên TX3.
-Ví dụ, trên Termux đã đăng nhập GitHub CLI:
-
-```bash
-(
-  set -euo pipefail
-  repo=blamag999/tx3-asf-monitor
-  keys="$HOME/.tx3-release"
-  fingerprint=$(openssl pkey -pubin -in "$keys/tx3-panel-release.pub" -outform DER | sha256sum)
-  gh secret set TX3_PANEL_SIGNING_KEY --repo "$repo" < "$keys/private.pem"
-  gh variable set TX3_PANEL_SIGNING_KEY_SHA256 --repo "$repo" --body "${fingerprint%% *}"
-)
-```
-
-GitHub Secrets giữ khóa riêng để ký trên runner. Biến SHA-256 là dấu vân tay
-công khai của khóa TX3 tin cậy. Nếu không muốn lưu khóa riêng trong GitHub,
-dùng quy trình ký thủ công bên dưới. Không cần PAT để workflow xuất bản.
-Sau khi Release xuất hiện, TX3 vẫn chỉ cài khi owner bấm **Cài bản mới**.
-
-### Tạo bản phát hành
-
-1. Cập nhật `control-panel/VERSION` thành một tag lớn hơn bản đã cài, ví dụ
-   `panel-v1.1.1`, rồi commit. Tạo tag đúng commit đó.
-2. Từ checkout trên máy tin cậy, tạo gói và ký. Khóa riêng có thể đặt ở
-   đường dẫn khác. Giữ khóa riêng ngoài repo và ngoài TX3.
-
-   ```bash
-   tag=panel-v1.1.1
-   asset="tx3-control-$tag.tar.gz"
-   git archive --format=tar.gz --output="$asset" "$tag" control-panel/
-   openssl dgst -sha256 -sign tx3-panel-release.key -out "$asset.sig" "$asset"
-   ```
-
-3. Trên repo public, publish GitHub Release ổn định cho tag đó, đặt là
-   **Latest release**, rồi đính kèm cả gói `.tar.gz` lẫn chữ ký `.tar.gz.sig`.
-   TX3 cần HTTPS tới GitHub và máy chủ tải asset của GitHub.
-4. Trên TX3 đã cài bản hỗ trợ online, mở **Cài đặt → Cập nhật → Kiểm tra**,
-   rồi chọn **Cài bản mới**. Trình cài xác minh chữ ký và phiên bản trước
-   khi chạy bộ cài có rollback.
-
-## API và nghiệm thu
-
-Mọi POST gửi Origin trùng với địa chỉ HTTPS đang truy cập. Login và tạo job dùng
-`Content-Type: application/json`. Sau login, giữ cookie nhận được và gửi
-`X-CSRF-Token` với giá trị `csrf` cho các POST tiếp theo.
-
-| Phương thức | Đường dẫn | Thao tác |
-|---|---|---|
-| POST | `/api/login` | Body `{"username":"<tên người dùng>","password":"<mật khẩu>"}`. Trả cookie, `username` và `csrf`. |
-| GET | `/api/updates` | Kiểm tra bản phát hành công khai và trạng thái cập nhật. |
-| GET | `/api/admin` | Inventory quản trị đã lọc, yêu cầu session. |
-| GET | `/api/resources` | Trả số liệu Linux, yêu cầu session. |
-| GET | `/api/session` | Trả tên người dùng và CSRF token của session hiện tại. |
-| POST | `/api/jobs` | Body `{"action":"journal-usage"}`. Trả HTTP 202 và `id`. |
-| GET | `/api/jobs/<id>` | Trả `running`, `succeeded` với dung lượng, hoặc `failed`. |
-| POST | `/api/logout` | Hủy session. |
-
-Nghiệm thu bằng một lượt login → job → đọc kết quả → logout qua HTTPS.
-Đối chiếu dung lượng với `sudo journalctl --disk-usage` trên TX3 và xác nhận
-tiến trình web chạy dưới user `tx3-panel`. Xem log qua
-`sudo journalctl -u tx3-panel.service --no-pager`.
-
-Để tắt bản thử, chạy
-`sudo systemctl disable --now tx3-panel.service && sudo systemctl stop tx3-panel-helper.socket`.
-
-### Cập nhật TX3 Suite qua Control Panel
-
-1. Trên Panel v1.1.5, vào **Cài đặt → Cập nhật**, kiểm tra và cài v1.2.0.
-2. Sau khi Panel chạy lại, mở lại mục cập nhật, kiểm tra và cài v1.2.1.
-   Bản này xác minh chữ ký Suite bằng khóa đã cài trên TX3, cập nhật Backup,
-   Monitor, Panel và đặt công cụ Recovery trong `/opt/tx3-recovery`.
-
-GitHub Latest giữ v1.2.0 để Panel cũ luôn cài được bản cầu nối. Từ v1.2.0,
-Panel kiểm tra v1.2.1 theo tag. Suite dùng cấu hình và dữ liệu đang có, kiểm
-tra baseline Backup trước khi thay file, và khôi phục file đã lưu nếu bước
-cài đặt hoặc kiểm tra dịch vụ thất bại. Khi cài Suite, Panel ghi trạng thái
-vào `/var/lib/tx3-panel-update/status.json` và log vào
-`journalctl -u tx3-panel-online-update.service`.
-
-### Cập nhật một lần lên v1.2.2
-
-Panel v1.1.5, v1.2.0 và v1.2.1 đều có thể vào **Cài đặt → Cập nhật** và
-cài trực tiếp v1.2.2. Gói đã ký dùng định dạng Panel mà updater cũ đọc
-được và chứa sẵn installer Suite. Cấu hình, state và baseline được giữ
-khi cập nhật. Tính năng lưu `rclone.conf` riêng chỉ upload sau khi remote
-`tx3recovery` được cấu hình và kiểm tra là thư mục Drive riêng.
-
-### Quay lại phiên bản trước
-
-Sau khi cài thành công phiên bản Panel mới hơn, mục **Cập nhật** hiện nút
-**Quay lại** và một dòng riêng hiển thị phiên bản đích nếu máy có snapshot từ lần nâng cấp.
-Thao tác yêu cầu xác nhận và sử dụng snapshot cục bộ của lần cài, giữ lại
-mã Panel, unit và các module Monitor được thay trong gói cập nhật.
-Installer lưu snapshot root-only tại `/var/backups/tx3-panel-install.*`.
-Quá trình khôi phục sử dụng cùng khóa và kiểm tra Panel sau khi khởi động.
-Nếu rollback lỗi, installer thử phục hồi trạng thái ngay trước lần rollback.
-
-Nếu trình duyệt không kết nối được nhưng SSH hoặc console vẫn hoạt động,
-chạy `sudo bash /opt/tx3-panel/install.sh --rollback` từ máy TX3. Tùy chọn
-này dùng đường dẫn snapshot do installer ghi, đồng thời giữ nguyên cấu hình
-và dữ liệu vận hành như hàng đợi, mật khẩu và backup. Phục hồi toàn bộ hệ
-thống dùng quy trình riêng trong [Recovery](../docs/07-RECOVERY.md).
-
-### Cập nhật bộ TX3
-
-Từ v1.5.0 (hiển thị 1.5), mỗi bản phát hành Panel có một gói suite có chữ ký.
-Installer so sánh mã băm của từng nhóm runtime với manifest đã cài. Máy chưa
-có manifest cài đầy đủ lần đầu. Những lần sau chỉ chạy installer cho nhóm có
-thay đổi và các nhóm dùng chung mã, đồng thời cập nhật phiên bản suite.
-Nút **Cập nhật** dùng gói này cho Panel, Monitor, Backup và Recovery,
-cùng các công cụ Home Server do TX3 quản lý nếu đã cài. Installer lưu
-snapshot cục bộ cho các nhóm bị thay đổi và giữ trạng thái timer. **Quay lại** dùng snapshot của
-cả bộ TX3 khi lần cài trước là cập nhật suite.
-
-Trước khi nâng cấp một Backup đang chạy, chuyển cấu hình rclone sang
-file root-owned 0600 và khởi tạo hoặc phục hồi registry AES theo
-[hướng dẫn Backup](../backup/README.md). Thiếu cấu hình hoặc registry
-hợp lệ sẽ chặn thay runtime Backup. Trên máy chưa cài Backup, suite
-chỉ stage timer cho đến khi người quản trị hoàn tất cấu hình.
-
-Mã firewall và SSH hardening đi kèm gói. Firewall đã có cấu hình
-tương thích sẽ được cập nhật file trên đĩa. Hệ thống chờ thao tác kích
-hoạt riêng đối với chính sách mạng mới và máy còn cấu hình legacy.
-Những thành phần chạy trên Apps Script, Sheets hay dịch vụ bên thứ ba
-thuộc quy trình cập nhật riêng.
+[Cài đặt, OTA và rollback](../docs/CENTRALIZED-UPDATE.md) · [Sao lưu](../backup/README.md)

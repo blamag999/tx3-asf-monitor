@@ -20,10 +20,7 @@ backup/tests/mock.py
 backup/tests/test_backup.py
 backup/tests/test_rclone_recovery.py
 backup/tests/test_registry_and_zip.py
-control-panel/CP-MODULAR-01-DESIGN.md
-control-panel/PLAN.md
 control-panel/README.md
-control-panel/SYSTEM-CHECK.md
 control-panel/VERSION
 control-panel/access.py
 control-panel/adguard.py
@@ -99,7 +96,6 @@ optimization/tx3-journal-persistent.sh
 optimization/tx3-radio.sh
 recovery/VERSION
 recovery/apply.sh
-recovery/cleanup-cockpit-pcp.sh
 recovery/install-suite.sh
 recovery/inventory.sh
 recovery/package-panel-suite.sh
@@ -107,7 +103,6 @@ recovery/recover.sh
 recovery/restore-adguard.sh
 recovery/restore-data.py
 recovery/stage.py
-recovery/tests/test_cleanup_cockpit_pcp.py
 recovery/tests/test_install_suite.py
 recovery/tests/test_restore_adguard.py
 recovery/tests/test_stage_and_restore.py

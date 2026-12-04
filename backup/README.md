@@ -1,5 +1,5 @@
 # Backup
-Bản hardening tạo ZIP WinZip AES-256 AE-2, Deflate mức 3, một luồng. Lịch ngày 1 lúc 03:00, Persistent=true. Retention giữ hai bản AES local, ba bản AES cloud và baseline được ghim nếu có. ZIP thường và Crypt/TAR được giữ nguyên để phục hồi. [Security plan](../docs/SECURITY-IMPLEMENTATION-PLAN.md)
+Backup gửi archive mới trực tiếp tới remote Drive chính. Khi bật mã hóa, archive dùng ZIP AES-256. Lịch ngày 1 lúc 03:00, Persistent=true. Retention giữ hai bản AES local, ba bản AES cloud và baseline được ghim nếu có. ZIP thường và Crypt/TAR được giữ nguyên để phục hồi.
 
 ## Cấu hình Rclone
 ### Tạo remote `gdrive` với máy Windows có browser
@@ -24,7 +24,7 @@ Crypt chỉ cần cho kho legacy; [hướng dẫn Crypt lịch sử](https://git
 
 ## Khởi tạo và đổi mật khẩu ZIP
 
-Chuẩn bị `/etc/tx3-backup/rclone.conf` dạng file riêng của root (0600). Cấu hình thêm remote `tx3recovery` trỏ thẳng vào một thư mục Drive riêng chỉ có chủ sở hữu. Giữ mật khẩu ZIP ngẫu nhiên đủ mạnh trong trình quản lý mật khẩu, tách khỏi Drive. Mật khẩu nhập qua terminal ẩn, tối thiểu 24 byte UTF-8. Từ checkout đã xác minh, với gói `python3-venv` đã cài:
+Chuẩn bị `/etc/tx3-backup/rclone.conf` dạng file riêng của root (0600). Cấu hình thêm remote `tx3recovery` trỏ thẳng vào một thư mục Drive riêng chỉ có chủ sở hữu. Giữ mật khẩu ZIP ngẫu nhiên đủ mạnh trong trình quản lý mật khẩu, tách khỏi Drive. Mật khẩu nhập qua terminal ẩn. Dùng mật khẩu mạnh, từ 8 đến 256 byte UTF-8. Từ checkout đã xác minh, với gói `python3-venv` đã cài:
 
 ```bash
 sudo install -d -m 700 /etc/tx3-backup /var/backups/tx3
@@ -52,4 +52,4 @@ Dùng Python của môi trường AES riêng do người dùng cài bằng `back
 - Thư mục local 0700, archive 0600. Giữ Drive riêng tư và bảo vệ cấu hình rclone, registry mật khẩu và dữ liệu giải nén. Từ panel-v1.6.2, đăng nhập Panel bằng tài khoản Armbian qua HTTPS. Mật khẩu sao lưu và Recovery Password được quản lý riêng.
 - Test từ root: `"$AES_PYTHON" -B -m unittest discover -s backup/tests -v`.
 
-[Recovery](../docs/07-RECOVERY.md) · [Evidence V2 lịch sử](../control-panel/SYSTEM-CHECK.md#11-backup-v2--tx3-01) · [Toàn văn hướng dẫn cũ](https://github.com/blamag999/tx3-asf-monitor/blob/0969292e4db4c7eb20998d66b4ef12ed618cd612/backup/README.md).
+[Phục hồi](../docs/07-RECOVERY.md)
