@@ -284,8 +284,13 @@ fi
 if [[ ${changed[recovery]+present} ]]; then
     install -d -m 755 /opt/tx3-recovery/{recovery,backup,docs,extensions/home-server,armbian/ssh}
     install -m 644 recovery/{recover.sh,inventory.sh,stage.py,apply.sh,restore-data.py,restore-adguard.sh,install-suite.sh} /opt/tx3-recovery/recovery/
-    install -m 755 recovery/cleanup-cockpit-pcp.sh /opt/tx3-recovery/recovery/
-    install -m 644 backup/{registry.json,rclone-recovery.py,aes-install.sh,aes_archive.py,aes-requirements.txt,password_lifecycle.py,recovery_envelope.py} /opt/tx3-recovery/backup/
+    if [[ -f recovery/cleanup-cockpit-pcp.sh ]]; then
+        install -m 755 recovery/cleanup-cockpit-pcp.sh /opt/tx3-recovery/recovery/
+    fi
+    install -m 644 backup/{registry.json,rclone-recovery.py,aes-install.sh,aes_archive.py,aes-requirements.txt} /opt/tx3-recovery/backup/
+    for bf in backup/password_lifecycle.py backup/recovery_envelope.py; do
+        if [[ -f "$bf" ]]; then install -m 644 "$bf" /opt/tx3-recovery/backup/; fi
+    done
     install -m 644 docs/07-RECOVERY.md /opt/tx3-recovery/docs/
     install -m 644 extensions/home-server/{firewall.sh,install-lan.sh,stop-lan.sh,notify.py,status.py,lan_tools.py,tx3-adguard-firewall.service,tx3-management-firewall.service} /opt/tx3-recovery/extensions/home-server/
     install -d -m 755 /opt/tx3-recovery/extensions/home-server/AdGuardHome.service.d
