@@ -140,7 +140,10 @@ const tr = key => t("admin:" + key);
 let selectedPage = "overview";
 let admin, maintState, backupState, optimization, rcloneState, updateState, updateRequest, updateError;
 let logState, logErrorsOnly = false, logsPending = false;
-let pageRequest, task, dockTimer, openMenu, modalSubmit;
+let task, dockTimer, openMenu, modalSubmit, prefetchTimer;
+const pageRequests = new Map();
+const pageLoadedAt = new Map();
+const pageCacheMs = 30000;
 let firstPassword = false;
 let recoveryFailed = false;
 const remoteTests = new Map();
@@ -577,7 +580,8 @@ async function pollJob(entry) {
       return;
     }
     finishTask(entry, "success", entry.action.startsWith("update-") ? tr("queued") : tr("done"));
-    await refreshPage(true);
+    pageLoadedAt.clear();
+    await refreshPage({force: true, afterMutation: true});
     if (el("command-log-details").open) loadLogs();
   } catch {
     markUnknown(entry);
@@ -645,7 +649,7 @@ el("task-dismiss").addEventListener("click", () => {
 });
 el("task-recheck").addEventListener("click", async () => {
   if (task?.id) return pollJob(task);
-  await refreshPage(true);
+  await refreshPage({force: true});
   if (task?.unknown) feedback("warning", tr("disconnected"), true);
 });
 document.addEventListener("visibilitychange", () => {
@@ -675,8 +679,8 @@ function formatDate(value) {
   return Number.isFinite(date.valueOf()) ? date.toLocaleString(language === "vi" ? "vi-VN" : "en") : "—";
 }
 
-function renderSystem() {
-  if (admin) {
+function renderSystem(renderSettings = true) {
+  if (admin && renderSettings) {
     el("admin-system").replaceChildren(
       controlForm("hostname", admin.hostname || current?.hostname, value => runAction("hostname", {value}, tr("hostname"), true)),
       controlForm("timezone", admin.time?.Timezone, value => runAction("timezone", {value}, tr("timezone"), true)),
@@ -684,7 +688,7 @@ function renderSystem() {
         value => runAction("ntp", {value}, tr("ntp"), true))
     );
     const rows = admin.units.filter(unit => unit.managed).map(unit => {
-      const name = unit.unit === "asf.service" ? "ArchiSteamFarm" : "ASF Monitor";
+      const name = serviceName(unit.unit);
       const label = node("strong", name);
       label.title = unit.unit;
       const service = operation => runAction("service", {unit: unit.unit, operation}, tr(operation) + " · " + name, true);
@@ -889,6 +893,7 @@ function passwordFields(confirmPassword) {
 function renderEncryption() {
   const lifecycle = backupState?.lifecycle;
   const target = el("admin-encryption");
+  if (firstPassword && !lifecycle?.encryption_enabled && target.querySelector("form")) return;
   target.replaceChildren(actionGroup(toggle("backup-encryption", tr("backupEncryption"), lifecycle?.encryption_enabled ?? null, enabled => {
     if (!enabled) return runAction("backup-encryption-disable", null, tr("backupEncryption"), true, true, tr("encryptionWarning"));
     if (lifecycle.has_registry) return startJob("backup-encryption-enable", {}, tr("backupEncryption"), true);
@@ -1005,45 +1010,85 @@ function renderActivePage() {
   }
 }
 
-async function refreshPage(afterMutation = false) {
-  if (afterMutation && pageRequest) await pageRequest;
-  if (pageRequest || !csrf || document.hidden) return;
-  const page = selectedPage;
-  const session = csrf;
+function updateRefreshButton() {
+  const busy = pageRequests.has(selectedPage);
   const button = el("refresh");
-  button.disabled = true;
-  button.setAttribute("aria-busy", "true");
-  pageRequest = (async () => {
+  button.disabled = busy;
+  button.setAttribute("aria-busy", String(busy));
+}
+
+function schedulePrefetch() {
+  clearTimeout(prefetchTimer);
+  const session = csrf;
+  prefetchTimer = setTimeout(async () => {
+    if (!session || csrf !== session || document.hidden || task || pageRequests.size) return;
+    for (const page of ["system", "maintenance"]) {
+      if (csrf !== session || document.hidden || task || pageRequests.size) return;
+      if (page !== selectedPage && !pageLoadedAt.has(page)) await refreshPage({page, background: true});
+    }
+  }, 700);
+}
+
+async function refreshPage({page = selectedPage, force = false, background = false, afterMutation = false} = {}) {
+  const session = csrf;
+  const pending = pageRequests.get(page);
+  if (pending && afterMutation) await pending;
+  if (csrf !== session || !session || document.hidden || pageRequests.has(page)) return;
+  if (page !== "overview" && !force && Date.now() - (pageLoadedAt.get(page) || 0) < pageCacheMs) {
+    if (page === "maintenance" && !background && !updateState) loadUpdates();
+    return;
+  }
+  const request = (async () => {
     if (page === "overview") return refresh();
-    const map = page === "system"
-      ? {admin: "/api/admin", optimization: "/api/optimization"}
-      : {maintenance: "/api/maintenance", backup: "/api/backup/status", remotes: "/api/backup/remotes"};
-    const [results] = await Promise.all([
-      Promise.allSettled(Object.values(map).map(readPanel)),
-      page === "maintenance" ? loadUpdates() : undefined
-    ]);
-    if (csrf !== session || selectedPage !== page) return;
-    const data = Object.fromEntries(Object.keys(map).map((key, i) => [key,
-      results[i].status === "fulfilled" ? results[i].value : null]));
-    if (page === "system") {
-      admin = data.admin;
-      optimization = data.optimization;
+    const reads = page === "system" ? [
+      ["/api/admin", data => { admin = data; }, () => renderSystem()],
+      ["/api/optimization", data => { optimization = data; }, () => renderSystem(false)]
+    ] : [
+      ["/api/backup/status", data => { backupState = data; }, () => {
+        renderBackups(); renderEncryption(); renderRecovery(); renderRclone();
+      }],
+      ["/api/maintenance", data => { maintState = data; }, renderMaintenance],
+      ["/api/backup/remotes", data => { rcloneState = data; }, renderRclone]
+    ];
+    async function read([path, store, render]) {
+      try {
+        const data = await readPanel(path);
+        if (csrf !== session) return false;
+        store(data);
+        if (selectedPage === page) render();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    let results;
+    if (background) {
+      results = [];
+      for (const item of reads) {
+        if (document.hidden || csrf !== session || task ||
+            (page !== selectedPage && pageRequests.has(selectedPage))) return;
+        results.push(await read(item));
+      }
     } else {
-      maintState = data.maintenance;
-      backupState = data.backup;
-      rcloneState = data.remotes;
+      results = await Promise.all(reads.map(read));
+    }
+    if (csrf !== session) return;
+    if (results.every(Boolean)) pageLoadedAt.set(page, Date.now());
+    if (selectedPage !== page) return;
+    if (page === "maintenance") {
+      if (!updateState) loadUpdates();
       if (el("command-log-details").open) loadLogs();
     }
-    renderActivePage();
-    if (results.some(result => result.status === "rejected") && el("task-dock").hidden) feedback("warning", tr("available"));
+    if (!results.every(Boolean) && el("task-dock").hidden) feedback("warning", tr("available"));
   })();
+  pageRequests.set(page, request);
+  updateRefreshButton();
   try {
-    await pageRequest;
+    await request;
   } finally {
-    pageRequest = null;
-    button.disabled = false;
-    button.setAttribute("aria-busy", "false");
-    if (csrf && selectedPage !== page) refreshPage();
+    if (pageRequests.get(page) === request) pageRequests.delete(page);
+    updateRefreshButton();
+    if (!background && csrf === session) schedulePrefetch();
   }
 }
 
@@ -1057,23 +1102,25 @@ function switchPage(page) {
   el("maintenance-cards").hidden = page !== "maintenance";
   el("command-log-details").hidden = page !== "maintenance";
   el("page-header").hidden = !csrf;
+  el("page-tools").hidden = !csrf;
   el("sections").hidden = !csrf;
   document.body.classList.toggle("authenticated", Boolean(csrf));
   el("overview-tab").setAttribute("aria-pressed", String(page === "overview"));
   document.querySelectorAll("[data-page]").forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.page === page)));
   const menu = el("page-menu");
   menu.replaceChildren();
-  if (page === "system") menu.append(actionMenu([
+  if (csrf) menu.append(actionMenu([
     [tr("reboot"), () => runAction("system-reboot", null, tr("reboot"), true, true)],
     [tr("shutdown"), () => runAction("system-shutdown", null, tr("shutdown"), true, true)]
   ]));
   renderActivePage();
-  if (csrf) refreshPage();
+  updateRefreshButton();
+  if (csrf) { refreshPage(); schedulePrefetch(); }
 }
 
 el("overview-tab").addEventListener("click", () => switchPage("overview"));
 document.querySelectorAll("[data-page]").forEach(btn => btn.addEventListener("click", () => switchPage(btn.dataset.page)));
-el("refresh").addEventListener("click", () => refreshPage());
+el("refresh").addEventListener("click", () => refreshPage({force: true}));
 document.addEventListener("panel-language", () => {
   const page = selectedPage;
   const label = el("page-menu").querySelector("button");
@@ -1090,6 +1137,9 @@ document.addEventListener("panel-session", () => {
     admin = maintState = optimization = backupState = rcloneState = updateState = logState = null;
     updateRequest = updateError = null;
     remoteTests.clear();
+    clearTimeout(prefetchTimer);
+    pageRequests.clear();
+    pageLoadedAt.clear();
     firstPassword = recoveryFailed = false;
     el("command-log-details").open = false;
   }

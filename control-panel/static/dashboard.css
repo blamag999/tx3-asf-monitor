@@ -336,9 +336,9 @@ body { background:radial-gradient(ellipse at 85% 0%,var(--raised),transparent 55
 .brand-logo { width:36px; height:36px; flex:none; }
 .brand { font-size:17px; white-space:nowrap; }
 .icon { stroke-width:1.75; }
-body.authenticated .bar { position:fixed; inset:0 auto auto 0; width:220px; height:64px; padding:12px 16px; background:var(--sidebar); border:0; }
-body.authenticated .bar .actions { position:fixed; top:12px; right:24px; z-index:21; }
-body.authenticated main { max-width:1720px; margin:0 0 0 220px; padding:60px 36px 76px; }
+body.authenticated .bar { position:sticky; top:0; min-height:64px; padding:10px 24px; background:var(--sidebar); }
+body.authenticated .bar > .actions { margin-left:auto; flex-wrap:nowrap; }
+body.authenticated main { max-width:1720px; margin:0 0 0 220px; padding:12px 36px 76px; }
 #sections { position:fixed; inset:64px auto 0 0; width:220px; background:var(--sidebar); display:flex; flex-direction:column; align-items:stretch; gap:5px; padding:12px 8px; margin:0; border:0; overflow-y:auto; }
 #sections button { justify-content:flex-start; gap:12px; min-height:44px; padding:10px 16px; font-size:14px; border:0; border-radius:8px; color:var(--text-secondary); box-shadow:none; }
 #sections button .icon { width:20px; height:20px; }
@@ -360,7 +360,7 @@ body.authenticated main { max-width:1720px; margin:0 0 0 220px; padding:60px 36p
 h1 { font-size:26px; font-weight:700; letter-spacing:0; }
 h2 { font-size:18px; font-weight:650; }
 h3 { font-size:15px; font-weight:600; }
-.page-header { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:64px; position:sticky; top:0; z-index:12; background:var(--bg); margin-bottom:16px; border-bottom:1px solid var(--border); }
+.page-header { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:48px; margin-bottom:16px; border-bottom:1px solid var(--border); }
 .page-tools { flex:none; display:flex; align-items:center; gap:8px; }
 #page-menu { width:38px; }
 #refresh { width:116px; }
@@ -370,13 +370,14 @@ html { scrollbar-gutter:stable; }
 @keyframes panel-spin { to { transform:rotate(360deg); } }
 @media(prefers-reduced-motion:reduce) { #refresh[aria-busy=true] svg { animation:none; } }
 .overview-summary { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px; }
-#system-cards { grid-template-columns:minmax(0,1fr); }
+#system-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media(max-width:1050px) { #system-cards { grid-template-columns:minmax(0,1fr); } }
 #maintenance-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
 #settings .admin-grid { gap:16px; align-items:start; }
 #settings .admin-card { min-width:0; background:var(--surface); padding:18px; }
 .admin-card h2 { margin:0 0 12px; }
 .admin-card p:not(:last-child), .admin-card .actions:not(:last-child) { margin-bottom:8px; }
-#admin-system form { grid-template-columns:10rem minmax(0,1fr) auto; max-width:620px; margin:0 0 8px; }
+#admin-system form { grid-template-columns:minmax(0,8rem) minmax(0,1fr) auto; max-width:620px; margin:0 0 8px; }
 #admin-system form label { grid-column:auto; }
 #admin-system input { min-width:0; width:100%; }
 #admin-system > .switch-row { max-width:620px; }
@@ -420,8 +421,13 @@ html { scrollbar-gutter:stable; }
 .release-notes { white-space:pre-wrap; overflow-wrap:anywhere; max-height:16rem; overflow:auto; }
 #notice { overflow-wrap:anywhere; }
 @media(max-width:767px) {
-  body.authenticated .bar { position:static; width:auto; height:auto; flex-wrap:wrap; padding:10px 12px; }
-  body.authenticated .bar .actions { position:static; }
+  body.authenticated .bar { min-height:48px; gap:6px; padding:6px 12px; }
+  body.authenticated .bar > .actions { gap:4px; }
+  body.authenticated .brand span, .refresh-label { display:none; }
+  #session-user { max-width:5rem; }
+  #refresh { width:32px; }
+  #page-menu { width:30px; }
+  #page-menu button { width:30px; }
   body.authenticated main { margin:0; padding:12px 12px 74px; }
   #sections { position:static; width:auto; flex-direction:row; flex-wrap:wrap; padding:0; gap:2px; margin-bottom:8px; background:transparent; }
   #sections button { gap:5px; padding:8px; }
@@ -435,3 +441,5 @@ html { scrollbar-gutter:stable; }
   #admin-system form { grid-template-columns:minmax(0,1fr) auto; }
   #admin-system form label { grid-column:1/-1; }
 }
+
+@media(max-width:350px) { #session-user { max-width:3rem; } }

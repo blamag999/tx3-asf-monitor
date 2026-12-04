@@ -4,6 +4,7 @@ const translations = {
   vi: {
     login: "Đăng nhập", logout: "Đăng xuất", username: "Tên người dùng", password: "Mật khẩu",
     asfCards:"Card còn lại", asfQueue:"Game chờ", asfRemaining:"Ước tính còn lại", asfRuntime:"Thời gian chạy ASF", asfCurrent:"Game đang farm", asfFarming:"Đang farm", asfPaused:"Tạm dừng", asfIdle:"Đang chờ", asfEmpty:"Không có game đang farm",
+    telemetrySchedule: "Lịch gửi số liệu TX3", backupSchedule: "Lịch sao lưu",
     overview: "Tổng quan", light: "Giao diện sáng", dark: "Giao diện tối", skip: "Đến nội dung", refresh: "Làm mới", memory: "Bộ nhớ",
     storage: "Lưu trữ", root: "Phân vùng gốc", system: "Thiết bị", uptime: "Thời gian hoạt động",
     details: "Chi tiết", status: "Trạng thái", total: "Tổng", uptimeShort: "Uptime", saved: "Đã lưu", running: "Đang chạy", unknown: "Chưa rõ",
@@ -26,6 +27,7 @@ const translations = {
   en: {
     login: "Sign in", logout: "Sign out", username: "Username", password: "Password",
     asfCards:"Cards left", asfQueue:"Queued games", asfRemaining:"Estimated remaining", asfRuntime:"ASF uptime", asfCurrent:"Farming now", asfFarming:"Farming", asfPaused:"Paused", asfIdle:"Idle", asfEmpty:"No games farming",
+    telemetrySchedule: "TX3 telemetry schedule", backupSchedule: "Backup schedule",
     overview: "Overview", light: "Light appearance", dark: "Dark appearance", skip: "Skip to content", refresh: "Refresh", memory: "Memory",
     storage: "Storage", root: "Root filesystem", system: "Device", uptime: "Uptime",
     details: "Details", status: "Status", total: "Total", uptimeShort: "Uptime", saved: "Saved", running: "Running", unknown: "Unknown",
@@ -47,7 +49,15 @@ const translations = {
   }
 };
 
-const serviceNames = {"asf.service": "ASF", "tx3-asf-monitor.timer": "Monitor", "tx3-backup.timer": "Backup"};
+function serviceName(unit) {
+  switch (unit) {
+    case "asf.service": return "ArchiSteamFarm";
+    case "tx3-asf-monitor.timer": return t("telemetrySchedule");
+    case "tx3-backup.timer": return t("backupSchedule");
+    case "AdGuardHome.service": return "AdGuard Home";
+    default: return unit;
+  }
+}
 const el = id => document.getElementById(id);
 let language = sessionStorage.getItem("tx3-language") === "en" ? "en" : "vi";
 let csrf = null;
@@ -149,7 +159,7 @@ function renderActivity(services, activity) {
     const row = document.createElement("tr");
     const service = document.createElement("th");
     service.scope = "row";
-    service.textContent = serviceNames[unit] || (unit === "AdGuardHome.service" ? "AdGuard Home" : unit);
+    service.textContent = serviceName(unit);
     const status = document.createElement("td");
     const label = document.createElement("span");
     label.className = "badge " + tone;

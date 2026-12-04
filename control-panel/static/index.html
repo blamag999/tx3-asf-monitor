@@ -19,6 +19,13 @@
     <button id="language" type="button" aria-label="English">EN</button>
     <span id="session-user" hidden></span>
     <button id="logout" type="button" data-text="logout" hidden>Đăng xuất</button>
+    <div id="page-tools" class="page-tools" hidden>
+        <button id="refresh" type="button" data-aria="refresh" data-tooltip="refresh">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          <span data-text="refresh" class="refresh-label">Làm mới</span>
+        </button>
+      <div id="page-menu"></div>
+    </div>
   </div>
 </header>
 <main id="main">
@@ -44,13 +51,6 @@
   </nav>
   <header id="page-header" class="page-header" hidden>
     <h1 id="page-title"></h1>
-    <div class="page-tools">
-        <button id="refresh" type="button">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-          <span data-text="refresh">Làm mới</span>
-        </button>
-      <div id="page-menu"></div>
-    </div>
   </header>
   <section id="dashboard" hidden>
     <div class="overview-summary">
