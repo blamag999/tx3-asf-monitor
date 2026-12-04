@@ -1,275 +1,179 @@
 #!/bin/bash
+# Run on a disposable Armbian systemd target with panel-v1.6.1 and LAN HTTPS
+# already configured. The legacy fixture password is entered at the prompt.
 set -Eeuo pipefail
+[[ $# == 3 && $3 == --disposable-armbian ]] ||
+    { echo "Usage: verify-panel-gate.sh TARBALL TAG --disposable-armbian" >&2; exit 2; }
+[[ $EUID == 0 && $(ps -p 1 -o comm=) == systemd && -r /etc/armbian-release ]] ||
+    { echo "Gate requires root and real systemd on a disposable Armbian target" >&2; exit 1; }
 
-TARBALL=${1:?Usage: verify-panel-gate.sh <tarball> <tag>}
-TAG=${2:?Usage: verify-panel-gate.sh <tarball> <tag>}
-REPO_DIR=$(pwd)
-
-[[ $EUID == 0 ]] || { echo "Run as root (sudo)" >&2; exit 1; }
-[[ -f "$TARBALL" ]] || { echo "Missing tarball: $TARBALL" >&2; exit 1; }
-
-WORK=$(mktemp -d /tmp/tx3-gate.XXXXXX)
-SHIM_BIN="$WORK/bin"
-STATE_DIR="$WORK/systemd-state"
-CREDS_DIR="$WORK/creds"
-mkdir -p "$SHIM_BIN" "$STATE_DIR" "$CREDS_DIR" "$WORK/unpack"
-
-cleanup_gate() {
-    rc=$?
-    set +e
-    if (( rc )); then
-        echo "=== gate failed rc=$rc; panel log ==="; cat "$STATE_DIR/panel.log" 2>&1 | tail -40; echo "=== diag ==="; cat "$STATE_DIR/diag.log" 2>&1 | tail -40
-        ls -la /run/tx3-panel-helper.sock "$STATE_DIR" 2>&1
-        journalctl -n 0 >/dev/null 2>&1
-    fi
-    if [[ -f "$STATE_DIR/panel.pid" ]]; then
-        kill "$(cat "$STATE_DIR/panel.pid")" 2>/dev/null || true
-    fi
-    if [[ -f "$STATE_DIR/helper.pid" ]]; then
-        kill "$(cat "$STATE_DIR/helper.pid")" 2>/dev/null || true
-    fi
-    rm -rf -- "$WORK"
-}
-trap cleanup_gate EXIT
-
-# 1. Unpack actual packaged artifact and verify all .py files are in install.sh
-tar -xzf "$TARBALL" -C "$WORK/unpack"
-PKG_CP="$WORK/unpack/control-panel"
-[[ -f "$PKG_CP/install.sh" && -f "$PKG_CP/suite/recovery/install-suite.sh" ]]
-python3 - "$PKG_CP" <<'PY'
+python3 -B - "$1" "$2" <<'PY'
+from contextlib import closing
+import getpass
+import http.client
+import json
 from pathlib import Path
+import secrets
+import shutil
+import ssl
+import subprocess
 import sys
-cp = Path(sys.argv[1])
-install_sh = (cp / "install.sh").read_text(encoding="utf-8")
-line = next((l for l in install_sh.splitlines() if 'install -m 644' in l and '"$stage/"' in l and 'VERSION' in l), "")
-missing = [p.name for p in sorted(cp.glob("*.py")) if p.name not in line]
-if missing:
-    raise SystemExit(f"Missing from install.sh: {missing}")
+import tempfile
+import time
+
+tarball, tag = sys.argv[1:]
+app = Path("/opt/tx3-panel")
+config = Path("/etc/tx3-panel/home-server.json")
+legacy = Path("/etc/tx3-panel/panel-password")
+lan = Path("/etc/tx3-panel-lan")
+address = json.loads((lan / "config.json").read_text())["interface"].split("/")[0]
+context = ssl.create_default_context(cafile=str(lan / "ca.crt"))
+origin = f"https://{address}:9443"
+
+
+def run(*args, **options):
+    return subprocess.run(args, check=True, **options)
+
+
+def request(method, path, expected, *, data=None, headers=None, tls=True):
+    connection = (http.client.HTTPSConnection(address, 9443, timeout=20, context=context) if tls
+                  else http.client.HTTPConnection("127.0.0.1", 8780, timeout=20))
+    request_headers = {"Origin": origin if tls else "http://127.0.0.1:8780", **(headers or {})}
+    if data is not None:
+        request_headers["Content-Type"] = "application/json"
+    with closing(connection):
+        connection.request(method, path, json.dumps(data) if data is not None else None, request_headers)
+        response = connection.getresponse()
+        if response.status != expected:
+            raise AssertionError(f"{method} {path} returned HTTP {response.status}, expected {expected}")
+        return json.load(response), response.getheader("Set-Cookie")
+
+
+def login(payload, username=None):
+    result, cookie = request("POST", "/api/login", 200, data=payload)
+    for flag in ("Secure", "HttpOnly", "SameSite=Strict"):
+        assert flag in cookie
+    if username:
+        assert result["username"] == username
+    return {"Cookie": cookie.split(";")[0], "X-CSRF-Token": result["csrf"]}
+
+
+def login_legacy():
+    headers = login({"password": legacy_password})
+    request("POST", "/api/logout", 200, headers=headers)
+
+
+def version():
+    return (app / "VERSION").read_text().strip()
+
+
+assert version() == "panel-v1.6.1", "Start with the packaged v1.6.1 baseline"
+assert not config.is_symlink()
+assert legacy.stat().st_mode & 0o777 == 0o600 and legacy.stat().st_uid == 0
+legacy_password = getpass.getpass("Legacy fixture password: ")
+legacy_bytes = legacy.read_bytes()
+login_legacy()
+accounts = []
+with tempfile.TemporaryDirectory(prefix="tx3-gate-") as temp:
+    work = Path(temp)
+    config_copy = work / "original-home-config"
+    if config.exists():
+        run("cp", "-a", str(config), str(config_copy))
+    try:
+        password = secrets.token_urlsafe(28)
+        suffix = secrets.token_hex(4)
+        for kind in ("admin", "ordinary", "locked", "expired"):
+            name = f"tx3gate-{kind}-{suffix}"
+            groups = ["-G", "sudo"] if kind != "ordinary" else []
+            run("useradd", "--no-create-home", "--shell", "/bin/bash", *groups, name)
+            accounts.append(name)
+            run("chpasswd", input=f"{name}:{password}\n", text=True)
+        admin, ordinary, locked, expired = accounts
+        run("passwd", "-l", locked, stdout=subprocess.DEVNULL)
+        run("chage", "-E", "0", expired)
+
+        unpacked = work / "artifact"
+        unpacked.mkdir()
+        run("tar", "-xzf", tarball, "-C", str(unpacked))
+        packaged = unpacked / "control-panel"
+        broken = work / "broken"
+        shutil.copytree(packaged, broken)
+        helper = broken / "suite/control-panel/helper.py"
+        source = helper.read_text()
+        assert '{"ready": preflight()}' in source
+        helper.write_text(source.replace('{"ready": preflight()}', '{"ready": False}'))
+        failure = subprocess.run(["bash", str(broken / "install.sh")])
+        assert failure.returncode and version() == "panel-v1.6.1"
+        login_legacy()
+
+        run("bash", str(packaged / "install.sh"))
+        assert version() == tag
+        assert legacy.read_bytes() == legacy_bytes
+        assert legacy.stat().st_mode & 0o777 == 0o600 and legacy.stat().st_uid == 0
+        for unit in ("tx3-panel.service", "tx3-panel-helper.socket"):
+            run("systemctl", "is-active", "--quiet", unit)
+        pid = int(run("systemctl", "show", "-p", "MainPID", "--value", "tx3-panel.service",
+                      capture_output=True, text=True).stdout)
+        import pwd
+        uid = pwd.getpwnam("tx3-panel").pw_uid
+        fields = dict(line.split(":", 1) for line in Path(f"/proc/{pid}/status").read_text().splitlines())
+        assert fields["Uid"].split() == [str(uid)] * 4 and fields["NoNewPrivs"].strip() == "1"
+        for option, expected in (("ProtectSystem", "strict"), ("ProtectHome", "yes"), ("PrivateTmp", "yes")):
+            state = run("systemctl", "show", "-p", option, "--value", "tx3-panel.service",
+                        capture_output=True, text=True).stdout.strip()
+            assert state == expected, option
+
+        config.write_text('{"router_host":"127.0.0.1"}')
+        config.chmod(0o600)
+        assert subprocess.run(["runuser", "-u", "tx3-panel", "--", "test", "-r", str(config)]).returncode == 1
+        valid = {"username": admin, "password": password}
+        request("GET", "/", 200, tls=False)
+        request("POST", "/api/login", 403, data=valid, tls=False)
+        request("POST", "/api/login", 403, data=valid, headers={"Origin": "https://example.invalid"})
+        request("POST", "/api/login", 400, data={"password": legacy_password})
+        denied, _ = request("POST", "/api/login", 401, data={**valid, "password": "invalid"})
+        request("POST", "/api/login", 429, data=valid)
+        time.sleep(1.2)
+        assert request("POST", "/api/login", 401, data={"username": ordinary, "password": password})[0] == denied
+        time.sleep(2.2)
+        assert request("POST", "/api/login", 401, data={"username": locked, "password": password})[0] == denied
+        time.sleep(4.2)
+        assert request("POST", "/api/login", 401, data={"username": expired, "password": password})[0] == denied
+        time.sleep(8.2)
+        headers = login(valid, admin)
+        assert request("GET", "/api/session", 200, headers=headers)[0]["username"] == admin
+        request("POST", "/api/jobs", 403, data={"action": "journal-usage"},
+                headers={**headers, "X-CSRF-Token": "invalid"})
+        for path in ("/api/backup/status", "/api/optimization", "/api/home-server"):
+            request("GET", path, 200, headers=headers)
+        resources, _ = request("GET", "/api/resources", 200, headers=headers)
+        assert resources["home_server"]["cr8806"]["host"] == "127.0.0.1"
+        config.write_text("invalid fixture JSON")
+        time.sleep(16)
+        resources, _ = request("GET", "/api/resources", 200, headers=headers)
+        assert resources["ram"]["total"] > 0 and resources["cpu"]["cores"] and resources["services"]
+        assert resources["home_server"]["cr8806"]["state"] == "unavailable"
+        assert resources["home_server"]["tailscale"]["state"]
+
+        run("passwd", "-l", admin, stdout=subprocess.DEVNULL)
+        request("POST", "/api/jobs", 403, data={"action": "journal-usage"}, headers=headers)
+        run("passwd", "-u", admin, stdout=subprocess.DEVNULL)
+        request("POST", "/api/logout", 200, headers=headers)
+        request("GET", "/api/session", 401, headers=headers)
+        headers = login(valid, admin)
+        print("Waiting for the installed 30-minute session to expire", flush=True)
+        time.sleep(1801)
+        request("GET", "/api/session", 401, headers=headers)
+
+        run("bash", str(app / "install.sh"), "--rollback")
+        assert version() == "panel-v1.6.1" and legacy.read_bytes() == legacy_bytes
+        login_legacy()
+    finally:
+        if config_copy.exists():
+            run("cp", "-a", "--remove-destination", str(config_copy), str(config))
+        else:
+            config.unlink(missing_ok=True)
+        for name in accounts:
+            run("userdel", name)
+print(f"Packaged Armbian gate passed for {tag}")
 PY
-
-# 2. Provision realistic panel-v1.5.7 environment
-getent passwd tx3-panel >/dev/null || useradd --system --user-group --no-create-home --shell /usr/sbin/nologin tx3-panel
-install -d -m 700 /etc/tx3-panel /etc/tx3-panel-asf /etc/tx3-backup /etc/tx3-asf-monitor /var/backups/tx3
-printf '{"ipc_password": ""}\n' > /etc/tx3-asf-monitor/config.json
-chmod 600 /etc/tx3-asf-monitor/config.json
-printf '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n' > /etc/tx3-panel/panel-password
-chmod 600 /etc/tx3-panel/panel-password
-printf '' > /etc/tx3-panel-asf/ipc-password
-chmod 600 /etc/tx3-panel-asf/ipc-password
-printf '[drive]\ntype = drive\n' > /etc/tx3-backup/rclone.conf
-chmod 600 /etc/tx3-backup/rclone.conf
-
-install -m 600 /etc/tx3-panel/panel-password "$CREDS_DIR/panel-password"
-install -m 600 /etc/tx3-panel-asf/ipc-password "$CREDS_DIR/asf-ipc"
-chown -R tx3-panel:tx3-panel "$CREDS_DIR"
-chmod 700 "$CREDS_DIR"
-
-# Provide a lightweight TX3_BACKUP_PYTHON wrapper if pyzipper is not installed
-if ! python3 -c 'import pyzipper' >/dev/null 2>&1; then
-    python3 -m venv "$WORK/aes-venv"
-    "$WORK/aes-venv/bin/pip" install --quiet pyzipper
-    export TX3_BACKUP_PYTHON="$WORK/aes-venv/bin/python"
-fi
-
-# Extract panel-v1.5.7 baseline
-mkdir -p "$WORK/v157"
-if ! git -C "$REPO_DIR" rev-parse --verify panel-v1.5.7 >/dev/null 2>&1; then
-    git -C "$REPO_DIR" fetch --no-tags origin refs/tags/panel-v1.5.7:refs/tags/panel-v1.5.7
-fi
-git -C "$REPO_DIR" archive panel-v1.5.7 | tar -x -C "$WORK/v157"
-install -d -m 755 /opt/tx3-panel/static /opt/tx3-recovery/{recovery,backup,docs,extensions/home-server,armbian/ssh} /opt/tx3-asf-monitor
-install -d -m 700 /opt/tx3-backup
-cp -a "$WORK/v157/control-panel/"*.py "$WORK/v157/control-panel/VERSION" "$WORK/v157/control-panel/install.sh" /opt/tx3-panel/
-cp -a "$WORK/v157/control-panel/static/." /opt/tx3-panel/static/
-for f in backup.sh registry.json rclone-recovery.py aes_archive.py; do
-    if [[ -f "$WORK/v157/backup/$f" ]]; then cp -a "$WORK/v157/backup/$f" /opt/tx3-backup/; fi
-done
-chmod 700 /opt/tx3-backup/backup.sh
-cp -a "$WORK/v157/recovery/"* /opt/tx3-recovery/recovery/
-for f in collector.py asf.py metrics.py; do
-    if [[ -f "$WORK/v157/monitor/$f" ]]; then cp -a "$WORK/v157/monitor/$f" /opt/tx3-asf-monitor/; fi
-done
-cp -a "$WORK/v157/control-panel/systemd/"*.{service,socket,timer} /etc/systemd/system/ 2>/dev/null || true
-cp -a "$WORK/v157/backup/systemd/"*.{service,timer} /etc/systemd/system/ 2>/dev/null || true
-cp -a "$WORK/v157/monitor/systemd/"*.{service,timer} /etc/systemd/system/ 2>/dev/null || true
-
-# 3. Lightweight systemd shims for container/runner verification
-cat > "$SHIM_BIN/helper-sock.py" <<'PY'
-import os, pwd, socket, subprocess, sys
-sock_path = "/run/tx3-panel-helper.sock"
-if os.path.exists(sock_path):
-    os.unlink(sock_path)
-s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.bind(sock_path)
-gid = pwd.getpwnam("tx3-panel").pw_gid
-os.chown(sock_path, 0, gid)
-os.chmod(sock_path, 0o660)
-s.listen(16)
-while True:
-    conn, _ = s.accept()
-    subprocess.Popen(
-        ["/usr/bin/python3", "-B", "/opt/tx3-panel/helper.py"],
-        stdin=conn.fileno(),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        close_fds=True,
-    )
-    conn.close()
-PY
-
-cat > "$SHIM_BIN/systemctl" <<EOF
-#!/bin/bash
-set -e
-STATE="$STATE_DIR"
-CREDS="$CREDS_DIR"
-start_panel() {
-    if [[ ! -f "\$STATE/helper.pid" ]] || ! kill -0 "\$(cat "\$STATE/helper.pid")" 2>/dev/null; then
-        nohup /usr/bin/python3 -B "$SHIM_BIN/helper-sock.py" >/dev/null 2>&1 &
-        echo \$! > "\$STATE/helper.pid"
-        for _ in \$(seq 1 20); do [[ -S /run/tx3-panel-helper.sock ]] && break; sleep 0.1; done
-    fi
-    if [[ ! -f "\$STATE/panel.pid" ]] || ! kill -0 "\$(cat "\$STATE/panel.pid")" 2>/dev/null; then
-        nohup bash -c 'runuser -u tx3-panel -- env CREDENTIALS_DIRECTORY="\$1" /usr/bin/python3 -B /opt/tx3-panel/server.py; echo "server exit=\$?"' _ "\$CREDS" >"\$STATE/panel.log" 2>&1 &
-        echo \$! > "\$STATE/panel.pid"
-    fi
-    echo active > "\$STATE/tx3-panel.service.active"
-    ( sleep 4; { date; ps -eo pid,user,args | grep -E 'server.py|helper' | grep -v grep; ss -ltnp | grep 8780; cat "\$STATE/panel.log"; } >> "\$STATE/diag.log" 2>&1 ) &
-}
-stop_panel() {
-    if [[ -f "\$STATE/panel.pid" ]]; then
-        kill "\$(cat "\$STATE/panel.pid")" 2>/dev/null || true
-        rm -f "\$STATE/panel.pid"
-    fi
-    echo inactive > "\$STATE/tx3-panel.service.active"
-}
-cmd=\${1:-}
-shift || true
-case "\$cmd" in
-    daemon-reload) exit 0 ;;
-    list-units) exit 0 ;;
-    is-active)
-        quiet=0; [[ "\${1:-}" == "--quiet" ]] && { quiet=1; shift; }
-        u=\${1:-}
-        st=\$(cat "\$STATE/\$u.active" 2>/dev/null || echo inactive)
-        (( quiet )) || echo "\$st"
-        [[ "\$st" == active ]]
-        ;;
-    is-enabled)
-        quiet=0; [[ "\${1:-}" == "--quiet" ]] && { quiet=1; shift; }
-        u=\${1:-}
-        st=\$(cat "\$STATE/\$u.enabled" 2>/dev/null || echo enabled)
-        (( quiet )) || echo "\$st"
-        [[ "\$st" == enabled ]]
-        ;;
-    show)
-        u=\${@: -1}
-        cat "\$STATE/\$u.active" 2>/dev/null || echo inactive
-        ;;
-    enable)
-        now=0; [[ "\${1:-}" == "--now" ]] && { now=1; shift; }
-        for u in "\$@"; do
-            echo enabled > "\$STATE/\$u.enabled"
-            if (( now )); then
-                [[ "\$u" == "tx3-panel.service" ]] && start_panel || echo active > "\$STATE/\$u.active"
-            fi
-        done
-        ;;
-    disable)
-        now=0; [[ "\${1:-}" == "--now" ]] && { now=1; shift; }
-        for u in "\$@"; do
-            echo disabled > "\$STATE/\$u.enabled"
-            if (( now )); then
-                [[ "\$u" == "tx3-panel.service" ]] && stop_panel || echo inactive > "\$STATE/\$u.active"
-            fi
-        done
-        ;;
-    start)
-        for u in "\$@"; do
-            [[ "\$u" == "tx3-panel.service" ]] && start_panel || echo active > "\$STATE/\$u.active"
-        done
-        ;;
-    stop)
-        for u in "\$@"; do
-            [[ "\$u" == "tx3-panel.service" ]] && stop_panel || echo inactive > "\$STATE/\$u.active"
-        done
-        ;;
-esac
-EOF
-chmod 755 "$SHIM_BIN/systemctl"
-
-cat > "$SHIM_BIN/systemd-analyze" <<'EOF'
-#!/bin/bash
-exit 0
-EOF
-chmod 755 "$SHIM_BIN/systemd-analyze"
-
-cat > "$SHIM_BIN/systemd-run" <<'EOF'
-#!/bin/bash
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --quiet|--wait|--pipe|--collect) shift ;;
-        --property=*|--unit=*) shift ;;
-        *) break ;;
-    esac
-done
-exec "$@"
-EOF
-chmod 755 "$SHIM_BIN/systemd-run"
-
-cat > "$SHIM_BIN/rclone" <<'EOF'
-#!/bin/bash
-exit 0
-EOF
-chmod 755 "$SHIM_BIN/rclone"
-
-export PATH="$SHIM_BIN:$PATH"
-echo active > "$STATE_DIR/tx3-panel.service.active"
-echo enabled > "$STATE_DIR/tx3-panel.service.enabled"
-echo active > "$STATE_DIR/tx3-backup.timer.active"
-echo enabled > "$STATE_DIR/tx3-backup.timer.enabled"
-echo active > "$STATE_DIR/tx3-asf-monitor.timer.active"
-echo enabled > "$STATE_DIR/tx3-asf-monitor.timer.enabled"
-echo active > "$STATE_DIR/tx3-maintenance.timer.active"
-echo enabled > "$STATE_DIR/tx3-maintenance.timer.enabled"
-
-# 4. Run real upgrade from panel-v1.5.7 -> $TAG
-bash "$PKG_CP/install.sh"
-
-# 5. Verify installed version, permissions, and imports as tx3-panel & root
-[[ "$(cat /opt/tx3-panel/VERSION)" == "$TAG" ]]
-[[ "$(stat -c '%u:%a' /opt/tx3-backup)" == "0:700" ]]
-[[ "$(stat -c '%u:%a' /etc/tx3-backup)" == "0:700" ]]
-
-runuser -u tx3-panel -- /usr/bin/python3 -I -B -c "import sys; sys.path.insert(0, '/opt/tx3-panel'); import server, admin, home_server, optimization_ops, update"
-/usr/bin/python3 -I -B -c "import sys; sys.path.insert(0, '/opt/tx3-panel'); import helper, backup_ops; assert 'lifecycle' in backup_ops.backup_status()"
-
-# 6. Verify live HTTP 200, login, helper socket, and API endpoints
-curl --noproxy '*' -fsS http://127.0.0.1:8780/ >/dev/null
-COOKIE_JAR="$WORK/cookies.txt"
-curl --noproxy '*' -fsS -c "$COOKIE_JAR" \
-    -H 'Origin: http://127.0.0.1:8780' \
-    -H 'Content-Type: application/json' \
-    -d '{"password":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}' \
-    http://127.0.0.1:8780/api/login >/dev/null
-
-curl --noproxy '*' -fsS -b "$COOKIE_JAR" http://127.0.0.1:8780/api/backup/status | python3 -c "import json,sys; d=json.load(sys.stdin); assert 'lifecycle' in d and 'recovery_key' in d"
-curl --noproxy '*' -fsS -b "$COOKIE_JAR" http://127.0.0.1:8780/api/optimization | python3 -c "import json,sys; d=json.load(sys.stdin); assert 'optimizations' in d and 'wireless' in d"
-curl --noproxy '*' -fsS -b "$COOKIE_JAR" http://127.0.0.1:8780/api/home-server | python3 -c "import json,sys; d=json.load(sys.stdin); assert 'cr8806' in d and 'tailscale' in d"
-
-# 7. Verify automatic rollback on failed install
-cp -a "$PKG_CP" "$WORK/broken-cp"
-rm -rf "$WORK/broken-cp/suite"
-printf '\nraise RuntimeError("simulated crash")\n' >> "$WORK/broken-cp/server.py"
-if bash "$WORK/broken-cp/install.sh"; then
-    echo "Expected broken install to fail" >&2
-    exit 1
-fi
-[[ "$(cat /opt/tx3-panel/VERSION)" == "$TAG" ]]
-curl --noproxy '*' -fsS http://127.0.0.1:8780/ >/dev/null
-
-# 8. Verify suite rollback back to panel-v1.5.7
-bash /opt/tx3-panel/install.sh --rollback
-[[ "$(cat /opt/tx3-panel/VERSION)" == "panel-v1.5.7" ]]
-curl --noproxy '*' -fsS http://127.0.0.1:8780/ >/dev/null
-
-echo "ALL PACKAGED ARTIFACT & RUNTIME GATES PASSED FOR $TAG"

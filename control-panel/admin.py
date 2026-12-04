@@ -24,7 +24,7 @@ OPERATIONS = ("start", "stop", "restart", "enable", "disable")
 ARCHIVE = re.compile(r"tx3-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.(?:zip|tar\.gz)")
 CONFIRMED = {"service", "hostname", "timezone", "ntp",
              "backup", "backup-sync", "journal-clean", "maintenance-run", "maintenance-toggle",
-             "update-install", "update-rollback", "adguard-toggle", "rclone-save", "rclone-delete",
+             "update-install", "update-rollback", "adguard-toggle", "adguard-protection", "rclone-save", "rclone-delete",
              "rclone-setup-recovery", "backup-password",
              "backup-encryption-enable", "backup-encryption-disable", "backup-password-rotate",
              "backup-password-delete", "backup-baseline-set", "backup-schedule-toggle",
@@ -137,7 +137,7 @@ def validate(payload):
             raise ValueError("confirmation required")
     args = payload.get("args", {})
     if action in {"service", "hostname", "timezone", "ntp", "maintenance-toggle", "update-install",
-                  "adguard-toggle", "rclone-save", "rclone-delete", "rclone-setup-recovery", "rclone-test",
+                  "adguard-toggle", "adguard-protection", "rclone-save", "rclone-delete", "rclone-setup-recovery", "rclone-test",
                   "backup-password", "backup-encryption-enable", "backup-password-rotate",
                   "backup-password-delete", "backup-baseline-set", "backup-schedule-toggle",
                   "recovery-key-export", "recovery-key-import", "recovery-key-sync",
@@ -151,6 +151,13 @@ def validate(payload):
         return [RUN, "--quiet", "--wait", "--collect", "--property=RuntimeMaxSec=20s",
                 "/usr/bin/python3", "-B", "/opt/tx3-panel/adguard_toggle.py",
                 "on" if args["value"] else "off"], 25
+    if action == "adguard-protection":
+        if set(args) != {"value"} or type(args["value"]) is not bool:
+            raise ValueError("invalid AdGuard protection setting")
+        return [RUN, "--quiet", "--wait", "--collect", "--uid=tx3-panel",
+                "--property=RuntimeMaxSec=10s", "--property=NoNewPrivileges=yes",
+                "/usr/bin/python3", "-B", "/opt/tx3-panel/adguard.py",
+                "on" if args["value"] else "off"], 12
     if action == "update-rollback":
         return [RUN, "--quiet", "--collect", "--on-active=3s", "--unit=tx3-panel-online-update",
                 "--property=RuntimeMaxSec=5min", "/usr/bin/python3", "-B",

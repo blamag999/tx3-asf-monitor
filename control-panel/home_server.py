@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import ipaddress
+import logging
 import json
-import os
 import re
 import socket
 import subprocess
@@ -12,7 +12,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
-HOME_CONFIG_PATH = Path(os.environ.get("TX3_HOME_CONFIG", "/etc/tx3-panel/home-server.json"))
+HOME_CONFIG_PATH = Path("/etc/tx3-panel/home-server.json")
 
 
 def _valid_http_url(url: Any) -> str | None:
@@ -37,14 +37,31 @@ def _valid_http_url(url: Any) -> str | None:
         return None
 
 
-def _load_config() -> dict[str, Any]:
-    if not HOME_CONFIG_PATH.is_file() or HOME_CONFIG_PATH.is_symlink():
-        return {}
+def public_config() -> dict[str, Any]:
+    if HOME_CONFIG_PATH.is_symlink():
+        raise ValueError("Invalid Home Server configuration")
     try:
-        data = json.loads(HOME_CONFIG_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
+        with HOME_CONFIG_PATH.open(encoding="utf-8") as config:
+            data = json.loads(config.read(16385))
+    except FileNotFoundError:
         return {}
+    if not isinstance(data, dict):
+        raise ValueError("Invalid Home Server configuration")
+    host = data.get("router_host")
+    port = data.get("router_port")
+    return {
+        "router_host": str(ipaddress.ip_address(host)) if isinstance(host, str) and host else None,
+        "router_port": port if type(port) is int and 1 <= port <= 65535 else 80,
+        "router_url": _valid_http_url(data.get("router_url")),
+    }
+
+
+def collect(name, callback, unavailable):
+    try:
+        return callback()
+    except Exception as error:
+        logging.warning("Collector %s unavailable (%s)", name, type(error).__name__)
+        return unavailable
 
 
 def format_dotnet_timespan(raw: Any) -> str | None:
@@ -215,9 +232,8 @@ def collect_tailscale() -> dict[str, Any]:
         }
 
 
-def collect_home_server(adguard_data: dict[str, Any] | None = None) -> dict[str, Any]:
-    cfg = _load_config()
+def collect_home_server(config, adguard_data: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
-        "cr8806": collect_cr8806(cfg, adguard_data),
-        "tailscale": collect_tailscale(),
+        "cr8806": collect("CR8806", lambda: collect_cr8806(config(), adguard_data), {"state": "unavailable"}),
+        "tailscale": collect("Tailscale", collect_tailscale, {"state": "unavailable"}),
     }

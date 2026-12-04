@@ -6,6 +6,8 @@ import socket
 import subprocess
 from pathlib import Path
 
+from home_server import collect
+
 UNITS = ("asf.service", "tx3-asf-monitor.timer", "tx3-backup.timer")
 
 
@@ -129,11 +131,15 @@ class Resources:
             uptime = int(float(Path("/proc/uptime").read_text().split()[0]))
         except (OSError, ValueError, IndexError, OverflowError):
             uptime = None
-        disk = shutil.disk_usage("/")
+        disk = collect("Disk", lambda: shutil.disk_usage("/"), None)
         return {
             "hostname": socket.gethostname(), "uptime": uptime,
             "cpu": {"percent": cpu.pop("cpu", None), "cores": cpu, "count": os.cpu_count()},
-            **memory, "zram": zram_info(Path("/sys/block")), "thermal": temperatures(Path("/sys/class/thermal")),
-            "disk": {"used": disk.used, "total": disk.total, "free": disk.free},
-            "emmc": emmc_info(Path("/sys/block")), "addresses": addresses(), "services": unit_states(),
+            **memory,
+            "zram": collect("zram", lambda: zram_info(Path("/sys/block")), []),
+            "thermal": collect("Thermal", lambda: temperatures(Path("/sys/class/thermal")), []),
+            "disk": {"used": disk.used, "total": disk.total, "free": disk.free} if disk else None,
+            "emmc": collect("eMMC", lambda: emmc_info(Path("/sys/block")), []),
+            "addresses": collect("Addresses", addresses, []),
+            "services": collect("Unit states", unit_states, {unit: None for unit in UNITS}),
         }

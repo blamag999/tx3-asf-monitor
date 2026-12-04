@@ -49,7 +49,7 @@ Dùng Python của môi trường AES riêng do người dùng cài bằng `back
 - `sudo env TX3_PRUNE=0 /opt/tx3-backup/backup.sh sync`: không prune.
 - `systemctl list-timers tx3-backup.timer`; `sudo journalctl -u tx3-backup.service -n 30 --no-pager`.
 - Quota/403: giữ local, retry sync sau khi API phục hồi; kiểm tra exit code và inventory.
-- Thư mục local 0700, archive 0600. Giữ Drive riêng tư và bảo vệ cấu hình rclone, registry mật khẩu và dữ liệu giải nén. Thực hiện migration mật khẩu panel bằng `configure.py migrate-password` sau khi đã ghi nhớ passphrase đang sử dụng.
+- Thư mục local 0700, archive 0600. Giữ Drive riêng tư và bảo vệ cấu hình rclone, registry mật khẩu và dữ liệu giải nén. Từ panel-v1.6.2, đăng nhập Panel bằng tài khoản Armbian qua HTTPS. Mật khẩu sao lưu và Recovery Password được quản lý riêng.
 - Test từ root: `"$AES_PYTHON" -B -m unittest discover -s backup/tests -v`.
 
 [Recovery](../docs/07-RECOVERY.md) · [Evidence V2 lịch sử](../control-panel/SYSTEM-CHECK.md#11-backup-v2--tx3-01) · [Toàn văn hướng dẫn cũ](https://github.com/blamag999/tx3-asf-monitor/blob/0969292e4db4c7eb20998d66b4ef12ed618cd612/backup/README.md).

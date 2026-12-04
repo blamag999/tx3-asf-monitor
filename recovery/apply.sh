@@ -161,6 +161,10 @@ curl --noproxy '*' -fsS --retry 5 --retry-connrefused --max-time 5 http://127.0.
 # Starting the DynamicUser service allows systemd to assign state ownership.
 systemctl start tx3-asf-monitor.service
 python3 "$script_dir/restore-data.py" "$stage" "$asf_user" "$asf_group" --enablement "${enablement_options[@]}"
-printf '%s\n' 'The selected snapshot lacks a Panel password. The new credential is in /etc/tx3-panel/panel-password.'
+if [[ -f /opt/tx3-panel/system_auth.py ]]; then
+    printf '%s\n' 'Open Control Panel over HTTPS and sign in with an authorized Armbian account.'
+else
+    printf '%s\n' 'The selected snapshot lacks a Panel password. The new credential is in /etc/tx3-panel/panel-password.'
+fi
 printf '%s\n' 'Check Steam Guard, Tailscale sign-in and Google OAuth if requested by the services.'
 printf '%s\n' 'Review archived SSH keys, network overrides and custom unit drop-ins before reapplying them.'

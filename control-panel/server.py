@@ -16,13 +16,14 @@ from pathlib import Path
 
 from urllib.parse import parse_qs, urlparse
 
-from access import lan_listeners, protect, verifier
+from access import lan_listeners
 from adguard import fetch_summary as adguard_summary
 from admin import ARCHIVE, dashboard_activity, inventory, validate
 import cmdlog
 import home_server
 import maintenance as maint
 from resources import Resources
+from system_auth import USERNAME
 from asf_summary import panel_summary
 from update import update_info
 
@@ -42,21 +43,9 @@ ASSETS = {
 }
 
 
-def journal_usage(path):
+def helper_request(path, payload, timeout=8):
     with socket.socket(socket.AF_UNIX) as connection:
-        connection.settimeout(7)
-        connection.connect(path)
-        connection.sendall(b"journal-usage\n")
-        with connection.makefile("rb") as reply:
-            usage = reply.readline(32)
-    if not re.fullmatch(rb"[0-9.]+[BKMGTPE]?\n", usage):
-        raise ValueError("Invalid helper reply")
-    return usage.decode("ascii").strip()
-
-
-def admin_result(path, payload):
-    with socket.socket(socket.AF_UNIX) as connection:
-        connection.settimeout(1900)
+        connection.settimeout(timeout)
         connection.connect(path)
         connection.sendall(json.dumps(payload, separators=(",", ":")).encode() + b"\n")
         with connection.makefile("rb") as reply:
@@ -67,11 +56,18 @@ def admin_result(path, payload):
                 raise ValueError("Helper returned invalid or empty response") from None
     if isinstance(data, dict) and set(data) == {"error"} and isinstance(data["error"], str):
         raise ValueError(data["error"])
+    if not isinstance(data, dict):
+        raise ValueError("Invalid helper reply")
+    return data
+
+
+def admin_result(path, payload, timeout=1900):
+    data = helper_request(path, payload, timeout=timeout)
     allowed_keys = {
         "local", "cloud", "cloud_known", "rclone_recovery", "maintenance",
         "rclone_remotes", "rclone_mode", "backup_status", "recovery_key",
         "optimization", "wireless", "reboot", "shutdown", "encryption",
-        "baseline", "schedule", "lifecycle", "deleted", "imported", "synced",
+        "baseline", "schedule", "lifecycle", "deleted", "imported", "synced", "usage",
     }
     if not isinstance(data, dict) or set(data) - allowed_keys:
         raise ValueError("Invalid helper reply")
@@ -89,20 +85,14 @@ def admin_result(path, payload):
     return data
 
 
-def store_password(path, current, credential):
-    request = {"action": "password-change", "current": current, "credential": credential.decode("ascii")}
-    with socket.socket(socket.AF_UNIX) as connection:
-        connection.settimeout(8)
-        connection.connect(path)
-        connection.sendall(json.dumps(request, ensure_ascii=False).encode("utf-8") + b"\n")
-        with connection.makefile("rb") as reply:
-            result = json.loads(reply.readline(128))
-    if result not in ({"changed": True}, {"changed": False}):
-        raise ValueError("Invalid helper reply")
-    return result["changed"]
+def account_request(path, action, username, **fields):
+    try:
+        return helper_request(path, {"action": action, "username": username, **fields}) == {"authorized": True}
+    except (OSError, ValueError):
+        return False
 
 
-def run_job(job_id, path, payload):
+def run_job(job_id, path, payload, username):
     action = payload["action"]
     started = time.monotonic()
     cmd_desc = f"helper:{action}"
@@ -111,7 +101,7 @@ def run_job(job_id, path, payload):
     except OSError:
         pass
     try:
-        data = {"usage": journal_usage(path)} if action == ACTION else admin_result(path, payload)
+        data = admin_result(path, {"action": "authorized-job", "username": username, "job": payload})
         result = {"state": "succeeded", **data}
         exit_code = 0
     except (OSError, ValueError) as error:
@@ -143,9 +133,8 @@ def run_job(job_id, path, payload):
 
 
 class Panel(HTTPServer):
-    def __init__(self, address, password, helper_path):
+    def __init__(self, address, helper_path):
         super().__init__(address, Handler)
-        self.check_password = verifier(password)
         self.host = HOST
         self.origin = ORIGIN
         self.secure = False
@@ -162,26 +151,37 @@ class Panel(HTTPServer):
         self.jobs = OrderedDict()
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.login_attempts = OrderedDict()
-        self.next_password_change = 0
+        self.login_budget = 8
+        self.login_budget_at = time.monotonic()
         self.resources = Resources()
         self.snapshot = None
         self.sampled_at = 0
         self.activity = None
-        self.activity_at = 0
+        self.activity_at = -20
         self.adguard = None
-        self.adguard_at = 0
+        self.adguard_at = -5
         self.asf = None
         self.asf_at = -30
         self.home_server_data = None
         self.home_server_at = 0
 
+    def sample_adguard(self, now):
+        if now - self.adguard_at >= 5:
+            self.adguard = home_server.collect("AdGuard", adguard_summary, None)
+            self.adguard_at = now
+
     def home_server_snapshot(self):
         now = time.monotonic()
-        if self.adguard is None or now - self.adguard_at >= 5:
-            self.adguard = adguard_summary()
-            self.adguard_at = now
+        self.sample_adguard(now)
         if self.home_server_data is None or now - self.home_server_at >= 15:
-            self.home_server_data = home_server.collect_home_server(self.adguard)
+            self.home_server_data = home_server.collect(
+                "Home Server",
+                lambda: home_server.collect_home_server(
+                    lambda: helper_request(self.helper_path, {"action": "home-config"}, timeout=2)["config"],
+                    self.adguard,
+                ),
+                {"cr8806": {"state": "unavailable"}, "tailscale": {"state": "unavailable"}},
+            )
             self.home_server_at = now
         return self.home_server_data
 
@@ -190,23 +190,20 @@ class Panel(HTTPServer):
         if self.snapshot is None or now - self.sampled_at >= 2:
             self.snapshot = self.resources.snapshot()
             self.sampled_at = now
-        if self.activity is None or now - self.activity_at >= 20:
-            self.activity = dashboard_activity(self.snapshot["services"])
+        services = self.snapshot["services"]
+        if now - self.activity_at >= 20:
+            self.activity = home_server.collect("Service activity", lambda: dashboard_activity(services), None)
             self.activity_at = now
-        if self.adguard is None or now - self.adguard_at >= 5:
-            self.adguard = adguard_summary()
-            self.adguard_at = now
         if now - self.asf_at >= 30:
-            self.asf = panel_summary() if self.snapshot["services"].get("asf.service") == "active" else None
+            self.asf = (home_server.collect("ASF", panel_summary, None)
+                        if services.get("asf.service") == "active" else None)
             self.asf_at = now
-        if self.home_server_data is None or now - self.home_server_at >= 15:
-            self.home_server_data = home_server.collect_home_server(self.adguard)
-            self.home_server_at = now
+        home = self.home_server_snapshot()
         return self.snapshot | {
             "activity": self.activity,
             "adguard": self.adguard,
             "asf": self.asf,
-            "home_server": self.home_server_data,
+            "home_server": home,
         }
 
     def get_request(self):
@@ -256,6 +253,8 @@ class Handler(BaseHTTPRequestHandler):
         return 'https://' + self.server.proxy_host if self.proxy_request() else self.server.origin
 
     def session(self):
+        if not self.server.secure and not self.proxy_request():
+            return None, None
         headers = self.headers.get_all("Cookie", [])
         if len(headers) != 1:
             return None, None
@@ -313,32 +312,41 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
+        if self.path == "/" and not self.server.secure and not self.proxy_request():
+            return self.reply(200, {"status": "ok", "message": "Open Control Panel over HTTPS to sign in."})
         if self.path in ASSETS:
             return self.asset(*ASSETS[self.path])
-        if not self.session()[0]:
+        token, csrf = self.session()
+        if token is None:
             return self.reject(401)
+        username = self.server.panel.sessions[token][3]
         if self.path == "/api/resources":
             return self.reply(200, self.server.panel.resource_snapshot())
+        if self.path == "/api/home-server":
+            return self.reply(200, self.server.panel.home_server_snapshot())
+        if self.path == "/api/session":
+            return self.reply(200, {"csrf": csrf, "username": username})
+        if not account_request(self.server.panel.helper_path, "pam-authorize", username):
+            return self.reject(403)
         if self.path in ("/api/updates", "/api/updates/local"):
             return self.reply(200, update_info(check_github=self.path == "/api/updates"))
         if self.path == "/api/admin":
             return self.reply(200, inventory())
         if self.path == "/api/maintenance":
             return self.reply(200, maint.status())
-        if self.path == "/api/home-server":
-            return self.reply(200, self.server.panel.home_server_snapshot())
-        if self.path == "/api/backup/status":
+        status_routes = {
+            "/api/backup/status": ("backup-status", "backup_status"),
+            "/api/optimization": ("optimization-status", "optimization"),
+        }
+        if self.path in status_routes:
+            action, key = status_routes[self.path]
             try:
-                data = admin_result(self.server.panel.helper_path, {"action": "backup-status"})["backup_status"]
-                return self.reply(200, data)
-            except (OSError, ValueError, KeyError) as exc:
-                return self.reply(502, {"error": str(exc)})
-        if self.path == "/api/optimization":
-            try:
-                data = admin_result(self.server.panel.helper_path, {"action": "optimization-status"})["optimization"]
-                return self.reply(200, data)
-            except (OSError, ValueError, KeyError) as exc:
-                return self.reply(502, {"error": str(exc)})
+                data = admin_result(self.server.panel.helper_path, {
+                    "action": "authorized-job", "username": username, "job": {"action": action},
+                }, timeout=30)
+                return self.reply(200, data[key])
+            except (OSError, ValueError, KeyError):
+                return self.reject(502)
         parsed = urlparse(self.path)
         if parsed.path == "/api/logs":
             params = parse_qs(parsed.query)
@@ -361,11 +369,9 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path == "/api/session":
-            return self.reply(200, {"csrf": self.session()[1]})
         match = re.fullmatch(r"/api/jobs/([0-9a-f]{32})", self.path)
         entry = self.server.panel.jobs.get(match[1]) if match else None
-        if entry is None or entry[0] != self.session()[0]:
+        if entry is None or entry[0] != token:
             return self.reject(404)
         future = entry[1]
         self.reply(200, future.result() if future.done() else {"state": "running"})
@@ -380,8 +386,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.reject(401)
         if self.headers.get_all("X-CSRF-Token") != [csrf]:
             return self.reject(403)
-        if self.path == "/api/password":
-            return self.change_password()
         if self.path == "/api/logout":
             del self.server.panel.sessions[token]
             logging.info("session ended")
@@ -391,8 +395,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             data = self.body()
             validate(data)
-        except (ValueError, TimeoutError):
+        except (ValueError, TypeError, TimeoutError):
             return self.reject(400)
+        username = self.server.panel.sessions[token][3]
+        if not account_request(self.server.panel.helper_path, "pam-authorize", username):
+            return self.reject(403)
         jobs = self.server.panel.jobs
         if jobs and not next(reversed(jobs.values()))[1].done():
             return self.reject(409)
@@ -400,40 +407,11 @@ class Handler(BaseHTTPRequestHandler):
             jobs.popitem(last=False)
         job_id = secrets.token_hex(16)
         logging.info("job=%s action=%s state=accepted", job_id, data["action"])
-        jobs[job_id] = (token, self.server.panel.executor.submit(run_job, job_id, self.server.panel.helper_path, data))
+        jobs[job_id] = (token, self.server.panel.executor.submit(run_job, job_id, self.server.panel.helper_path, data, username))
         self.reply(202, {"id": job_id})
 
-    def change_password(self):
-        panel = self.server.panel
-        now = time.monotonic()
-        if now < panel.next_password_change:
-            return self.reject(429)
-        panel.next_password_change = now + 2
-        if panel.jobs and not next(reversed(panel.jobs.values()))[1].done():
-            return self.reject(409)
-        try:
-            data = self.body()
-            if set(data) != {"current", "new"} or not all(isinstance(value, str) for value in data.values()):
-                return self.reject(400)
-            if len(data["current"].encode("utf-8")) > 128 or data["current"] == data["new"]:
-                return self.reject(400)
-            credential = protect(data["new"])
-        except (ValueError, TimeoutError):
-            return self.reject(400)
-        try:
-            if not store_password(panel.helper_path, data["current"], credential):
-                return self.reject(403)
-        except (OSError, ValueError):
-            return self.reject(503)
-        panel.check_password = verifier(credential)
-        panel.sessions.clear()
-        panel.login_attempts.clear()
-        logging.info("panel password changed")
-        self.reply(200, {}, self.cookie("", 0))
-
     def cookie(self, token, max_age):
-        secure = "; Secure" if self.server.secure or self.proxy_request() else ""
-        return f"tx3_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
+        return f"tx3_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}; Secure"
 
     def login_source(self):
         if self.proxy_request():
@@ -446,7 +424,10 @@ class Handler(BaseHTTPRequestHandler):
         return ("direct", self.client_address[0])
 
     def login(self):
-        attempts = self.server.panel.login_attempts
+        if not self.server.secure and not self.proxy_request():
+            return self.reject(403)
+        panel = self.server.panel
+        attempts = panel.login_attempts
         source = self.login_source()
         now = time.monotonic()
         previous = attempts.get(source)
@@ -457,14 +438,16 @@ class Handler(BaseHTTPRequestHandler):
             data = self.body()
         except (ValueError, TimeoutError):
             return self.reject(400)
-        password = data.get("password")
-        if set(data) != {"password"} or not isinstance(password, str):
+        username, password = data.get("username"), data.get("password")
+        if set(data) != {"username", "password"} or not isinstance(username, str) or not isinstance(password, str):
             return self.reject(400)
-        try:
-            candidate = password.encode("utf-8")
-        except UnicodeEncodeError:
-            return self.reject(400)
-        if not self.server.panel.check_password(candidate):
+        panel.login_budget = min(8, panel.login_budget + (now - panel.login_budget_at) / 2)
+        panel.login_budget_at = now
+        if panel.login_budget < 1:
+            return self.reply(429, {"error": HTTPStatus(429).phrase}, retry_after=2)
+        panel.login_budget -= 1
+        if not (USERNAME.fullmatch(username) and
+                account_request(panel.helper_path, "pam-login", username, password=password)):
             delay = 1
             if previous and now - previous[1] < LOGIN_IDLE_RESET:
                 delay = min(previous[0] * 2, LOGIN_BACKOFF_MAX)
@@ -481,9 +464,9 @@ class Handler(BaseHTTPRequestHandler):
         if len(sessions) >= 16:
             sessions.popitem(last=False)
         token, csrf = secrets.token_hex(32), secrets.token_hex(32)
-        sessions[token] = (now + SESSION_SECONDS, csrf, self.request_origin())
+        sessions[token] = (time.monotonic() + SESSION_SECONDS, csrf, self.request_origin(), username)
         logging.info("login accepted")
-        self.reply(200, {"csrf": csrf}, self.cookie(token, SESSION_SECONDS))
+        self.reply(200, {"csrf": csrf, "username": username}, self.cookie(token, SESSION_SECONDS))
 
 
 def serve(panel):
@@ -516,8 +499,6 @@ def serve(panel):
 if __name__ == "__main__":
     if os.geteuid() == 0:
         raise SystemExit("Run the panel as an unprivileged user")
-    credential = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "panel-password"
-    password = credential.read_bytes().rstrip(b"\n")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    with Panel(("127.0.0.1", 8780), password, "/run/tx3-panel-helper.sock") as panel:
+    with Panel(("127.0.0.1", 8780), "/run/tx3-panel-helper.sock") as panel:
         serve(panel)

@@ -2,7 +2,7 @@
 
 const translations = {
   vi: {
-    login: "Đăng nhập", logout: "Đăng xuất", password: "Khóa Control Panel",
+    login: "Đăng nhập", logout: "Đăng xuất", username: "Tên người dùng", password: "Mật khẩu",
     asfCards:"Card còn lại", asfQueue:"Game chờ", asfRemaining:"Ước tính còn lại", asfRuntime:"Thời gian chạy ASF", asfCurrent:"Game đang farm", asfFarming:"Đang farm", asfPaused:"Tạm dừng", asfIdle:"Đang chờ", asfEmpty:"Không có game đang farm",
     overview: "Tổng quan", light: "Giao diện sáng", dark: "Giao diện tối", skip: "Đến nội dung", refresh: "Làm mới", memory: "Bộ nhớ",
     storage: "Lưu trữ", root: "Phân vùng gốc", system: "Thiết bị", uptime: "Thời gian hoạt động",
@@ -11,17 +11,16 @@ const translations = {
     cores: "lõi", core: "Lõi", used: "đã dùng", available: "còn trống", updated: "Cập nhật",
     day: "ngày", active: "Đang chạy", inactive: "Đã dừng", failed: "Lỗi",
     activating: "Đang khởi động", deactivating: "Đang dừng",
-    invalid: "Khóa đăng nhập không đúng.", retry: "Đợi một giây rồi thử lại.",
+    invalid: "Không thể đăng nhập.", retry: "Đợi một giây rồi thử lại.",
     connection: "Không đọc được dữ liệu. Kiểm tra kết nối và thử lại.",
     expired: "Phiên đã hết hạn. Vui lòng đăng nhập lại.",
-    passwordChanged: "Đã đổi mật khẩu. Đăng nhập lại bằng mật khẩu mới.",
     openWebUi: "Mở Web UI", dnsQueries: "Tổng truy vấn", dnsBlocked: "Đã chặn",
     dnsLatency: "Độ trễ DNS", protectionOn: "Bảo vệ: Bật", protectionOff: "Bảo vệ: Tắt",
     adguardUnconfigured: "Chưa cấu hình API AdGuard Home trên máy chủ.",
     adguardApiUnavailable: "Không kết nối được API AdGuard Home."
   },
   en: {
-    login: "Sign in", logout: "Sign out", password: "Control Panel password",
+    login: "Sign in", logout: "Sign out", username: "Username", password: "Password",
     asfCards:"Cards left", asfQueue:"Queued games", asfRemaining:"Estimated remaining", asfRuntime:"ASF uptime", asfCurrent:"Farming now", asfFarming:"Farming", asfPaused:"Paused", asfIdle:"Idle", asfEmpty:"No games farming",
     overview: "Overview", light: "Light appearance", dark: "Dark appearance", skip: "Skip to content", refresh: "Refresh", memory: "Memory",
     storage: "Storage", root: "Root filesystem", system: "Device", uptime: "Uptime",
@@ -30,10 +29,9 @@ const translations = {
     cores: "cores", core: "Core", used: "used", available: "available", updated: "Updated",
     day: "d", active: "Running", inactive: "Stopped", failed: "Failed",
     activating: "Starting", deactivating: "Stopping",
-    invalid: "The sign-in password is incorrect.", retry: "Wait a second and retry.",
+    invalid: "Unable to sign in.", retry: "Wait a second and retry.",
     connection: "Could not read data. Check the connection and try again.",
     expired: "Session expired. Sign in again.",
-    passwordChanged: "Password changed. Sign in with your new password.",
     openWebUi: "Open Web UI", dnsQueries: "Total queries", dnsBlocked: "Blocked",
     dnsLatency: "DNS latency", protectionOn: "Protection: On", protectionOff: "Protection: Off",
     adguardUnconfigured: "AdGuard Home API is not configured on the server.",
@@ -281,6 +279,35 @@ function sampleTrend(key, value) {
   el(key+"-trend").querySelector(".trend-line").setAttribute("d",line);
   el(key+"-trend").querySelector(".trend-area").setAttribute("d",area);
 }
+function renderHomeServer(hs) {
+  const cr = hs.cr8806 || {};
+  const ts = hs.tailscale || {};
+  const crStatus = document.getElementById("cr8806-status");
+  if (crStatus) {
+    crStatus.textContent = cr.state || "—";
+    crStatus.className = "badge " + (cr.state === "online" ? "good" : cr.state === "offline" ? "bad" : "neutral");
+  }
+  const crQual = document.getElementById("cr8806-quality");
+  if (crQual) crQual.textContent = cr.state === "online" ? "Good" : (cr.state || "—");
+  const crLat = document.getElementById("cr8806-latency");
+  if (crLat) crLat.textContent = cr.latency_ms != null ? `${cr.latency_ms} ms` : "—";
+  const crDns = document.getElementById("cr8806-dns");
+  if (crDns) crDns.textContent = cr.dns_ok ? "OK" : "—";
+  const crWeb = document.getElementById("cr8806-webui");
+  if (crWeb) {
+    if (cr.web_url) { crWeb.href = cr.web_url; crWeb.hidden = false; } else { crWeb.hidden = true; }
+  }
+  const tsStatus = document.getElementById("tailscale-status");
+  if (tsStatus) {
+    tsStatus.textContent = ts.state || "—";
+    tsStatus.className = "badge " + (ts.state === "online" ? "good" : ts.state === "offline" ? "bad" : "neutral");
+  }
+  const tsIp = document.getElementById("tailscale-card-ip");
+  if (tsIp) tsIp.textContent = ts.ip || "—";
+  const tsPeers = document.getElementById("tailscale-peers");
+  if (tsPeers) tsPeers.textContent = ts.peers_total != null ? `${ts.peers_online ?? 0}/${ts.peers_total}` : "—";
+}
+
 function render() {
   if (!current) return;
   const {cpu, ram, swap, zram, thermal, disk, addresses, services, uptime, hostname, activity, adguard} = current;
@@ -308,6 +335,7 @@ function render() {
   const backup = activity?.backup;
   rows("system-summary", [["Hostname",hostname || "—"],["IP LAN",primary?.address || "—"],["Tailscale",el("tailscale-ip").textContent],[language==="vi"?"Sao lưu gần nhất":"Last backup",backup ? (t(backup.state)||t("unknown"))+" · "+(timestamp(backup.at)?.textContent||"—") : "—"]]);
   renderAdguard(adguard);
+  renderHomeServer(current.home_server || {});
   renderAsf(current.asf, services["asf.service"]);
   el("cpu-meter").value = Number.isFinite(cpu.percent) ? cpu.percent : 0;
   el("ram-summary-meter").value = ram?.total ? 100 * ram.used / ram.total : 0;
@@ -324,7 +352,6 @@ function showNotice(key) {
   notice = key;
   el("notice").textContent = key ? t(key) : "";
   el("notice").hidden = !key;
-  el("notice").classList.toggle("success", key === "passwordChanged");
 }
 
 function applyTheme() {
@@ -354,8 +381,10 @@ function applyLanguage() {
   document.dispatchEvent(new Event("panel-language"));
 }
 
-function setSession(token) {
-  csrf = token;
+function setSession(session) {
+  csrf = session?.csrf || null;
+  el("session-user").textContent = session?.username || "";
+  el("session-user").hidden = !csrf;
   el("dashboard").hidden = !csrf;
   el("logout").hidden = !csrf;
   el("login").hidden = !!csrf;
@@ -407,19 +436,19 @@ el("login-form").addEventListener("submit", async event => {
   try {
     const response = await fetch("/api/login", {
       method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({password: el("password").value})
+      body: JSON.stringify({username: el("username").value, password: el("password").value})
     });
-    el("password").value = "";
     if (!response.ok) {
       showNotice(response.status === 401 ? "invalid" : response.status === 429 ? "retry" : "connection");
       return;
     }
-    setSession((await response.json()).csrf);
+    setSession(await response.json());
     showNotice(null);
     await refresh();
   } catch {
     showNotice("connection");
   } finally {
+    el("password").value = "";
     button.disabled = false;
   }
 });
@@ -460,7 +489,7 @@ applyTheme();
 applyLanguage();
 fetch("/api/session").then(async response => {
   if (response.ok) {
-    setSession((await response.json()).csrf);
+    setSession(await response.json());
     await refresh();
   }
 }).catch(() => showNotice("connection"));

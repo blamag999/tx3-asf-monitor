@@ -17,6 +17,7 @@
       <svg class="icon theme-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
     </button>
     <button id="language" type="button" aria-label="English">EN</button>
+    <span id="session-user" hidden></span>
     <button id="logout" type="button" data-text="logout" hidden>Đăng xuất</button>
   </div>
 </header>
@@ -24,7 +25,9 @@
   <section id="login" class="card signin">
     <h1 data-text="login">Đăng nhập</h1>
     <form id="login-form">
-      <label for="password" data-text="password">Khóa Control Panel</label>
+      <label for="username" data-text="username">Tên người dùng</label>
+      <input id="username" name="username" autocomplete="username" required>
+      <label for="password" data-text="password">Mật khẩu</label>
       <input id="password" type="password" autocomplete="current-password" required>
       <button class="primary" type="submit" data-text="login">Đăng nhập</button>
     </form>
@@ -34,8 +37,7 @@
 
   <nav id="sections" class="actions" aria-label="Control Panel" hidden>
     <button id="overview-tab" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.9 19a10 10 0 1 1 14.2 0M12 13l4-4M5.5 12h1M12 5.5v1M17.5 12h1M8 20h8"/><circle cx="12" cy="13" r="1.5"/></svg><span data-text="overview">Tổng quan</span></button>
-    <button id="settings-tab" type="button" aria-expanded="false" aria-controls="settings-nav"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16M8 4v6M16 9v6M10 14v6"/></svg><span id="settings-label" data-admin="title">Cài đặt</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 10l3 3 3-3"/></svg></button>
-<nav id="settings-nav" aria-label="Settings" hidden>
+    <nav id="settings-nav" aria-label="Settings" hidden>
     <button type="button" data-page="system"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3h3.4l.6 2.5 1.5.9 2.5-.8 1.7 2.9-1.9 1.8v1.8l1.9 1.8-1.7 2.9-2.5-.8-1.5.9-.6 2.5h-3.4l-.6-2.5-1.5-.9-2.5.8-1.7-2.9 1.9-1.8v-1.8L4 8.5l1.7-2.9 2.5.8 1.5-.9z" transform="translate(0 .8)"/><circle cx="12" cy="12" r="3"/></svg><span data-admin="system">Hệ thống</span></button>
     <button type="button" data-page="services"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg><span data-admin="services">Dịch vụ</span></button>
     
@@ -196,20 +198,7 @@
         <div id="admin-optimization" class="settings-subsection"></div>
         <div id="admin-wireless" class="settings-subsection"></div>
         <div class="action-result" id="result-system" role="status" aria-live="polite" hidden></div>
-        <section class="settings-subsection" aria-labelledby="password-title">
-          <h3 id="password-title" data-admin="changePassword">Đổi mật khẩu</h3>
-          <p class="card-note" data-admin="passwordNote">Dùng ít nhất 8 ký tự. Mọi phiên sẽ đăng xuất sau khi đổi.</p>
-          <form id="change-password-form" class="password-form">
-            <label for="current-password" data-admin="currentPassword">Khóa hoặc mật khẩu hiện tại</label>
-            <input id="current-password" type="password" autocomplete="current-password" required>
-            <label for="new-password" data-admin="newPassword">Mật khẩu mới</label>
-            <input id="new-password" type="password" autocomplete="new-password" minlength="8" required>
-            <label for="confirm-password" data-admin="confirmPassword">Nhập lại mật khẩu mới</label>
-            <input id="confirm-password" type="password" autocomplete="new-password" minlength="8" required>
-            <button type="submit" data-admin="changePassword">Đổi mật khẩu</button>
-          </form>
-          <div class="action-result" id="result-password" role="status" aria-live="polite" hidden></div>
-        </section>
+
       </article>
       <article class="card admin-card" id="card-services">
         <h2 data-admin="services">Dịch vụ</h2>

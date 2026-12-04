@@ -17,18 +17,6 @@ import server
 
 
 class AccessTest(unittest.TestCase):
-    def test_chosen_password_and_legacy_credential(self):
-        password = "tx3 owner secure phrase"
-        credential = access.protect(password)
-        self.assertNotIn(password.encode(), credential)
-        verify = access.verifier(credential)
-        self.assertTrue(verify(password.encode()))
-        self.assertFalse(verify(b"wrong phrase"))
-        self.assertNotEqual(credential, access.protect(password))
-        self.assertTrue(access.verifier(b"a" * 32)(b"a" * 32))
-        with self.assertRaises(ValueError):
-            access.protect("short")
-
     def test_lan_selection_rejects_public_or_unassigned_ip(self):
         fixture = [{"addr_info": [{"local": "192.168.31.11", "prefixlen": 24, "scope": "global"}]}]
         with patch.object(configure.subprocess, "check_output", return_value=json.dumps(fixture).encode()):
@@ -50,7 +38,10 @@ class AccessTest(unittest.TestCase):
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(certificate, key)
             password = "tx3 test secure passphrase"
-            with server.Panel(("127.0.0.1", 0), access.protect(password), "/unused") as panel, access.LanListener(
+            account = patch.object(server, "account_request", return_value=True)
+            account.start()
+            self.addCleanup(account.stop)
+            with server.Panel(("127.0.0.1", 0), "/unused") as panel, access.LanListener(
                 panel, ipaddress.IPv4Interface("127.0.0.1/8"), context, port=0
             ) as lan:
                 for listener in (panel, lan):
@@ -69,7 +60,7 @@ class AccessTest(unittest.TestCase):
                         conn = http.client.HTTPConnection("127.0.0.1", panel.server_port, timeout=5)
                     body = None
                     if path == "/api/login":
-                        body = json.dumps({"password": password})
+                        body = json.dumps({"username": "operator", "password": password})
                         headers["Content-Type"] = "application/json"
                     try:
                         conn.request(method, path, body=body, headers={"Host": listener.host, **headers})
@@ -78,6 +69,7 @@ class AccessTest(unittest.TestCase):
                     finally:
                         conn.close()
 
+                self.assertEqual(request(panel, "POST", "/api/login", Origin=server.ORIGIN)[0], 403)
                 self.assertEqual(request(lan, "POST", "/api/login", Origin=server.ORIGIN)[0], 403)
                 self.assertEqual(request(lan, "GET", "/api/session", Host="wrong.host")[0], 403)
                 self.assertEqual(request(lan, "GET", "/api/session")[0], 401)
@@ -102,7 +94,7 @@ class AccessTest(unittest.TestCase):
                            check=True, capture_output=True)
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             context.load_cert_chain(certificate, key)
-            with server.Panel(("127.0.0.1", 0), access.protect("tx3 test secure passphrase"), "/unused") as panel, \
+            with server.Panel(("127.0.0.1", 0), "/unused") as panel, \
                  access.LanListener(panel, ipaddress.IPv4Interface("127.0.0.1/8"), context, port=0) as lan, \
                  access.LanRedirectListener(ipaddress.IPv4Interface("127.0.0.1/8"), port=0) as redir:
                 for listener in (panel, lan, redir):

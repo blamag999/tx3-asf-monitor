@@ -34,6 +34,7 @@ def version(path):
 if version("control-panel/VERSION") <= version("/opt/tx3-panel/VERSION"):
     raise SystemExit("Suite must be newer than the installed version")
 PYTHON
+    if [[ -f control-panel/system_auth.py ]]; then /usr/bin/python3 -I -B control-panel/system_auth.py; fi
 fi
 exec 9>/run/lock/tx3-suite-install.lock
 flock -n 9

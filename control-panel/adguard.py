@@ -1,4 +1,4 @@
-"""Read-only AdGuard Home API summary with server-side credentials."""
+"""Local AdGuard Home API access with server-side credentials."""
 import base64
 import ipaddress
 import json
@@ -175,3 +175,31 @@ def fetch_summary(config=None, timeout=2.0):
     except (OSError, ValueError, RecursionError):
         pass
     return summary
+
+
+def set_protection(enabled):
+    config = load_config()
+    if not config or not _local_api(config["url"]):
+        raise ValueError("Local AdGuard API unavailable")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirects())
+    token = base64.b64encode(f"{config['username']}:{config['password']}".encode()).decode("ascii")
+    request = urllib.request.Request(
+        f"{config['url']}/control/protection",
+        data=json.dumps({"enabled": enabled}).encode(),
+        headers={"Authorization": f"Basic {token}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with opener.open(request, timeout=4) as response:
+        if response.status != 200:
+            raise ValueError("Unexpected AdGuard response")
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] not in (["on"], ["off"]):
+        raise SystemExit(2)
+    try:
+        set_protection(sys.argv[1] == "on")
+    except (OSError, ValueError):
+        raise SystemExit("AdGuard protection update failed") from None

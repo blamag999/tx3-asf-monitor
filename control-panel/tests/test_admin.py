@@ -60,15 +60,21 @@ class AdminTest(unittest.TestCase):
                 admin.validate({"action": action, "confirm": True, "args": {"package": "tree"}})
 
     def test_helper_checks_peer_for_admin_and_result_is_structured(self):
-        request = {"action": "backup-verify"}
-        for uid, expected in ((os.getuid() + 1, b"denied\n"), (os.getuid(), b"{}\n")):
+        job = {"action": "backup-verify"}
+        request = {"action": "authorized-job", "username": "operator", "job": job}
+        for uid, authorized, expected in (
+            (os.getuid() + 1, True, b"denied\n"),
+            (os.getuid(), False, b'{"error": "ValueError"}\n'),
+            (os.getuid(), True, b"{}\n"),
+        ):
             peer, connection = socket.socketpair()
-            with peer, connection, patch.object(helper, "execute", return_value={}) as execute:
+            with peer, connection, patch.object(helper, "execute", return_value={}) as execute, \
+                 patch.object(helper, "authorized", return_value=authorized):
                 peer.sendall(json.dumps(request).encode() + b"\n")
                 helper.handle(connection, uid)
                 self.assertEqual(peer.recv(32), expected)
-                if uid == os.getuid():
-                    execute.assert_called_once_with(request)
+                if uid == os.getuid() and authorized:
+                    execute.assert_called_once_with(job)
                 else:
                     execute.assert_not_called()
 

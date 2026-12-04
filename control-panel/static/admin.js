@@ -18,10 +18,6 @@ const adminCopy = {
     systemNote:"Đặt tên máy, múi giờ và đồng bộ giờ.", servicesNote:"Bật/tắt ASF và lịch Monitor.",
     backupNote:"Kiểm tra hoặc chạy sao lưu ngoài lịch.", maintenanceNote:"Dọn file tạm, cache, journal và xem nhật ký lệnh.",
     storageDetails:"Thiết bị lưu trữ", interfaces:"Interface", unknown:"Chưa rõ", success:"Thành công", failure:"Thất bại",
-    changePassword:"Đổi mật khẩu", passwordNote:"Ít nhất 8 ký tự. Mọi phiên sẽ đăng xuất sau khi đổi.",
-    currentPassword:"Khóa hoặc mật khẩu hiện tại", newPassword:"Mật khẩu mới", confirmPassword:"Nhập lại mật khẩu mới",
-    differentPassword:"Hai mật khẩu mới không khớp.", invalidPassword:"Dùng mật khẩu khác, tối thiểu 8 ký tự.",
-    incorrectPassword:"Khóa hoặc mật khẩu hiện tại không đúng.",
     title:"Cài đặt", system:"Hệ thống", services:"Dịch vụ", network:"Mạng và Tailscale",
     storage:"Lưu trữ và phần cứng", backup:"Sao lưu", maintenance:"Bảo trì",
     hostname:"Tên máy", timezone:"Múi giờ (ví dụ Asia/Ho_Chi_Minh)", save:"Lưu",
@@ -57,10 +53,6 @@ const adminCopy = {
     systemNote:"Set the hostname, time zone and time synchronization.", servicesNote:"Manage ASF and the Monitor timer.",
     backupNote:"Verify or run backups outside the schedule.", maintenanceNote:"Clean temp files, cache, journal and view command logs.",
     storageDetails:"Storage devices", interfaces:"Interfaces", unknown:"Unknown", success:"Success", failure:"Failed",
-    changePassword:"Change password", passwordNote:"Use at least 8 characters. Changing it signs out all sessions.",
-    currentPassword:"Current access key or password", newPassword:"New password", confirmPassword:"Repeat new password",
-    differentPassword:"The new passwords do not match.", invalidPassword:"Choose a different password of at least 8 characters.",
-    incorrectPassword:"The current access key or password is incorrect.",
     title:"Settings", system:"System", services:"Services", network:"Network and Tailscale",
     storage:"Storage and hardware", backup:"Backup", maintenance:"Maintenance",
     hostname:"Hostname", timezone:"Time zone (e.g. Asia/Ho_Chi_Minh)", save:"Save",
@@ -350,7 +342,6 @@ async function loadUpdates(remote = false) {
 
 function renderAdmin() {
   const focused = document.activeElement?.id;
-  el("settings-label").textContent = tr("title");
   el("settings-title").textContent = tr(selectedPage === "maintenance" ? "maintenanceGroup" : selectedPage);
   document.querySelectorAll("[data-admin]").forEach(heading => {
     heading.textContent = tr(heading.dataset.admin);
@@ -708,8 +699,6 @@ function switchSection(settings) {
   el("settings-title").textContent = tr(selectedPage === "maintenance" ? "maintenanceGroup" : selectedPage);
   document.body.classList.toggle("authenticated", !!csrf);
   el("overview-tab").setAttribute("aria-pressed", String(!adminOpen));
-  el("settings-tab").setAttribute("aria-pressed", String(adminOpen));
-  el("settings-tab").setAttribute("aria-expanded", String(adminOpen));
   el("settings-nav").hidden = !csrf;
   el("reload-admin").hidden = selectedPage === "updates";
   if (csrf && adminOpen && selectedPage === "updates") {
@@ -718,52 +707,6 @@ function switchSection(settings) {
   } else if (csrf && (adminOpen || !admin)) loadAdmin();
 }
 
-el("change-password-form").addEventListener("submit", async event => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const button = form.querySelector("button");
-  const label = tr("changePassword");
-  if (button.disabled || !csrf) return;
-  const current = el("current-password").value;
-  const next = el("new-password").value;
-  if (next !== el("confirm-password").value) {
-    return report("password", label, "bad", tr("differentPassword"));
-  }
-  const session = csrf;
-  button.disabled = true;
-  report("password", label, "warn", tr("working"));
-  try {
-    const response = await fetch("/api/password", {
-      method: "POST",
-      headers: {"Content-Type": "application/json", "X-CSRF-Token": session},
-      body: JSON.stringify({current, new: next})
-    });
-    if (csrf !== session) return;
-    if (response.status === 401) {
-      setSession(null);
-      showNotice("expired");
-      return;
-    }
-    if (response.ok) {
-      setSession(null);
-      showNotice("passwordChanged");
-      el("password").focus();
-      return;
-    }
-    const details = {400: "invalidPassword", 403: "incorrectPassword", 409: "busy", 429: "retry"};
-    const message = details[response.status];
-    report("password", label, "bad", message ? (tr(message) || t(message)) : tr("error"));
-    if (response.status === 403) {
-      el("current-password").value = "";
-      el("current-password").focus();
-    }
-  } catch {
-    if (csrf === session) report("password", label, "bad", tr("error"));
-  } finally {
-    button.disabled = false;
-  }
-});
-
 el("archive-details").addEventListener("toggle", event => {
   if (event.currentTarget.open) runAction("backup-inventory", null, tr("archiveList"));
 });
@@ -771,7 +714,6 @@ document.querySelectorAll("[data-page]").forEach(button => button.addEventListen
   selectedPage = button.dataset.page;
   switchSection(true);
 }));
-el("settings-tab").addEventListener("click", () => switchSection(true));
 el("overview-tab").addEventListener("click", () => switchSection(false));
 el("reload-admin").addEventListener("click", () => loadAdmin());
 el("refresh").addEventListener("click", () => loadAdmin());
@@ -786,13 +728,42 @@ document.addEventListener("panel-session", () => {
     for (const area of outcomes.keys()) renderResult(area, null);
     outcomes.clear();
     pending.clear();
-    el("change-password-form").reset();
+    el("backup-v8-panel")?.replaceChildren();
+    el("admin-optimization").replaceChildren();
+    el("admin-wireless").replaceChildren();
   }
   switchSection(false);
 });
 renderAdmin();
 
 /* === CP V8 Final Integration Extensions === */
+async function v8Run(action, args = {}) {
+  const session = csrf;
+  if (!session) throw new Error(tr("error"));
+  const response = await fetch("/api/jobs", {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "X-CSRF-Token": session},
+    body: JSON.stringify(Object.keys(args).length || action === "backup-encryption-enable"
+      ? {action, args, confirm: true} : {action, confirm: true})
+  });
+  if (response.status === 401) setSession(null);
+  if (response.status === 409) throw new Error(tr("busy"));
+  if (!response.ok) throw new Error(tr("error"));
+  const {id} = await response.json();
+  while (csrf === session) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    if (csrf !== session) break;
+    const poll = await fetch("/api/jobs/" + id);
+    if (poll.status === 401) setSession(null);
+    if (!poll.ok) break;
+    const job = await poll.json();
+    if (job.state === "succeeded") return job;
+    if (job.state !== "running") break;
+  }
+  throw new Error(tr("error"));
+}
+
+
 (() => {
   const noticeEl = document.getElementById("notice");
   const noticeTextEl = document.getElementById("notice-text");
@@ -815,69 +786,12 @@ renderAdmin();
     noticeCloseEl.addEventListener("click", () => { if (noticeEl) noticeEl.hidden = true; });
   }
 
-  async function v8Run(action, args = {}) {
-    const csrfToken = document.cookie.match(/(?:^|;\s*)tx3_csrf=([^;]+)/)?.[1] || "";
-    const headers = { "Content-Type": "application/json" };
-    if (csrfToken) headers["X-CSRF-Token"] = decodeURIComponent(csrfToken);
-    const res = await fetch("/api/admin/action", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ action, args, confirm: true }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Request failed");
-    if (data.job_id) {
-      for (let i = 0; i < 60; i++) {
-        await new Promise(r => setTimeout(r, 1000));
-        const jr = await fetch(`/api/admin/job/${data.job_id}`);
-        const jd = await jr.json();
-        if (jd.state === "succeeded") return jd;
-        if (jd.state === "failed") throw new Error(jd.error || "Job failed");
-      }
-      throw new Error("Timed out waiting for job");
-    }
-    return data;
-  }
-
-  async function refreshHomeServer() {
-    try {
-      const r = await fetch("/api/home-server");
-      if (!r.ok) return;
-      const hs = await r.json();
-      const cr = hs.cr8806 || {};
-      const ts = hs.tailscale || {};
-      const crStatus = document.getElementById("cr8806-status");
-      if (crStatus) {
-        crStatus.textContent = cr.state || "—";
-        crStatus.className = "badge " + (cr.state === "online" ? "good" : cr.state === "offline" ? "bad" : "neutral");
-      }
-      const crQual = document.getElementById("cr8806-quality");
-      if (crQual) crQual.textContent = cr.state === "online" ? "Good" : (cr.state || "—");
-      const crLat = document.getElementById("cr8806-latency");
-      if (crLat) crLat.textContent = cr.latency_ms != null ? `${cr.latency_ms} ms` : "—";
-      const crDns = document.getElementById("cr8806-dns");
-      if (crDns) crDns.textContent = cr.dns_ok ? "OK" : "—";
-      const crWeb = document.getElementById("cr8806-webui");
-      if (crWeb) {
-        if (cr.web_url) { crWeb.href = cr.web_url; crWeb.hidden = false; } else { crWeb.hidden = true; }
-      }
-      const tsStatus = document.getElementById("tailscale-status");
-      if (tsStatus) {
-        tsStatus.textContent = ts.state || "—";
-        tsStatus.className = "badge " + (ts.state === "online" ? "good" : ts.state === "offline" ? "bad" : "neutral");
-      }
-      const tsIp = document.getElementById("tailscale-card-ip");
-      if (tsIp) tsIp.textContent = ts.ip || "—";
-      const tsPeers = document.getElementById("tailscale-peers");
-      if (tsPeers) tsPeers.textContent = ts.peers_total != null ? `${ts.peers_online ?? 0}/${ts.peers_total}` : "—";
-    } catch { /* ignore when unauthenticated */ }
-  }
-
   async function refreshOptimization() {
     const optEl = document.getElementById("admin-optimization");
     const wireEl = document.getElementById("admin-wireless");
     const pwrEl = document.getElementById("admin-power");
-    if (!optEl || !wireEl) return;
+    const session = csrf;
+    if (!session || !optEl || !wireEl) return;
     if (pwrEl && !pwrEl.dataset.wired) {
       pwrEl.dataset.wired = "1";
       pwrEl.innerHTML = `<h3>Power</h3><div class="actions">
@@ -899,6 +813,7 @@ renderAdmin();
       const r = await fetch("/api/optimization");
       if (!r.ok) return;
       const data = await r.json();
+      if (csrf !== session) return;
       optEl.innerHTML = "<h3>System Optimization</h3>" + (data.optimizations || []).map(item => `
         <div class="gen-row">
           <div><strong>${item.label_en}</strong><div class="muted">${item.desc_en}${item.ramlog_enabled ? ` (RAMLog: ${item.ramlog_enabled})` : ""}</div></div>
@@ -948,10 +863,10 @@ renderAdmin();
     } catch { /* ignore */ }
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    refreshHomeServer();
-    refreshOptimization();
+  document.addEventListener("panel-session", () => {
+    if (csrf) refreshOptimization();
   });
+  document.querySelector('[data-page="system"]').addEventListener("click", refreshOptimization);
 })();
 
 (() => {
@@ -972,21 +887,22 @@ renderAdmin();
       const next = adguardBtn.dataset.next === "true";
       if (!confirm(`${next ? "Enable" : "Disable"} AdGuard DNS protection?`)) return;
       try {
-        const csrfToken = document.cookie.match(/(?:^|;\s*)tx3_csrf=([^;]+)/)?.[1] || "";
-        const headers = { "Content-Type": "application/json" };
-        if (csrfToken) headers["X-CSRF-Token"] = decodeURIComponent(csrfToken);
-        await fetch("/api/admin/action", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ action: "adguard-toggle", args: { value: next }, confirm: true }),
-        });
-      } catch { /* ignore */ }
+        await v8Run("adguard-protection", {value: next});
+        await refresh();
+      } catch (error) {
+        const status = el("notice");
+        status.dataset.kind = "error";
+        el("notice-text").textContent = error.message;
+        el("notice-close").hidden = false;
+        status.hidden = false;
+      }
     });
   }
 
   async function refreshBackupV8() {
     const card = document.getElementById("card-backup");
-    if (!card) return;
+    const session = csrf;
+    if (!session || !card) return;
     let host = document.getElementById("backup-v8-panel");
     if (!host) {
       host = document.createElement("div");
@@ -999,6 +915,7 @@ renderAdmin();
       const r = await fetch("/api/backup/status");
       if (!r.ok) return;
       const st = await r.json();
+      if (csrf !== session) return;
       const lc = st.lifecycle || {};
       const rk = st.recovery_key || {};
       const encOn = !!lc.encryption_enabled;
@@ -1037,31 +954,19 @@ renderAdmin();
           </div>
         </div>`;
 
-      const runAction = async (action, args = {}) => {
-        const csrfToken = document.cookie.match(/(?:^|;\s*)tx3_csrf=([^;]+)/)?.[1] || "";
-        const headers = { "Content-Type": "application/json" };
-        if (csrfToken) headers["X-CSRF-Token"] = decodeURIComponent(csrfToken);
-        const res = await fetch("/api/admin/action", {
-          method: "POST", headers, body: JSON.stringify({ action, args, confirm: true }),
-        });
-        const d = await res.json();
-        if (!res.ok) throw new Error(d.error || "Action failed");
-        return d;
-      };
-
       host.querySelector("#v8-enc-toggle")?.addEventListener("click", async () => {
         try {
           if (encOn) {
             if (!confirm("Warning: Disabling encryption means future backups will NOT be password-protected. Existing passwords are kept. Continue?")) return;
-            await runAction("backup-encryption-disable");
+            await v8Run("backup-encryption-disable");
           } else if (lc.has_registry) {
-            await runAction("backup-encryption-enable", {});
+            await v8Run("backup-encryption-enable", {});
           } else {
             const p1 = prompt("Enter initial backup password (min 8 chars):");
             if (!p1) return;
             const p2 = prompt("Confirm backup password:");
             if (p1 !== p2) { alert("Passwords do not match"); return; }
-            await runAction("backup-encryption-enable", { password: p1 });
+            await v8Run("backup-encryption-enable", { password: p1 });
           }
           refreshBackupV8();
         } catch (e) { alert(e.message); }
@@ -1072,36 +977,38 @@ renderAdmin();
         if (!p1) return;
         const p2 = prompt("Confirm new backup password:");
         if (p1 !== p2) { alert("Passwords do not match"); return; }
-        try { await runAction("backup-password-rotate", { password: p1 }); refreshBackupV8(); } catch (e) { alert(e.message); }
+        try { await v8Run("backup-password-rotate", { password: p1 }); refreshBackupV8(); } catch (e) { alert(e.message); }
       });
 
       host.querySelectorAll("[data-del-gen]").forEach(btn => btn.addEventListener("click", async () => {
         if (!confirm(`Delete password generation ${btn.dataset.delGen}?`)) return;
-        try { await runAction("backup-password-delete", { generation_id: btn.dataset.delGen }); refreshBackupV8(); } catch (e) { alert(e.message); }
+        try { await v8Run("backup-password-delete", { generation_id: btn.dataset.delGen }); refreshBackupV8(); } catch (e) { alert(e.message); }
       }));
 
       host.querySelector("#v8-sched-toggle")?.addEventListener("click", async () => {
-        try { await runAction("backup-schedule-toggle", { value: !st.schedule?.enabled }); refreshBackupV8(); } catch (e) { alert(e.message); }
+        try { await v8Run("backup-schedule-toggle", { value: !st.schedule?.enabled }); refreshBackupV8(); } catch (e) { alert(e.message); }
       });
 
       host.querySelector("#v8-baseline-set")?.addEventListener("click", async () => {
         const name = prompt("Enter local archive name to pin as baseline (leave empty to clear):", st.baseline?.name || "");
         if (name === null) return;
-        try { await runAction("backup-baseline-set", { archive: name.trim() }); refreshBackupV8(); } catch (e) { alert(e.message); }
+        try { await v8Run("backup-baseline-set", { archive: name.trim() }); refreshBackupV8(); } catch (e) { alert(e.message); }
       });
 
       host.querySelector("#v8-rk-export")?.addEventListener("click", async () => {
         const rp = prompt("Enter Recovery Password (min 8 chars):");
         if (!rp) return;
         try {
-          const res = await runAction("recovery-key-export", { recovery_password: rp });
+          const res = await v8Run("recovery-key-export", { recovery_password: rp });
           const rkData = res.recovery_key;
           if (rkData?.content_b64) {
             const blob = new Blob([atob(rkData.content_b64)], { type: "application/json" });
             const a = document.createElement("a");
-            a.href = URL.createObjectURL(blob);
+            const url = URL.createObjectURL(blob);
+            a.href = url;
             a.download = rkData.filename || "tx3-recovery-key.tx3key.json";
             a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
           }
         } catch (e) { alert(e.message); }
       });
@@ -1116,7 +1023,7 @@ renderAdmin();
           const rp = prompt("Enter Recovery Password to decrypt envelope:");
           if (!rp) return;
           const text = await f.text();
-          try { await runAction("recovery-key-import", { envelope_b64: btoa(text), recovery_password: rp }); refreshBackupV8(); } catch (e) { alert(e.message); }
+          try { await v8Run("recovery-key-import", { envelope_b64: btoa(text), recovery_password: rp }); refreshBackupV8(); } catch (e) { alert(e.message); }
         };
         inp.click();
       });
@@ -1126,10 +1033,10 @@ renderAdmin();
         if (!remote) return;
         const rp = prompt("Enter Recovery Password to unlock & sync:");
         if (!rp) return;
-        try { await runAction("recovery-key-sync", { remote: remote.trim(), recovery_password: rp }); refreshBackupV8(); } catch (e) { alert(e.message); }
+        try { await v8Run("recovery-key-sync", { remote: remote.trim(), recovery_password: rp }); refreshBackupV8(); } catch (e) { alert(e.message); }
       });
     } catch { /* ignore */ }
   }
 
-  document.addEventListener("DOMContentLoaded", refreshBackupV8);
+  document.querySelector('[data-page="maintenance"]').addEventListener("click", refreshBackupV8);
 })();

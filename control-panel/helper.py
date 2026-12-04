@@ -6,21 +6,36 @@ import struct
 import subprocess
 
 from admin import decode, execute
-from configure import replace_password
+from home_server import public_config
+from system_auth import authorized, preflight
 
 ACTION = b"journal-usage\n"
 
 
 def dispatch(payload):
-    if payload.get("action") != "password-change":
+    action = payload.get("action")
+    if payload == {"action": "pam-ready"}:
+        return {"ready": preflight()}
+    if action == "home-config" and set(payload) == {"action"}:
+        return {"config": public_config()}
+    if action == "pam-login" and set(payload) == {"action", "username", "password"}:
+        value = payload["password"]
+        if not isinstance(value, str):
+            return {"authorized": False}
+        password = value.encode("utf-8")
+        return {"authorized": bool(0 < len(password) <= 1024 and b"\0" not in password
+                                  and authorized(payload["username"], password))}
+    if action == "pam-authorize" and set(payload) == {"action", "username"}:
+        return {"authorized": authorized(payload["username"])}
+    if action == "authorized-job" and set(payload) == {"action", "username", "job"}:
+        if not authorized(payload["username"]):
+            raise ValueError("Unauthorized job")
+        if not isinstance(payload["job"], dict):
+            raise ValueError("Invalid job")
+        return execute(payload["job"])
+    if action == "journal-usage":
         return execute(payload)
-    if set(payload) != {"action", "current", "credential"}:
-        raise ValueError("Invalid password change")
-    current, credential = payload["current"], payload["credential"]
-    if not isinstance(current, str) or not isinstance(credential, str):
-        raise ValueError("Invalid password fields")
-    previous = replace_password(current.encode("utf-8"), credential.encode("ascii"))
-    return {"changed": previous is not None}
+    raise ValueError("Authorization required")
 
 
 def handle(connection, allowed_uid):

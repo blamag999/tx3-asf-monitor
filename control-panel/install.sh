@@ -55,12 +55,15 @@ case "${1:-install}" in
 esac
 
 if [[ -z $restore ]]; then
+    /usr/bin/python3 -I -B system_auth.py
     getent passwd tx3-panel >/dev/null ||
         useradd --system --user-group --no-create-home --shell /usr/sbin/nologin tx3-panel
-    install -d -m 700 /etc/tx3-panel
-    if [[ ! -e /etc/tx3-panel/panel-password ]]; then
-        (set -C; /usr/bin/python3 -c 'import secrets; print(secrets.token_hex(32))' > /etc/tx3-panel/panel-password)
+    if [[ -e /etc/tx3-panel/panel-password || -L /etc/tx3-panel/panel-password ]]; then
+        [[ -f /etc/tx3-panel/panel-password && ! -L /etc/tx3-panel/panel-password &&
+           $(stat -c '%u:%a' /etc/tx3-panel/panel-password) =~ ^0:[46]00$ ]] ||
+            { echo "Legacy rollback credential must be readable only by root" >&2; exit 1; }
     fi
+    if [[ ! -d /etc/tx3-panel ]]; then install -d -m 700 /etc/tx3-panel; fi
     # Copy only the ASF IPC password from the existing Monitor configuration.
     # The separate root-only credential is not part of panel backup configuration.
     install -d -m 700 /etc/tx3-panel-asf
@@ -158,7 +161,7 @@ if [[ -n $restore ]]; then
 else
     chmod 755 "$stage"
     install -d -m 755 "$stage/static"
-    install -m 644 access.py asf_summary.py adguard.py adguard_toggle.py backup_ops.py cmdlog.py configure.py admin.py home_server.py maintenance.py optimization_ops.py resources.py server.py helper.py update.py VERSION "$stage/"
+    install -m 644 access.py asf_summary.py adguard.py adguard_toggle.py backup_ops.py cmdlog.py configure.py admin.py home_server.py maintenance.py optimization_ops.py resources.py server.py helper.py system_auth.py update.py VERSION "$stage/"
     install -m 644 static/* "$stage/static/"
     install -m 644 install.sh "$stage/"
     (cd "$stage"; /usr/bin/python3 -I -B -c 'import sys; sys.path.insert(0, "."); import server, admin, helper, home_server, backup_ops, optimization_ops, update')
@@ -257,6 +260,15 @@ done
 curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:8780/admin.js -o /dev/null
 systemctl is-active --quiet tx3-panel.service
 systemctl is-active --quiet tx3-panel-helper.socket
+if [[ -z $restore ]]; then
+    runuser -u tx3-panel -- /usr/bin/python3 -I -B -c '
+import sys
+sys.path.insert(0, "/opt/tx3-panel")
+from server import helper_request
+if helper_request("/run/tx3-panel-helper.sock", {"action": "pam-ready"}) != {"ready": True}:
+    raise SystemExit("PAM preflight failed in the installed helper service")
+'
+fi
 if [[ -n $monitor_source ]] && (( monitor_timer_active )); then systemctl start tx3-asf-monitor.timer; fi
 if [[ -z $restore && -z $suite_snapshot && -f "$old/app/VERSION" ]] && ! cmp -s "$old/app/VERSION" "$app/VERSION"; then
     touch "$old/snapshot-ready"

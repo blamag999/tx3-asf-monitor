@@ -1,9 +1,6 @@
-"""Credential validation and HTTPS listener for an explicitly enabled LAN."""
-import hashlib
-import hmac
+"""HTTPS listeners for an explicitly enabled LAN."""
 import ipaddress
 import json
-import secrets
 import ssl
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -15,29 +12,6 @@ LAN_HTTPS_PORT = 443
 LAN_PORT = 9443
 LAN_PORTS = (LAN_HTTPS_PORT, LAN_PORT)
 PRIVATE = tuple(ipaddress.ip_network(block) for block in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
-PREFIX = b"pbkdf2-sha256:"
-ITERATIONS = 600000
-
-
-def protect(password):
-    value = password.encode("utf-8")
-    if len(password) < 8 or len(value) > 128 or not password.strip():
-        raise ValueError("Use at least 8 characters and at most 128 UTF-8 bytes")
-    salt = secrets.token_bytes(16)
-    digest = hashlib.pbkdf2_hmac("sha256", value, salt, ITERATIONS)
-    return PREFIX + salt.hex().encode() + b":" + digest.hex().encode()
-
-
-def verifier(credential):
-    if credential.startswith(PREFIX):
-        salt, expected = (bytes.fromhex(part.decode("ascii")) for part in credential[len(PREFIX):].split(b":"))
-        if len(salt) != 16 or len(expected) != 32:
-            raise ValueError("Invalid password credential")
-        return lambda candidate: len(candidate) <= 128 and hmac.compare_digest(
-            hashlib.pbkdf2_hmac("sha256", candidate, salt, ITERATIONS), expected)
-    if len(credential) < 32:
-        raise ValueError("Invalid legacy credential")
-    return lambda candidate: hmac.compare_digest(candidate, credential)
 
 
 def lan_interface(value):

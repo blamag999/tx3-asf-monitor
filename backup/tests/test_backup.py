@@ -71,6 +71,7 @@ class BackupTest(unittest.TestCase):
             TX3_BACKUP_PYTHON=str(tools / "python3"),
             TX3_TEST_PYTHON=sys.executable,
             TX3_PASSWORD_REGISTRY=str(self.keys),
+            TX3_ENCRYPTION_CONFIG=str(self.root / "encryption.json"),
         )
         self.env.pop("TX3_PRUNE", None)
         self.env.pop("FAIL", None)
@@ -84,7 +85,8 @@ class BackupTest(unittest.TestCase):
         self.src.mkdir()
         shutil.copytree(SOURCE / "systemd", self.src / "systemd")
         shutil.copyfile(SOURCE / "registry.json", self.src / "registry.json")
-        shutil.copyfile(SOURCE / "aes_archive.py", self.src / "aes_archive.py")
+        for module in ("aes_archive.py", "password_lifecycle.py", "recovery_envelope.py"):
+            shutil.copyfile(SOURCE / module, self.src / module)
         # Device/Drive transactions have independent mocked integration tests.
         (self.src / "rclone-recovery.py").write_text("raise SystemExit(0)\n")
         # Change only deployment addresses, the root gate and the fixed digest

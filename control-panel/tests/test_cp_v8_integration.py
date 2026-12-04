@@ -15,6 +15,7 @@ if str(REPO_DIR / "backup") not in sys.path:
 
 import admin  # noqa: E402
 import home_server  # noqa: E402
+import system_auth  # noqa: E402
 import password_lifecycle as pl  # noqa: E402
 import recovery_envelope as re_env  # noqa: E402
 
@@ -25,6 +26,41 @@ class TestCpV8Integration(unittest.TestCase):
         self.assertEqual(home_server.format_dotnet_timespan("00:00:30"), "< 1m")
         self.assertIsNone(home_server.format_dotnet_timespan("invalid"))
         self.assertIsNone(home_server.format_dotnet_timespan(None))
+
+    def test_home_config_projection_excludes_unrelated_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "home-server.json"
+            config.write_text(json.dumps({
+                "router_host": "192.168.1.1", "router_port": 443,
+                "router_url": "https://operator:secret@192.168.1.1/?token=secret",
+                "adguard_password": "secret",
+            }))
+            with mock.patch.object(home_server, "HOME_CONFIG_PATH", config):
+                self.assertEqual(home_server.public_config(), {
+                    "router_host": "192.168.1.1", "router_port": 443, "router_url": None,
+                })
+
+    def test_account_policy_denies_root_service_accounts_and_password_locks(self):
+        admin = mock.Mock(pw_name="operator", pw_uid=1000, pw_gid=1000, pw_shell="/bin/bash")
+        with mock.patch.object(system_auth.pwd, "getpwnam", return_value=admin), \
+             mock.patch.object(system_auth.grp, "getgrnam", return_value=mock.Mock(gr_gid=27)), \
+             mock.patch.object(system_auth.os, "getgrouplist", return_value=[1000, 27]), \
+             mock.patch.object(system_auth.os, "access", return_value=True), \
+             mock.patch.object(Path, "read_text", side_effect=("UID_MIN 1000", "/bin/bash") * 5), \
+             mock.patch.object(Path, "exists", return_value=False), \
+             mock.patch.object(system_auth.subprocess, "run") as status, \
+             mock.patch.object(system_auth, "pam_check", return_value=True) as pam:
+            status.return_value.stdout = b"operator L"
+            self.assertFalse(system_auth.authorized("operator"))
+            pam.assert_not_called()
+            status.return_value.stdout = b"operator P"
+            self.assertTrue(system_auth.authorized("operator", b"fixture"))
+            pam.assert_called_once_with("operator", b"fixture")
+            pam.return_value = False
+            self.assertFalse(system_auth.authorized("operator"))
+            for uid in (0, 999):
+                admin.pw_uid = uid
+                self.assertFalse(system_auth.authorized("operator"))
 
     def test_tailscale_has_no_device_link(self):
         with mock.patch("home_server.subprocess.run", side_effect=FileNotFoundError):

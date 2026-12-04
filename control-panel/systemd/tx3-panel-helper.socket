@@ -7,5 +7,5 @@ SocketUser=root
 SocketGroup=tx3-panel
 SocketMode=0660
 Accept=yes
-MaxConnections=1
+MaxConnections=4
 RemoveOnStop=yes

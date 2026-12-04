@@ -40,6 +40,7 @@ control-panel/maintenance.py
 control-panel/optimization_ops.py
 control-panel/resources.py
 control-panel/server.py
+control-panel/system_auth.py
 control-panel/static/admin.js
 control-panel/static/dashboard.css
 control-panel/static/dashboard.js

@@ -1,14 +1,17 @@
 # TX3 Control Panel Core
 
-Control Panel cung cấp giao diện quản trị và API JSON cho quản trị viên qua SSH tunnel hoặc HTTPS nội bộ sau khi cấu hình. Backend dùng Python
+Control Panel cung cấp giao diện quản trị và API JSON cho quản trị viên qua HTTPS. Backend dùng Python
 stdlib và chạy dưới user riêng `tx3-panel`. Core đã nghiệm thu trên TX3 ngày 02/12/2026. [Kết quả nghiệm thu](SYSTEM-CHECK.md#12-control-panel-core--tx3-02). Dashboard hiển thị CPU, RAM/swap/ZRAM, lưu trữ, phần cứng, nhiệt độ, Mạng/Tailscale và dịch vụ bằng tiếng Việt hoặc tiếng Anh.
 
 ## Quyền truy cập
 
-- HTTP qua SSH tunnel bind `127.0.0.1:8780`. HTTPS LAN tùy chọn bind IPv4 LAN đã cấu hình ở cổng `443` (truy cập không cần nhập port) và `9443`, kèm chuyển hướng HTTP `80 → 443`, chỉ nhận kết nối từ cùng subnet (`CAP_NET_BIND_SERVICE`, không chạy web server bằng root).
-- Đăng nhập bằng khóa riêng của panel. Session tồn tại tối đa 30 phút và dùng
-  cookie HttpOnly, SameSite=Strict. Các POST kiểm tra Host và Origin. POST sau
-  khi đăng nhập cũng yêu cầu token CSRF.
+- HTTP tại `127.0.0.1:8780` dùng để kiểm tra tình trạng dịch vụ và làm upstream cho Tailscale Serve. Người dùng đăng nhập qua HTTPS LAN hoặc Tailscale Serve đã cấu hình. HTTPS LAN lắng nghe cổng `443` và `9443`, chuyển hướng HTTP `80 → 443` và chỉ nhận kết nối từ cùng subnet.
+- Đăng nhập bằng tên người dùng và mật khẩu Armbian. PAM áp dụng chính sách
+  `login` của hệ thống. Tài khoản cần thuộc nhóm `sudo` và đáp ứng chính sách
+  tài khoản tương tác. Panel giới hạn tốc độ thử đăng nhập. Phiên gắn với tên
+  người dùng, tồn tại tối đa 30 phút và dùng cookie Secure, HttpOnly,
+  SameSite=Strict. Các POST kiểm tra Host và Origin. POST sau khi đăng nhập
+  cũng yêu cầu token CSRF. Helper kiểm tra lại quyền trước thao tác quản trị.
 - Helper root chỉ chạy khi có yêu cầu qua Unix socket. Nó kiểm tra UID của bên kết nối và xác minh lại từng thao tác theo allowlist. API trả trạng thái job hoặc kết quả đã lọc. Job và session lưu trong RAM. Journal
   của panel ghi trạng thái đăng nhập và job, không ghi khóa hay token.
 
@@ -36,27 +39,11 @@ Sau khi bật service, đợi API lắng nghe. Kiểm tra bằng
 `curl --noproxy '*' -i http://127.0.0.1:8780/api/session`. HTTP 401 xác nhận API
 đã nhận yêu cầu chưa đăng nhập.
 
-Khi cần kiểm tra khóa đăng nhập, đọc `/etc/tx3-panel/panel-password` qua phiên
-SSH riêng với `sudo`. Giữ khóa ngoài lịch sử lệnh và chat. Trên thiết bị client
-mở tunnel với `ssh -N -L 127.0.0.1:8780:127.0.0.1:8780 tx3`. Dùng tên SSH đã
-thiết lập cho TX3 nếu khác `tx3`.
+Trình cài đặt kiểm tra PAM và yêu cầu ít nhất một tài khoản quản trị đủ điều
+kiện. Tệp khóa Panel từ phiên bản cũ chỉ phục vụ rollback và tiếp tục được bảo
+vệ bằng quyền root 0600. Mật khẩu sao lưu và Recovery Password dùng riêng.
 
-## HTTPS nội bộ và khóa truy cập
-
-Sau khi cập nhật lên `panel-v1.1.2` hoặc mới hơn, SSH vào TX3 một lần.
-Đặt cụm mật khẩu riêng tối thiểu 8 ký tự. Lệnh hỏi và xác nhận ngay trong
-terminal. Panel lưu bản băm PBKDF2 và khởi động lại, làm hết hạn các phiên cũ.
-Nếu quên khóa, owner có thể chạy lại lệnh qua SSH.
-
-```bash
-sudo /usr/bin/python3 -B /opt/tx3-panel/configure.py password
-```
-
-Từ `panel-v1.1.3`, bạn có thể đăng nhập bằng khóa hiện tại và mở
-**Cài đặt → Đổi mật khẩu**. Nhập khóa hiện tại và xác nhận mật khẩu
-mới (tối thiểu 8 ký tự). Panel sẽ đăng xuất các phiên hiện có sau
-khi lưu và yêu cầu đăng nhập lại. Lệnh trên vẫn dùng để đặt lại
-mật khẩu nếu bạn quên.
+## HTTPS nội bộ
 
 Bật HTTPS với IPv4 đang gán cho TX3. Ví dụ với địa chỉ LAN
 `192.168.50.10`:
@@ -75,8 +62,7 @@ chạy `sudo /usr/bin/python3 -B /opt/tx3-panel/configure.py disable-lan`.
 
 ## Dashboard
 
-Sau khi mở SSH tunnel, truy cập `http://127.0.0.1:8780/` từ trình duyệt trên máy
-kết nối và đăng nhập bằng khóa panel. Dashboard có bốn thẻ tài nguyên và lịch systemd theo múi giờ TX3. Trạng thái Đã lưu dựa vào lần chạy backup gần nhất mà systemd ghi nhận là thành công. Danh sách archive tải khi mở rộng. Dọn dẹp và kiểm tra cập nhật nằm trong Cài đặt. Settings chứa các thay đổi hệ thống. Chọn sáng/tối trên thanh đầu trang. Tùy chọn lưu trong trình duyệt. Trang tự lấy số liệu mỗi 5 giây khi tab
+Mở địa chỉ HTTPS đã cấu hình và đăng nhập bằng tài khoản Armbian. Dashboard có bốn thẻ tài nguyên và lịch systemd theo múi giờ TX3. Trạng thái Đã lưu dựa vào lần chạy backup gần nhất mà systemd ghi nhận là thành công. Danh sách archive tải khi mở rộng. Dọn dẹp và kiểm tra cập nhật nằm trong Cài đặt. Settings chứa các thay đổi hệ thống. Chọn sáng/tối trên thanh đầu trang. Tùy chọn lưu trong trình duyệt. Trang tự lấy số liệu mỗi 5 giây khi tab
 đang hiển thị. CPU cần hai mẫu để tính mức sử dụng. Khi cảm biến hoặc ZRAM
 không có dữ liệu, giao diện hiển thị dấu gạch hoặc trạng thái chưa có dữ liệu.
 
@@ -178,22 +164,22 @@ Sau khi Release xuất hiện, TX3 vẫn chỉ cài khi owner bấm **Cài bản
 
 ## API và nghiệm thu
 
-Mọi POST gửi `Origin: http://127.0.0.1:8780`. Login và tạo job dùng
+Mọi POST gửi Origin trùng với địa chỉ HTTPS đang truy cập. Login và tạo job dùng
 `Content-Type: application/json`. Sau login, giữ cookie nhận được và gửi
 `X-CSRF-Token` với giá trị `csrf` cho các POST tiếp theo.
 
 | Phương thức | Đường dẫn | Thao tác |
 |---|---|---|
-| POST | `/api/login` | Body `{"password":"<khóa panel>"}`. Trả cookie và `csrf`. |
+| POST | `/api/login` | Body `{"username":"<tên người dùng>","password":"<mật khẩu>"}`. Trả cookie, `username` và `csrf`. |
 | GET | `/api/updates` | Kiểm tra bản phát hành công khai và trạng thái cập nhật. |
 | GET | `/api/admin` | Inventory quản trị đã lọc, yêu cầu session. |
 | GET | `/api/resources` | Trả số liệu Linux, yêu cầu session. |
-| GET | `/api/session` | Trả CSRF token của session hiện tại. |
+| GET | `/api/session` | Trả tên người dùng và CSRF token của session hiện tại. |
 | POST | `/api/jobs` | Body `{"action":"journal-usage"}`. Trả HTTP 202 và `id`. |
 | GET | `/api/jobs/<id>` | Trả `running`, `succeeded` với dung lượng, hoặc `failed`. |
 | POST | `/api/logout` | Hủy session. |
 
-Nghiệm thu bằng một lượt login → job → đọc kết quả → logout qua SSH tunnel.
+Nghiệm thu bằng một lượt login → job → đọc kết quả → logout qua HTTPS.
 Đối chiếu dung lượng với `sudo journalctl --disk-usage` trên TX3 và xác nhận
 tiến trình web chạy dưới user `tx3-panel`. Xem log qua
 `sudo journalctl -u tx3-panel.service --no-pager`.
