@@ -60,19 +60,9 @@ chmod 700 "$CREDS_DIR"
 
 # Provide a lightweight TX3_BACKUP_PYTHON wrapper if pyzipper is not installed
 if ! python3 -c 'import pyzipper' >/dev/null 2>&1; then
-    mkdir -p "$WORK/py-shim"
-    cat > "$WORK/py-shim/pyzipper.py" <<'PY'
-AESZipFile = object
-WZ_AES = 1
-ZIP_DEFLATED = 8
-PY
-    cat > "$SHIM_BIN/tx3-backup-python" <<EOF
-#!/bin/bash
-export PYTHONPATH="$WORK/py-shim\${PYTHONPATH:+:\$PYTHONPATH}"
-exec /usr/bin/python3 "\$@"
-EOF
-    chmod 755 "$SHIM_BIN/tx3-backup-python"
-    export TX3_BACKUP_PYTHON="$SHIM_BIN/tx3-backup-python"
+    python3 -m venv "$WORK/aes-venv"
+    "$WORK/aes-venv/bin/pip" install --quiet pyzipper
+    export TX3_BACKUP_PYTHON="$WORK/aes-venv/bin/python"
 fi
 
 # Extract panel-v1.5.7 baseline
