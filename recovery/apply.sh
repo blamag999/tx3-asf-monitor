@@ -9,7 +9,7 @@ conf=$3
 snapshot=$4
 password_registry=${5:-}
 # Update this pin only when an owner-approved signed bundle is available.
-suite_tag=${TX3_RECOVERY_SUITE_TAG:-panel-v1.2.2}
+suite_tag=${TX3_RECOVERY_SUITE_TAG:-panel-v1.6.4}
 [[ $suite_tag =~ ^panel-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 fingerprint=daf23a3e71c7b7d344b3980a35e09c015eb5548a940201e598bd9c3853dc98fb
 asf_hash=ef5384a6afa434c008dce9ee11184578b5027879165449e8360d9b09f08448e9
@@ -24,6 +24,7 @@ get() {
 }
 release="https://github.com/blamag999/tx3-asf-monitor/releases/download/$suite_tag"
 case "$suite_tag" in
+    panel-v1.6.*) suite="tx3-control-${suite_tag}.tar.gz" ;;
     panel-v1.2.2) suite="tx3-control-$suite_tag.tar.gz" ;;
     *)
         if [[ $(printf '%s\n' panel-v1.4.8 "$suite_tag" | sort -V | tail -n1) == "$suite_tag" ]]; then
@@ -154,7 +155,7 @@ systemctl daemon-reload
 if [[ -f "$stage/opt/AdGuardHome/AdGuardHome.yaml" ]]; then
     bash "$script_dir/restore-adguard.sh" "$stage" "$trusted_home"
 fi
-systemctl start asf.service tx3-panel.service
+systemctl start asf.service tx3-panel-helper.socket tx3-panel.service
 systemctl is-active --quiet asf.service
 systemctl is-active --quiet tx3-panel.service
 curl --noproxy '*' -fsS --retry 5 --retry-connrefused --max-time 5 http://127.0.0.1:8780/admin.js >/dev/null
