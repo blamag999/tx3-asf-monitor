@@ -47,8 +47,8 @@ export default function App() {
             <pre style={{ margin: 0, whiteSpace: "pre-wrap" }}>{motd}</pre>
           </Alert>
         ) : null}
-        <SystemCard info={info} onRefresh={load} />
         <CurrentMetrics />
+        <SystemCard info={info} onRefresh={load} />
       </div>
     </Tx3Page>
   );

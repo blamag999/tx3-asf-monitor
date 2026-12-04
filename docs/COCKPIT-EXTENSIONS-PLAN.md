@@ -41,3 +41,10 @@ Development baseline now Cockpit 337 / PatternFly 6 / Python 3.11 / ARM64 Debian
 - **Stream A (F01–F08 Remediation):** Fixed terminal job state reconciliation (`tx3-cockpit-common.py`), full UI+helpers+optimization+metadata rollback, package allowlist & fail-closed `SHA256SUMS`, dynamic `installed.json` (`install-extensions.sh`), live/cached cloud inventory, fail-closed cloud/both delete, `restore-stage`/`restore-apply`/`rclone-save`/`rclone-delete` (`tx3-cockpit-backup.py`), and `update-apply`/`logs` (`tx3-cockpit-maintenance.py`).
 - **Stream B (`cockpit-compact-overview`):** Added 5th independent extension (`manifest.json`, `NOTICE` LGPL-2.1-or-later, `SystemCard`, `CurrentMetrics` using native `cockpit.metrics` with visibility/unmount cleanup).
 - **Dev Verification PASS:** `node cockpit/tests/verify-bundles.mjs` (5 bundles, 21 `SHA256SUMS` entries) and `python -m unittest discover -s cockpit/tests -v` (13/13 tests).
+
+## R3 Closeout — 2026-12-04 (`task/COCKPIT-EXTENSIONS-01`)
+- **R2-F01 (Rollback isolation):** `cockpit/install-extensions.sh` snapshots `touched-packages.txt`, helpers, optimization scripts, and `installed.json`; `--rollback` restores only touched packages without deleting untouched extensions.
+- **R2-F02 (Distribution integrity):** `cockpit/build.mjs` generates `DISTRIBUTION.SHA256SUMS` (32 files: UI + helpers + optimization + installer); `install-extensions.sh --verify` fails closed on missing, extra, or mismatched files.
+- **R2-F03 (Extension Update):** `tx3-cockpit-maintenance.py` `update-apply` verifies OpenSSL signature and safely unpacks signed `tx3-cockpit-extensions*.tar.gz` into `install-extensions.sh --verify`.
+- **R2-F04 (Compact Overview):** `CurrentMetrics` renders above `SystemCard` in `cockpit-compact-overview`.
+- **R2-F05 (UAT Prep):** Functional tests PASS (13/13); live TX3 UAT remains PENDING.

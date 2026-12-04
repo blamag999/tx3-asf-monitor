@@ -82,7 +82,7 @@ export default function CurrentMetrics() {
   const memPct = memTotal ? Math.round((memUsed / memTotal) * 100) : 0;
 
   return (
-    <Card isCompact>
+    <Card isCompact style={{ marginBottom: "1rem" }}>
       <CardHeader
         actions={{
           actions: (
@@ -130,7 +130,7 @@ export default function CurrentMetrics() {
             </CardBody>
           </Card>
 
-          <Card isPlain isCompact style={{ minWidth: 0 }}>
+          <Card isPlain isCompact style={{ minWidth: 0, overflowWrap: "anywhere" }}>
             <CardTitle>Network</CardTitle>
             <CardBody>
               <DescriptionList isHorizontal isCompact>

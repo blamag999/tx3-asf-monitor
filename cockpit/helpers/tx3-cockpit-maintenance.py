@@ -5,8 +5,12 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
+import shutil
 import sys
-from pathlib import Path
+import tarfile
+import tempfile
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 HELPER_DIR = Path(__file__).resolve().parent
@@ -22,6 +26,10 @@ if not PANEL_DIR.is_dir():
 
 INSTALLED_JSON = Path(os.environ.get("TX3_COCKPIT_INSTALLED", "/var/lib/tx3-cockpit/installed.json"))
 INSTALLER_PATH = Path(os.environ.get("TX3_COCKPIT_INSTALLER", "/usr/local/libexec/tx3-cockpit/install-extensions.sh"))
+UPDATES_DIR = Path(os.environ.get("TX3_COCKPIT_UPDATES_DIR", "/var/lib/tx3-cockpit/updates"))
+RELEASE_PUBKEY = Path(os.environ.get("TX3_RELEASE_PUBKEY", "/etc/tx3-panel-release.pub"))
+ARCHIVE_NAME_RE = re.compile(r"^tx3-cockpit-extensions(?:-[A-Za-z0-9._-]+)?\.tar\.gz$")
+ALLOWED_TAR_ROOTS = ("cockpit/dist/", "cockpit/helpers/", "cockpit/install-extensions.sh", "optimization/")
 
 
 def _installed_extensions() -> dict[str, Any]:
@@ -91,39 +99,79 @@ def cmd_schedule_set() -> None:
 
 
 def cmd_update_check() -> None:
-    if str(PANEL_DIR) not in sys.path:
-        sys.path.insert(0, str(PANEL_DIR))
-    import update as upd  # type: ignore
+    staged = []
+    if UPDATES_DIR.is_dir():
+        for p in sorted(UPDATES_DIR.iterdir(), reverse=True):
+            if ARCHIVE_NAME_RE.fullmatch(p.name) and p.is_file() and not p.is_symlink():
+                sig = Path(str(p) + ".sig")
+                staged.append({"archive": p.name, "signed": sig.is_file()})
+    common.emit_json(
+        {
+            "ok": True,
+            "installed": _installed_extensions(),
+            "staged_updates": staged,
+            "pubkey_ready": RELEASE_PUBKEY.is_file(),
+        }
+    )
 
-    info = upd.update_info(check_github=True)
-    common.emit_json({"ok": True, "update": info})
+
+def _safe_unpack_extension_archive(archive: Path, dest: Path) -> None:
+    with tarfile.open(archive, "r:gz") as tf:
+        for idx, member in enumerate(tf):
+            if idx >= 1000:
+                raise ValueError("Archive exceeds member limit")
+            name = PurePosixPath(member.name)
+            if member.name.startswith("/") or ".." in name.parts or member.issym() or member.islnk():
+                raise ValueError(f"Unsafe archive member: {member.name}")
+            if member.isdir():
+                continue
+            if not member.isfile():
+                raise ValueError(f"Unsupported member type: {member.name}")
+            if not any(member.name == r or member.name.startswith(r) for r in ALLOWED_TAR_ROOTS):
+                raise ValueError(f"Unexpected path in extension archive: {member.name}")
+            out = dest.joinpath(*name.parts)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with tf.extractfile(member) as src, out.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
 
 
 def cmd_update_apply() -> None:
     common.require_root()
     payload = common.read_json_stdin()
-    tag = payload.get("tag", "")
-    if payload.get("confirm") is not True or not isinstance(tag, str) or not tag.strip():
-        raise ValueError("Expected {'tag': str, 'confirm': true}")
+    archive_name = payload.get("archive", "")
+    packages = payload.get("packages", "all")
+    scope = payload.get("scope", "system")
+    if payload.get("confirm") is not True or not isinstance(archive_name, str) or not ARCHIVE_NAME_RE.fullmatch(archive_name):
+        raise ValueError("Expected {'archive': 'tx3-cockpit-extensions*.tar.gz', 'confirm': true}")
+    if scope not in ("system", "user"):
+        raise ValueError("Invalid scope")
     if common.is_lock_held(common.LOCK_DIR / "tx3-panel-install.lock") or common.is_lock_held(
         common.LOCK_DIR / "tx3-suite-install.lock"
     ):
         raise RuntimeError("Install lock is currently held")
-    if str(PANEL_DIR) not in sys.path:
-        sys.path.insert(0, str(PANEL_DIR))
-    import update as upd  # type: ignore
-
-    if not upd.key_ready():
-        raise RuntimeError("Release signing public key is not configured")
-    if upd.version(tag) <= upd.version(upd.installed()):
-        raise ValueError(f"Target tag {tag} is not newer than installed {upd.installed()}")
-    rec = common.launch_systemd_job(
-        "update-apply",
-        ["/usr/bin/python3", "-B", str(PANEL_DIR / "update.py"), tag],
-        runtime_max_sec=300,
-        meta={"tag": tag},
+    archive = UPDATES_DIR / archive_name
+    sig = Path(str(archive) + ".sig")
+    if not RELEASE_PUBKEY.is_file() or not archive.is_file() or not sig.is_file():
+        raise FileNotFoundError("Missing extension archive, signature, or release public key")
+    v = common.run_cmd(
+        ["/usr/bin/openssl", "dgst", "-sha256", "-verify", str(RELEASE_PUBKEY), "-signature", str(sig), str(archive)],
+        timeout=10.0,
     )
-    common.emit_json({"ok": True, "job": rec})
+    if v.returncode != 0:
+        raise PermissionError("Release signature verification failed")
+    with tempfile.TemporaryDirectory(prefix="tx3-cockpit-upd-") as td:
+        tmp = Path(td)
+        _safe_unpack_extension_archive(archive, tmp)
+        installer = tmp / "cockpit" / "install-extensions.sh"
+        if not installer.is_file():
+            raise ValueError("Extension archive missing cockpit/install-extensions.sh")
+        res = common.run_cmd(
+            ["/bin/bash", str(installer), "--scope", scope, "--packages", str(packages), "--verify"],
+            timeout=120.0,
+        )
+        if res.returncode != 0:
+            raise RuntimeError(common.redact_secrets(res.stderr.strip() or "Extension update install failed"))
+    common.emit_json({"ok": True, "updated": archive_name, "packages": packages})
 
 
 def cmd_logs() -> None:

@@ -1,17 +1,23 @@
 #!/bin/bash
-# Independent installer, uninstaller, and rollback for TX3 Cockpit 337 extensions.
+# Independent installer, uninstaller, and isolated rollback for TX3 Cockpit 337 extensions.
 set -Eeuo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "$0")" && pwd)
+ROOT_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd)
 DIST_DIR="$SCRIPT_DIR/dist"
 HELPERS_SRC="$SCRIPT_DIR/helpers"
-OPT_SRC="$SCRIPT_DIR/../optimization"
+OPT_SRC="$ROOT_DIR/optimization"
+
+PYTHON_BIN=$(command -v python3 || command -v python || true)
+[[ -n "$PYTHON_BIN" ]] || { echo "Python 3 is required" >&2; exit 1; }
 
 SCOPE="system"
 PACKAGES="all"
 ACTION="install"
 VERIFY=1
 DRY_RUN=0
+SIG_FILE=""
+PUB_KEY=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -21,6 +27,8 @@ while [[ $# -gt 0 ]]; do
     --rollback) ACTION="rollback"; shift ;;
     --verify) VERIFY=1; shift ;;
     --no-verify) VERIFY=0; shift ;;
+    --signature) SIG_FILE=${2:?}; shift 2 ;;
+    --pubkey) PUB_KEY=${2:?}; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     *) echo "Unknown flag: $1" >&2; exit 2 ;;
   esac
@@ -62,7 +70,7 @@ else
 fi
 
 write_installed_metadata() {
-  python3 - "$COCKPIT_DST" "$STATE_DIR/installed.json" "$SCOPE" "${ALL_PKGS[@]}" <<'PY'
+  "$PYTHON_BIN" - "$COCKPIT_DST" "$STATE_DIR/installed.json" "$SCOPE" "${ALL_PKGS[@]}" <<'PY'
 import datetime, json, sys
 from pathlib import Path
 
@@ -84,31 +92,92 @@ out_file.write_text(json.dumps({
 PY
 }
 
+verify_distribution() {
+  if [[ -n "$SIG_FILE" || -n "$PUB_KEY" ]]; then
+    [[ -f "$SIG_FILE" && -f "$PUB_KEY" ]] || { echo "Missing signature or public key" >&2; exit 1; }
+    openssl dgst -sha256 -verify "$PUB_KEY" -signature "$SIG_FILE" "$DIST_DIR/DISTRIBUTION.SHA256SUMS" >/dev/null
+  fi
+  "$PYTHON_BIN" - "$ROOT_DIR" "$DIST_DIR" "${TARGET_PKGS[@]}" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+
+root_dir = Path(sys.argv[1])
+dist_dir = Path(sys.argv[2])
+targets = sys.argv[3:]
+
+manifest_path = dist_dir / "release-manifest.json"
+dist_sums_path = dist_dir / "DISTRIBUTION.SHA256SUMS"
+if not manifest_path.is_file() or not dist_sums_path.is_file():
+    sys.exit("Missing release-manifest.json or DISTRIBUTION.SHA256SUMS; refusing unverified install")
+
+sums = {}
+for line in dist_sums_path.read_text(encoding="utf-8").splitlines():
+    if not line.strip():
+        continue
+    parts = line.split(None, 1)
+    if len(parts) != 2:
+        sys.exit("Malformed DISTRIBUTION.SHA256SUMS")
+    sums[parts[1].strip()] = parts[0].strip()
+
+def check_file(rel: str):
+    if rel not in sums:
+        sys.exit(f"Missing checksum entry: {rel}")
+    p = root_dir / rel
+    if not p.is_file():
+        sys.exit(f"Missing distribution file: {rel}")
+    actual = hashlib.sha256(p.read_bytes()).hexdigest()
+    if actual != sums[rel]:
+        sys.exit(f"Checksum mismatch: {rel}")
+
+# Verify exact inventory of target packages (no missing, no extra unexpected files)
+for pkg in targets:
+    pkg_dir = dist_dir / pkg
+    if not pkg_dir.is_dir():
+        sys.exit(f"Missing package directory: {pkg}")
+    expected_rels = {k for k in sums if k.startswith(f"cockpit/dist/{pkg}/")}
+    actual_rels = {f"cockpit/dist/{pkg}/{f.name}" for f in pkg_dir.iterdir() if f.is_file()}
+    if expected_rels != actual_rels:
+        sys.exit(f"Inventory mismatch in {pkg}: expected={sorted(expected_rels)} actual={sorted(actual_rels)}")
+    for rel in sorted(expected_rels):
+        check_file(rel)
+
+# Verify helpers, optimization scripts, and installer
+for prefix in ("cockpit/helpers/", "optimization/"):
+    for rel in sorted(k for k in sums if k.startswith(prefix)):
+        check_file(rel)
+check_file("cockpit/install-extensions.sh")
+PY
+}
+
 if [[ "$ACTION" == "rollback" ]]; then
-  LATEST=$(ls -1dt "$STATE_DIR/rollback/"* 2>/dev/null | head -n1 || true)
+  LATEST=$(ls -1dt "$STATE_DIR/rollback/"* 2>/dev/null | grep -v '\.applied$' | head -n1 || true)
   [[ -n "$LATEST" ]] || { echo "No rollback snapshot found" >&2; exit 1; }
   echo "Rolling back from $LATEST"
   [[ $DRY_RUN -eq 1 ]] && exit 0
-  for pkg in "${ALL_PKGS[@]}"; do
-    short="tx3-${pkg#cockpit-}"
-    rm -rf -- "$COCKPIT_DST/$short"
-    if [[ -d "$LATEST/cockpit/$short" ]]; then
-      cp -a "$LATEST/cockpit/$short" "$COCKPIT_DST/$short"
-    fi
-  done
-  if [[ -d "$LATEST/helpers" ]]; then
+  if [[ -f "$LATEST/touched-packages.txt" ]]; then
+    while IFS= read -r pkg; do
+      [[ -n "$pkg" ]] || continue
+      short="tx3-${pkg#cockpit-}"
+      rm -rf -- "$COCKPIT_DST/$short"
+      if [[ -d "$LATEST/cockpit/$short" ]]; then
+        cp -a "$LATEST/cockpit/$short" "$COCKPIT_DST/$short"
+      fi
+    done < "$LATEST/touched-packages.txt"
+  fi
+  if [[ -f "$LATEST/.had-helpers" && -d "$LATEST/helpers" ]]; then
     rm -rf -- "$HELPER_DST"
     cp -a "$LATEST/helpers" "$HELPER_DST"
   fi
-  if [[ -d "$LATEST/optimization" ]]; then
+  if [[ -f "$LATEST/.had-opt" && -d "$LATEST/optimization" ]]; then
     rm -rf -- "$OPT_DST"
     cp -a "$LATEST/optimization" "$OPT_DST"
   fi
   if [[ -f "$LATEST/.had-installed-json" && -f "$LATEST/installed.json" ]]; then
     cp -a "$LATEST/installed.json" "$STATE_DIR/installed.json"
   else
-    rm -f -- "$STATE_DIR/installed.json"
+    write_installed_metadata
   fi
+  mv "$LATEST" "${LATEST}.applied"
   exit 0
 fi
 
@@ -123,18 +192,21 @@ if [[ "$ACTION" == "uninstall" ]]; then
 fi
 
 if [[ $VERIFY -eq 1 ]]; then
-  [[ -s "$DIST_DIR/SHA256SUMS" ]] || { echo "Missing or empty SHA256SUMS; refusing unverified install" >&2; exit 1; }
-  for pkg in "${TARGET_PKGS[@]}"; do
-    grep -q "  ${pkg}/" "$DIST_DIR/SHA256SUMS" || { echo "Missing checksums for $pkg" >&2; exit 1; }
-    (cd "$DIST_DIR" && grep "  ${pkg}/" SHA256SUMS | sha256sum -c --status)
-  done
+  verify_distribution
 fi
 
-SNAP="$STATE_DIR/rollback/$(date +%Y%m%d_%H%M%S)"
+SNAP="$STATE_DIR/rollback/$(date +%Y%m%d_%H%M%S)_$$"
 if [[ $DRY_RUN -eq 0 ]]; then
   install -d -m 755 "$COCKPIT_DST" "$HELPER_DST" "$OPT_DST" "$STATE_DIR" "$SNAP/cockpit"
-  if [[ -d "$HELPER_DST" ]]; then cp -a "$HELPER_DST" "$SNAP/helpers"; fi
-  if [[ -d "$OPT_DST" ]]; then cp -a "$OPT_DST" "$SNAP/optimization"; fi
+  printf '%s\n' "${TARGET_PKGS[@]}" > "$SNAP/touched-packages.txt"
+  if [[ -d "$HELPER_DST" ]] && [[ -n "$(ls -A "$HELPER_DST" 2>/dev/null || true)" ]]; then
+    cp -a "$HELPER_DST" "$SNAP/helpers"
+    touch "$SNAP/.had-helpers"
+  fi
+  if [[ -d "$OPT_DST" ]] && [[ -n "$(ls -A "$OPT_DST" 2>/dev/null || true)" ]]; then
+    cp -a "$OPT_DST" "$SNAP/optimization"
+    touch "$SNAP/.had-opt"
+  fi
   if [[ -f "$STATE_DIR/installed.json" ]]; then
     cp -a "$STATE_DIR/installed.json" "$SNAP/installed.json"
     touch "$SNAP/.had-installed-json"

@@ -24,16 +24,41 @@ class TestMaintenanceHelper(unittest.TestCase):
             self.assertTrue(out["migration"]["hold_deploy"])
             self.assertEqual(out["migration"]["legacy_cp"], "active")
 
-    def test_update_apply_requires_root_and_rejects_downgrade(self):
+    def test_update_apply_rejects_bad_signature_and_traversal(self):
+        import io
+        import json
+        import tarfile
+        import tempfile
+
         with mock.patch.object(maint_helper.common, "require_root", side_effect=PermissionError("Root required")):
             with self.assertRaises(PermissionError):
                 maint_helper.cmd_update_apply()
 
-        with mock.patch.object(maint_helper.common, "require_root"), \
-             mock.patch.object(maint_helper.common, "read_json_stdin", return_value={"tag": "panel-v1.0.0", "confirm": True}), \
-             mock.patch.object(maint_helper.common, "is_lock_held", return_value=False):
-            with self.assertRaises((ValueError, RuntimeError)):
-                maint_helper.cmd_update_apply()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            upd_dir = root / "updates"
+            upd_dir.mkdir()
+            pub = root / "pub.pem"
+            pub.write_text("KEY", encoding="utf-8")
+            arc = upd_dir / "tx3-cockpit-extensions-v2.tar.gz"
+            sig = upd_dir / "tx3-cockpit-extensions-v2.tar.gz.sig"
+            with tarfile.open(arc, "w:gz") as tf:
+                info = tarfile.TarInfo("../evil.txt")
+                info.size = 3
+                tf.addfile(info, io.BytesIO(b"bad"))
+            sig.write_bytes(b"sig")
+
+            with mock.patch.object(maint_helper, "UPDATES_DIR", upd_dir), \
+                 mock.patch.object(maint_helper, "RELEASE_PUBKEY", pub), \
+                 mock.patch.object(maint_helper.common, "require_root"), \
+                 mock.patch.object(maint_helper.common, "read_json_stdin", return_value={"archive": arc.name, "confirm": True}), \
+                 mock.patch.object(maint_helper.common, "is_lock_held", return_value=False), \
+                 mock.patch.object(maint_helper.common, "run_cmd", return_value=mock.Mock(returncode=1, stderr="bad sig")):
+                with self.assertRaises(PermissionError):
+                    maint_helper.cmd_update_apply()
+
+            with self.assertRaises(ValueError):
+                maint_helper._safe_unpack_extension_archive(arc, root / "out")
 
 
 if __name__ == "__main__":

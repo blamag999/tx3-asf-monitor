@@ -41,5 +41,16 @@ for (const line of sums) {
   assert(actual === expected, `Checksum mismatch for ${rel}`);
 }
 
+const distSums = fs.readFileSync(path.join(DIST_DIR, "DISTRIBUTION.SHA256SUMS"), "utf8").trim().split("\n");
+const rootDir = path.join(__dirname, "..", "..");
+for (const line of distSums) {
+  const [expected, rel] = line.trim().split(/\s+/);
+  const actual = crypto.createHash("sha256").update(fs.readFileSync(path.join(rootDir, rel))).digest("hex");
+  assert(actual === expected, `Distribution checksum mismatch for ${rel}`);
+}
+
+const compactApp = fs.readFileSync(path.join(__dirname, "..", "packages", "cockpit-compact-overview", "src", "App.jsx"), "utf8");
+assert(compactApp.indexOf("<CurrentMetrics") < compactApp.indexOf("<SystemCard"), "CurrentMetrics must render above SystemCard");
+
 if (failed > 0) process.exit(1);
-console.log(`PASS: Verified ${PACKAGES.length} Cockpit 337 bundles and ${sums.length} SHA256SUMS entries.`);
+console.log(`PASS: Verified ${PACKAGES.length} Cockpit 337 bundles, ${sums.length} UI checksums, and ${distSums.length} distribution checksums.`);

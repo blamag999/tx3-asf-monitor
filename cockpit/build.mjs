@@ -71,7 +71,9 @@ async function buildPackage(pkgName) {
 }
 
 function generateManifestAndChecksums() {
+  const rootDir = path.join(__dirname, "..");
   const files = [];
+  const distFiles = [];
   const packages = {};
 
   for (const pkgName of ALL_PACKAGES) {
@@ -80,25 +82,63 @@ function generateManifestAndChecksums() {
     const manifest = JSON.parse(
       fs.readFileSync(path.join(pkgOut, "manifest.json"), "utf8")
     );
-    packages[pkgName] = {
-      cockpit_requires: manifest.requires?.cockpit || "337",
-      menu: manifest.menu || {},
-    };
+    const pkgFiles = [];
     for (const file of fs.readdirSync(pkgOut).sort()) {
       const full = path.join(pkgOut, file);
       if (fs.statSync(full).isFile()) {
         const rel = `${pkgName}/${file}`;
-        files.push({ path: rel, sha256: sha256File(full) });
+        const sha = sha256File(full);
+        files.push({ path: rel, sha256: sha });
+        pkgFiles.push({ path: `cockpit/dist/${rel}`, sha256: sha });
+        distFiles.push({ path: `cockpit/dist/${rel}`, sha256: sha });
       }
     }
+    packages[pkgName] = {
+      cockpit_requires: manifest.requires?.cockpit || "337",
+      menu: manifest.menu || {},
+      files: pkgFiles,
+    };
   }
 
+  const helpersDir = path.join(__dirname, "helpers");
+  const helpers = fs
+    .readdirSync(helpersDir)
+    .filter((f) => f.endsWith(".py"))
+    .sort()
+    .map((f) => {
+      const rel = `cockpit/helpers/${f}`;
+      const sha = sha256File(path.join(helpersDir, f));
+      distFiles.push({ path: rel, sha256: sha });
+      return { path: rel, sha256: sha };
+    });
+
+  const optDir = path.join(rootDir, "optimization");
+  const optimization = fs.existsSync(optDir)
+    ? fs
+        .readdirSync(optDir)
+        .filter((f) => f.endsWith(".sh"))
+        .sort()
+        .map((f) => {
+          const rel = `optimization/${f}`;
+          const sha = sha256File(path.join(optDir, f));
+          distFiles.push({ path: rel, sha256: sha });
+          return { path: rel, sha256: sha };
+        })
+    : [];
+
+  const installerRel = "cockpit/install-extensions.sh";
+  const installerSha = sha256File(path.join(__dirname, "install-extensions.sh"));
+  distFiles.push({ path: installerRel, sha256: installerSha });
+
   const releaseManifest = {
-    schema: 1,
+    schema: 2,
     cockpit_target: "337",
     patternfly_target: "6.1.0",
     built_at: new Date().toISOString(),
     packages,
+    helpers,
+    optimization,
+    installer: { path: installerRel, sha256: installerSha },
     files,
   };
   fs.writeFileSync(
@@ -109,7 +149,10 @@ function generateManifestAndChecksums() {
 
   const checksumLines = files.map((f) => `${f.sha256}  ${f.path}`).join("\n") + "\n";
   fs.writeFileSync(path.join(DIST_DIR, "SHA256SUMS"), checksumLines, "utf8");
-  console.log(`Generated release-manifest.json and SHA256SUMS (${files.length} files)`);
+
+  const distLines = distFiles.map((f) => `${f.sha256}  ${f.path}`).join("\n") + "\n";
+  fs.writeFileSync(path.join(DIST_DIR, "DISTRIBUTION.SHA256SUMS"), distLines, "utf8");
+  console.log(`Generated release-manifest.json, SHA256SUMS (${files.length} UI files), DISTRIBUTION.SHA256SUMS (${distFiles.length} total files)`);
 }
 
 async function main() {
