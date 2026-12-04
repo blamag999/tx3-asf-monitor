@@ -1,8 +1,5 @@
-* text=auto
-*.sh text eol=lf
-*.py text eol=lf
-*.service text eol=lf
-*.timer text eol=lf
-*.socket text eol=lf
-extensions/home-server/** text eol=lf
-control-panel/** text eol=lf
+cockpit/dist/** -text
+cockpit/helpers/** -text
+cockpit/install-extensions.sh -text
+cockpit/VERSION -text
+optimization/** -text

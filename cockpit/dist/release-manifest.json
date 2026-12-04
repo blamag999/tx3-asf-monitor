@@ -3,7 +3,7 @@
   "version": "cockpit-v1.0.0",
   "cockpit_target": "337",
   "patternfly_target": "6.1.0",
-  "built_at": "2026-12-04T04:59:03.030Z",
+  "built_at": "2026-12-04T05:00:58.309Z",
   "packages": {
     "cockpit-compact-overview": {
       "cockpit_requires": "337",
