@@ -83,10 +83,14 @@ install -d -m 755 /opt/tx3-panel/static /opt/tx3-recovery/{recovery,backup,docs,
 install -d -m 700 /opt/tx3-backup
 cp -a "$WORK/v157/control-panel/"*.py "$WORK/v157/control-panel/VERSION" "$WORK/v157/control-panel/install.sh" /opt/tx3-panel/
 cp -a "$WORK/v157/control-panel/static/." /opt/tx3-panel/static/
-cp -a "$WORK/v157/backup/"{backup.sh,registry.json,rclone-recovery.py,aes_archive.py} /opt/tx3-backup/
+for f in backup.sh registry.json rclone-recovery.py aes_archive.py; do
+    [[ -f "$WORK/v157/backup/$f" ]] && cp -a "$WORK/v157/backup/$f" /opt/tx3-backup/
+done
 chmod 700 /opt/tx3-backup/backup.sh
 cp -a "$WORK/v157/recovery/"* /opt/tx3-recovery/recovery/
-cp -a "$WORK/v157/monitor/"{collector.py,asf.py,metrics.py} /opt/tx3-asf-monitor/
+for f in collector.py asf.py metrics.py; do
+    [[ -f "$WORK/v157/monitor/$f" ]] && cp -a "$WORK/v157/monitor/$f" /opt/tx3-asf-monitor/
+done
 cp -a "$WORK/v157/control-panel/systemd/"*.{service,socket,timer} /etc/systemd/system/ 2>/dev/null || true
 cp -a "$WORK/v157/backup/systemd/"*.{service,timer} /etc/systemd/system/ 2>/dev/null || true
 cp -a "$WORK/v157/monitor/systemd/"*.{service,timer} /etc/systemd/system/ 2>/dev/null || true
