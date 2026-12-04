@@ -329,7 +329,7 @@ if [[ ${changed[network]+present} ]]; then
     systemctl daemon-reload
 fi
 
-if [[ ${changed[optimization]+present} ]]; then
+if [[ ${changed[optimization]+present} && -d optimization ]]; then
     install -d -m 755 /usr/local/libexec/tx3-optimization
     install -m 755 optimization/{tx3-cpufreq.sh,tx3-journal-persistent.sh,tx3-journal-nocow.sh,tx3-radio.sh} /usr/local/libexec/tx3-optimization/
 fi
