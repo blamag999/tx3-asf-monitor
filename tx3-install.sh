@@ -1,5 +1,5 @@
 #!/bin/bash
-# TX3 System v1.4.0 Unified Installer & Lifecycle Manager
+# TX3 Unified Installer & Lifecycle Manager
 # Supports: install, update, repair, restore, health-check, uninstall
 set -Eeuo pipefail
 umask 077
@@ -98,7 +98,7 @@ detect_user() {
         return
     fi
     TARGET_USER=$(awk -F: '$3 >= 1000 && $3 < 65000 && $1 != "nobody" {print $1; exit}' /etc/passwd || true)
-    [[ -n "$TARGET_USER" ]] || TARGET_USER=root
+    [[ -n "$TARGET_USER" ]] || { echo "Create an authorized non-root administrator first" >&2; exit 1; }
 }
 
 detect_network() {
@@ -177,16 +177,19 @@ fi
 preflight_checks() {
     local arch codename free_mb
     arch=$(uname -m)
-    if [[ "$arch" != aarch64 && "${TX3_ALLOW_NON_ARM64:-0}" != 1 ]]; then
+    if [[ "$arch" != aarch64 ]]; then
         echo "Unsupported architecture: $arch (expected aarch64)" >&2
         exit 1
     fi
+    [[ -r /etc/armbian-release && -r /etc/os-release ]] || { echo "Armbian is required" >&2; exit 1; }
     if [[ -r /etc/os-release ]]; then
         codename=$(. /etc/os-release; printf '%s' "${VERSION_CODENAME:-}")
-        if [[ -n "$codename" && "$codename" != bookworm && "${TX3_ALLOW_NON_BOOKWORM:-0}" != 1 ]]; then
-            echo "Warning: expected Armbian/Debian bookworm, detected $codename" >&2
+        if [[ "$codename" != bookworm ]]; then
+            echo "Unsupported OS: expected Armbian Bookworm, detected $codename" >&2
+            exit 1
         fi
     fi
+    [[ $(id -u "$TARGET_USER") != 0 ]] && id -nG "$TARGET_USER" | tr " " "\n" | grep -qx sudo || { echo "An existing non-root sudo administrator is required" >&2; exit 1; }
     free_mb=$(df -PM / | awk 'END {print $4}')
     (( free_mb >= 512 )) || { echo "Insufficient disk space on /: ${free_mb} MiB (need >= 512 MiB)" >&2; exit 1; }
 
@@ -228,11 +231,13 @@ install_asf_if_needed() {
     local tmp_asf
     tmp_asf=$(mktemp -d)
     trap 'rm -rf -- "$tmp_asf"' RETURN
-    local asf_url="https://github.com/JustArchiNET/ArchiSteamFarm/releases/latest/download/ASF-linux-arm64.zip"
-    curl -fsSL "$asf_url" -o "$tmp_asf/asf.zip"
+    local asf_url="https://github.com/JustArchiNET/ArchiSteamFarm/releases/download/6.3.11.7/ASF-linux-arm64.zip"
+    curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 180 "$asf_url" -o "$tmp_asf/asf.zip"
+    printf '%s  %s\n' ef5384a6afa434c008dce9ee11184578b5027879165449e8360d9b09f08448e9 "$tmp_asf/asf.zip" | sha256sum -c -
     install -d -m 755 /opt/asf /opt/asf/config
     unzip -q -o "$tmp_asf/asf.zip" -d /opt/asf
     chmod 755 /opt/asf/ArchiSteamFarm
+    chown -R "$TARGET_USER:$(id -gn "$TARGET_USER")" /opt/asf
     if [[ ! -f /etc/systemd/system/asf.service ]]; then
         cat > /etc/systemd/system/asf.service <<EOF
 [Unit]
@@ -305,7 +310,14 @@ detect_user
 detect_network
 
 if (( DRY_RUN )); then
+    if [[ "$MODE" != uninstall ]]; then preflight_checks; fi
     echo "DRY RUN: mode=$MODE user=$TARGET_USER lan_ip=${LAN_IP:-none} router_ip=${ROUTER_IP:-none}"
+    uname -m
+    df -h /
+    echo "Dependencies (missing packages will be installed):"
+    for pkg in python3 python3-venv curl unzip openssl rclone vnstat ca-certificates iproute2 iptables libicu72; do
+        dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx "install ok installed" && echo "  $pkg installed" || echo "  $pkg missing"
+    done
     exit 0
 fi
 
@@ -344,7 +356,7 @@ if [[ "$MODE" == restore ]]; then
     bash "$SCRIPT_DIR/recovery/recover.sh" "${args[@]}"
     write_manifest
     log_cmd "succeeded" 0 "Restore completed"
-    echo "Restore complete. Re-authenticate Tailscale ('sudo tailscale up') and set Panel passphrase if needed."
+    echo "Restore complete. Sign in with your authorized Armbian account; re-authenticate Tailscale if needed."
     exit 0
 fi
 
@@ -359,14 +371,21 @@ if [[ -f "$SCRIPT_DIR/monitor/install.sh" ]]; then
 fi
 if [[ -f "$SCRIPT_DIR/backup/install.sh" ]]; then
     if [[ -f /opt/tx3-backup/backup.sh ]]; then
-        bash "$SCRIPT_DIR/backup/install.sh"
+        if systemctl is-active --quiet tx3-backup.timer; then
+            bash "$SCRIPT_DIR/backup/install.sh"
+        else
+            echo "Backup already staged; preserving inactive schedule and configuration."
+        fi
     else
         bash "$SCRIPT_DIR/backup/install.sh" --fresh --no-start
     fi
 fi
 if [[ -f "$SCRIPT_DIR/control-panel/install.sh" ]]; then
-    bash "$SCRIPT_DIR/control-panel/install.sh"
+    bash "$SCRIPT_DIR/control-panel/install.sh" install
 fi
+
+install -d -m 755 /usr/local/libexec/tx3-optimization
+install -m 755 "$SCRIPT_DIR"/optimization/{tx3-cpufreq.sh,tx3-journal-persistent.sh,tx3-journal-nocow.sh,tx3-radio.sh} /usr/local/libexec/tx3-optimization/
 
 # Optional Home Server tools (do NOT enable tx3-home-status.timer)
 if (( WITH_HOME_TOOLS )) && [[ -f "$SCRIPT_DIR/extensions/home-server/lan_tools.py" ]]; then
@@ -375,6 +394,7 @@ if (( WITH_HOME_TOOLS )) && [[ -f "$SCRIPT_DIR/extensions/home-server/lan_tools.
 fi
 
 install_service_hardening
+systemctl enable --now asf.service
 
 if [[ -n "$LAN_IP" && ! -f /etc/tx3-panel-lan/config.json && -f /opt/tx3-panel/configure.py ]]; then
     python3 -B /opt/tx3-panel/configure.py lan "$LAN_IP" || echo "LAN HTTPS setup skipped (configure manually with configure.py lan $LAN_IP)" >&2
