@@ -218,6 +218,12 @@ exec "$@"
 EOF
 chmod 755 "$SHIM_BIN/systemd-run"
 
+cat > "$SHIM_BIN/rclone" <<'EOF'
+#!/bin/bash
+exit 0
+EOF
+chmod 755 "$SHIM_BIN/rclone"
+
 export PATH="$SHIM_BIN:$PATH"
 echo active > "$STATE_DIR/tx3-panel.service.active"
 echo enabled > "$STATE_DIR/tx3-panel.service.enabled"
