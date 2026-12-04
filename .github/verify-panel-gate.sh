@@ -52,7 +52,7 @@ getent passwd tx3-panel >/dev/null || useradd --system --user-group --no-create-
 install -d -m 700 /etc/tx3-panel /etc/tx3-panel-asf /etc/tx3-backup /etc/tx3-asf-monitor /var/backups/tx3
 printf '{"ipc_password": ""}\n' > /etc/tx3-asf-monitor/config.json
 chmod 600 /etc/tx3-asf-monitor/config.json
-printf 'gate-test-panel-password-12345\n' > /etc/tx3-panel/panel-password
+printf '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n' > /etc/tx3-panel/panel-password
 chmod 600 /etc/tx3-panel/panel-password
 printf '' > /etc/tx3-panel-asf/ipc-password
 chmod 600 /etc/tx3-panel-asf/ipc-password
@@ -249,7 +249,7 @@ COOKIE_JAR="$WORK/cookies.txt"
 curl --noproxy '*' -fsS -c "$COOKIE_JAR" \
     -H 'Origin: http://127.0.0.1:8780' \
     -H 'Content-Type: application/json' \
-    -d '{"password":"gate-test-panel-password-12345"}' \
+    -d '{"password":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}' \
     http://127.0.0.1:8780/api/login >/dev/null
 
 curl --noproxy '*' -fsS -b "$COOKIE_JAR" http://127.0.0.1:8780/api/backup/status | python3 -c "import json,sys; d=json.load(sys.stdin); assert 'lifecycle' in d and 'recovery_key' in d"
