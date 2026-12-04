@@ -114,6 +114,23 @@
       "optional": [
         "var/lib/vnstat"
       ]
+    },
+    "optimization": {
+      "source": "tx3-cockpit-optimization",
+      "version_policy": "preserve system optimization config and provenance, excluding PCP archives",
+      "units": [],
+      "required": [],
+      "optional": [
+        "usr/local/sbin/tx3-cpufreq.sh",
+        "etc/systemd/system/armbian-cpufreq.service.d/99-tx3-native.conf",
+        "etc/tmpfiles.d/journal-nocow.conf",
+        "etc/systemd/journald.conf.d/99-tx3-persistent.conf",
+        "var/lib/tx3-system-optimization",
+        "etc/default/pmcd",
+        "etc/pcp/pmlogger/control.d/local",
+        "etc/tx3-cockpit",
+        "etc/tx3-backup/baseline.env"
+      ]
     }
   },
   "reauth_required": [

@@ -17,3 +17,6 @@ rclone.conf
 *.tar.gz
 *.tgz
 *.7z
+node_modules/
+dist-release/
+

@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "cockpit_target": "337",
+  "patternfly_target": "6.1.0",
+  "built_at": "2026-12-04T01:40:44.670Z",
+  "packages": {
+    "cockpit-home-server": {
+      "cockpit_requires": "337",
+      "menu": {
+        "index": {
+          "label": "Home Server",
+          "order": 10
+        }
+      }
+    },
+    "cockpit-backup": {
+      "cockpit_requires": "337",
+      "menu": {
+        "index": {
+          "label": "Backup & Recovery",
+          "order": 20
+        }
+      }
+    },
+    "cockpit-optimization": {
+      "cockpit_requires": "337",
+      "menu": {
+        "index": {
+          "label": "System Optimization",
+          "order": 30
+        }
+      }
+    },
+    "cockpit-maintenance": {
+      "cockpit_requires": "337",
+      "menu": {
+        "index": {
+          "label": "Maintenance & Updates",
+          "order": 40
+        }
+      }
+    }
+  },
+  "files": [
+    {
+      "path": "cockpit-home-server/index.css",
+      "sha256": "a3f9c50a181d7815d7ac223c15986114f836031366da4753926abd5909218d10"
+    },
+    {
+      "path": "cockpit-home-server/index.html",
+      "sha256": "440d6aafd91913e4aabe143a1fd7ec7fe88705d3344054a3bca2072bd1bac21d"
+    },
+    {
+      "path": "cockpit-home-server/index.js",
+      "sha256": "237881518b60ff1490cf0b11b168ff45670d2c9109879c40608ff87214e27af1"
+    },
+    {
+      "path": "cockpit-home-server/manifest.json",
+      "sha256": "0a7fda5f36281da93d3f0d89e24c7cc8cfca501695125c7d80e8a901cefb3298"
+    },
+    {
+      "path": "cockpit-backup/index.css",
+      "sha256": "a3f9c50a181d7815d7ac223c15986114f836031366da4753926abd5909218d10"
+    },
+    {
+      "path": "cockpit-backup/index.html",
+      "sha256": "796d2aae82a09a04dcce75b100d6cd7b904a3f29a35dd588eef795d0baa2588e"
+    },
+    {
+      "path": "cockpit-backup/index.js",
+      "sha256": "cf2d3d620ff906b06f5b1537a783fbef1ade47075a733bbcc36ee55d35f83850"
+    },
+    {
+      "path": "cockpit-backup/manifest.json",
+      "sha256": "63a4604fc3058bc48e781c8c782db6445291ac53953c1c2426af4815a80c59dd"
+    },
+    {
+      "path": "cockpit-optimization/index.css",
+      "sha256": "a3f9c50a181d7815d7ac223c15986114f836031366da4753926abd5909218d10"
+    },
+    {
+      "path": "cockpit-optimization/index.html",
+      "sha256": "2ca4a16875be8a8419ea76254dc76e8e65c25ed3b39af30d6a77d4e59d9118ee"
+    },
+    {
+      "path": "cockpit-optimization/index.js",
+      "sha256": "2921ad4a91be4063c49783e78f1838e4aa5e03c08f88af70dbcc6719fe7ffec4"
+    },
+    {
+      "path": "cockpit-optimization/manifest.json",
+      "sha256": "4ca1a7f7613a4b52f0b7bdc207d0c28d5ed15204b4f20ddd12b27ced93bd215a"
+    },
+    {
+      "path": "cockpit-maintenance/index.css",
+      "sha256": "a3f9c50a181d7815d7ac223c15986114f836031366da4753926abd5909218d10"
+    },
+    {
+      "path": "cockpit-maintenance/index.html",
+      "sha256": "40fc7c4c9a85cf4019afc3ff60a3f927c7114d9a196b36f0eacf65e4118a0499"
+    },
+    {
+      "path": "cockpit-maintenance/index.js",
+      "sha256": "239ec86090eea130ba917e4c8f032d3013612b94a90701ae7a5303232399c45f"
+    },
+    {
+      "path": "cockpit-maintenance/manifest.json",
+      "sha256": "6374c62069ebe8205b744157cf1f4d98b54ca08ae7f82377ff05ec5f910a588d"
+    }
+  ]
+}

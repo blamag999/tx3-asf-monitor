@@ -5,6 +5,15 @@ DIR=${TX3_BACKUP_DIR:-/var/backups/tx3}
 CONF=${TX3_RCLONE_CONF:-/etc/tx3-backup/rclone.conf}
 BASE=${TX3_BASELINE:-}
 BASE_SHA=${TX3_BASELINE_SHA256:-}
+BASE_ENV=${TX3_BASELINE_ENV:-/etc/tx3-backup/baseline.env}
+if [[ -z "$BASE$BASE_SHA" && -f "$BASE_ENV" && ! -L "$BASE_ENV" && -O "$BASE_ENV" && $(stat -c '%a' "$BASE_ENV") == 600 ]]; then
+    while IFS='=' read -r k v; do
+        case "$k" in
+            TX3_BASELINE) BASE=$v ;;
+            TX3_BASELINE_SHA256) BASE_SHA=$v ;;
+        esac
+    done < "$BASE_ENV"
+fi
 KEYS=${TX3_PASSWORD_REGISTRY:-/etc/tx3-backup/passwords.json}
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 aes_python=${TX3_BACKUP_PYTHON:-/opt/tx3-backup-aes/pyzipper-0.4.0-pycryptodomex-3.24.2/bin/python}

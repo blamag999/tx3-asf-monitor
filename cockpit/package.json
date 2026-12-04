@@ -1,0 +1,21 @@
+{
+  "name": "tx3-cockpit-extensions",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Native Cockpit 337 / PatternFly 6 extensions for TX3 Home Server",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "verify": "node tests/verify-bundles.mjs"
+  },
+  "dependencies": {
+    "@patternfly/react-core": "6.1.0",
+    "@patternfly/react-icons": "6.1.0",
+    "@patternfly/react-table": "6.1.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2"
+  }
+}

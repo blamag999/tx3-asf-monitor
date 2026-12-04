@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Narrow Cockpit 337 helper for TX3 System Optimization."""
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+HELPER_DIR = Path(__file__).resolve().parent
+_common_spec = importlib.util.spec_from_file_location(
+    "tx3_cockpit_common", HELPER_DIR / "tx3-cockpit-common.py"
+)
+common = importlib.util.module_from_spec(_common_spec)  # type: ignore[arg-type]
+_common_spec.loader.exec_module(common)  # type: ignore[union-attr]
+
+OPT_DIR = Path(os.environ.get("TX3_OPT_DIR", "/usr/local/libexec/tx3-optimization"))
+if not OPT_DIR.is_dir():
+    OPT_DIR = HELPER_DIR.parent.parent / "optimization"
+
+OPT_LOCK = common.LOCK_DIR / "tx3-optimization.lock"
+
+ITEMS: dict[str, dict[str, Any]] = {
+    "cpufreq": {
+        "label": "CPUFreq (schedutil 100-1200 MHz)",
+        "script": "tx3-cpufreq.sh",
+        "apply": "apply",
+        "rollback": "rollback",
+        "warning": None,
+    },
+    "journal-persistent": {
+        "label": "Persistent Journal (20M/10M)",
+        "script": "tx3-journal-persistent.sh",
+        "apply": "apply",
+        "rollback": "rollback",
+        "warning": None,
+    },
+    "journal-nocow": {
+        "label": "Journal NoCoW Override",
+        "script": "tx3-journal-nocow.sh",
+        "apply": "apply",
+        "rollback": "rollback",
+        "warning": None,
+    },
+    "wifi": {
+        "label": "Wi-Fi Radio Off (Ethernet Guard)",
+        "script": "tx3-radio.sh",
+        "apply": "wifi-off",
+        "rollback": "wifi-on",
+        "warning": "Requires active wired Ethernet; refused if Wi-Fi is in use.",
+    },
+    "bluetooth": {
+        "label": "Bluetooth Radio Off",
+        "script": "tx3-radio.sh",
+        "apply": "bluetooth-off",
+        "rollback": "bluetooth-on",
+        "warning": None,
+    },
+    "pcp": {
+        "label": "PCP Metrics History (Local-Only, 7d)",
+        "script": "tx3-pcp.sh",
+        "apply": "apply",
+        "rollback": "rollback",
+        "warning": "7-day retention configured; archive expiration pending live verification.",
+    },
+}
+
+
+def _parse_state(stdout: str, rc: int) -> str:
+    if rc != 0:
+        return "error"
+    for line in stdout.splitlines():
+        if line.startswith("state="):
+            return line.split("=", 1)[1].strip()
+    return "not_applied"
+
+
+def cmd_status() -> None:
+    results = []
+    for opt_id, meta in ITEMS.items():
+        script = OPT_DIR / meta["script"]
+        if not script.is_file():
+            state = "unsupported"
+        else:
+            res = common.run_cmd(["/bin/sh", str(script), "status"], timeout=5.0)
+            state = _parse_state(res.stdout, res.returncode)
+        results.append(
+            {
+                "id": opt_id,
+                "label": meta["label"],
+                "state": state,
+                "can_apply": state == "not_applied",
+                "can_rollback": state == "applied",
+                "warning": meta["warning"],
+            }
+        )
+    common.emit_json({"ok": True, "collected_at": common.now_iso(), "items": results})
+
+
+def cmd_mutate(action: str) -> None:
+    common.require_root()
+    payload = common.read_json_stdin()
+    opt_id = payload.get("id", "")
+    if payload.get("confirm") is not True or opt_id not in ITEMS:
+        raise ValueError("Expected single valid optimization 'id' and 'confirm': true")
+    fp = common.acquire_lock(OPT_LOCK)
+    if fp is None:
+        raise RuntimeError("Optimization lock is busy")
+    try:
+        meta = ITEMS[opt_id]
+        script = OPT_DIR / meta["script"]
+        subcmd = meta[action]
+        res = common.run_cmd(["/bin/sh", str(script), subcmd], timeout=20.0)
+        if res.returncode != 0:
+            raise RuntimeError(common.redact_secrets(res.stderr.strip() or res.stdout.strip() or "Optimization failed"))
+        common.emit_json({"ok": True, "id": opt_id, "action": action})
+    finally:
+        common.release_lock(fp)
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        common.emit_error("usage", "Usage: tx3-cockpit-optimization.py status|apply|rollback", exit_code=2)
+    cmd = sys.argv[1]
+    try:
+        if cmd == "status":
+            cmd_status()
+        elif cmd in ("apply", "rollback"):
+            cmd_mutate(cmd)
+        else:
+            common.emit_error("usage", f"Unknown subcommand: {cmd}", exit_code=2)
+    except PermissionError as exc:
+        common.emit_error("forbidden", str(exc), exit_code=1)
+    except Exception as exc:
+        common.emit_error("failed", str(exc), exit_code=1)
+
+
+if __name__ == "__main__":
+    main()
