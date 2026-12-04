@@ -75,6 +75,9 @@ fi
 
 # Extract panel-v1.5.7 baseline
 mkdir -p "$WORK/v157"
+if ! git -C "$REPO_DIR" rev-parse --verify panel-v1.5.7 >/dev/null 2>&1; then
+    git -C "$REPO_DIR" fetch --no-tags origin refs/tags/panel-v1.5.7:refs/tags/panel-v1.5.7
+fi
 git -C "$REPO_DIR" archive panel-v1.5.7 | tar -x -C "$WORK/v157"
 install -d -m 755 /opt/tx3-panel/static /opt/tx3-recovery/{recovery,backup,docs,extensions/home-server,armbian/ssh} /opt/tx3-asf-monitor
 install -d -m 700 /opt/tx3-backup
