@@ -18,7 +18,7 @@ cleanup_gate() {
     rc=$?
     set +e
     if (( rc )); then
-        echo "=== gate failed rc=$rc; panel log ==="; cat "$STATE_DIR/panel.log" 2>&1 | tail -40
+        echo "=== gate failed rc=$rc; panel log ==="; cat "$STATE_DIR/panel.log" 2>&1 | tail -40; echo "=== diag ==="; cat "$STATE_DIR/diag.log" 2>&1 | tail -40
         ls -la /run/tx3-panel-helper.sock "$STATE_DIR" 2>&1
         journalctl -n 0 >/dev/null 2>&1
     fi
@@ -133,6 +133,7 @@ start_panel() {
         echo \$! > "\$STATE/panel.pid"
     fi
     echo active > "\$STATE/tx3-panel.service.active"
+    ( sleep 4; { date; ps -eo pid,user,args | grep -E 'server.py|helper' | grep -v grep; ss -ltnp | grep 8780; cat "\$STATE/panel.log"; } >> "\$STATE/diag.log" 2>&1 ) &
 }
 stop_panel() {
     if [[ -f "\$STATE/panel.pid" ]]; then
