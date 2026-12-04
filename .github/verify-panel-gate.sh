@@ -1,6 +1,5 @@
 #!/bin/bash
 set -Eeuo pipefail
-set -x
 
 TARBALL=${1:?Usage: verify-panel-gate.sh <tarball> <tag>}
 TAG=${2:?Usage: verify-panel-gate.sh <tarball> <tag>}
@@ -44,7 +43,9 @@ PY
 
 # 2. Provision realistic panel-v1.5.7 environment
 getent passwd tx3-panel >/dev/null || useradd --system --user-group --no-create-home --shell /usr/sbin/nologin tx3-panel
-install -d -m 700 /etc/tx3-panel /etc/tx3-panel-asf /etc/tx3-backup /var/backups/tx3
+install -d -m 700 /etc/tx3-panel /etc/tx3-panel-asf /etc/tx3-backup /etc/tx3-asf-monitor /var/backups/tx3
+printf '{"ipc_password": ""}\n' > /etc/tx3-asf-monitor/config.json
+chmod 600 /etc/tx3-asf-monitor/config.json
 printf 'gate-test-panel-password-12345\n' > /etc/tx3-panel/panel-password
 chmod 600 /etc/tx3-panel/panel-password
 printf '' > /etc/tx3-panel-asf/ipc-password
@@ -235,7 +236,7 @@ echo active > "$STATE_DIR/tx3-maintenance.timer.active"
 echo enabled > "$STATE_DIR/tx3-maintenance.timer.enabled"
 
 # 4. Run real upgrade from panel-v1.5.7 -> $TAG
-bash -x "$PKG_CP/install.sh"
+bash "$PKG_CP/install.sh"
 
 # 5. Verify installed version, permissions, and imports as tx3-panel & root
 [[ "$(cat /opt/tx3-panel/VERSION)" == "$TAG" ]]
