@@ -300,8 +300,9 @@ def cmd_update_apply() -> None:
                 timeout=120.0,
             )
             if res.returncode != 0:
-                if INSTALLER_PATH.is_file():
-                    common.run_cmd(["/bin/bash", str(INSTALLER_PATH), "--scope", scope, "--rollback"], timeout=60.0)
+                rollback_installer = installer if installer.is_file() else INSTALLER_PATH
+                if rollback_installer.is_file():
+                    common.run_cmd(["/bin/bash", str(rollback_installer), "--scope", scope, "--rollback"], timeout=60.0)
                 raise RuntimeError(common.redact_secrets(res.stderr.strip() or "Extension update install failed; rolled back"))
 
         common.atomic_write_json(

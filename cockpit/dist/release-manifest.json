@@ -1,9 +1,9 @@
 {
   "schema": 2,
-  "version": "cockpit-v1.0.0",
+  "version": "cockpit-v1.0.1",
   "cockpit_target": "337",
   "patternfly_target": "6.1.0",
-  "built_at": "2026-12-04T05:02:24.654Z",
+  "built_at": "2026-12-04T05:10:36.165Z",
   "packages": {
     "cockpit-compact-overview": {
       "cockpit_requires": "337",
@@ -123,7 +123,7 @@
   "helpers": [
     {
       "path": "cockpit/helpers/tx3-cockpit-backup.py",
-      "sha256": "fc24a1c84f857a45a5e49673f79ab9564117cb452edd91e58709f7e0f91afff7"
+      "sha256": "e553543f524ecbaee771f6c42feba3245e0e055476c12df0d4c182d4b5239d75"
     },
     {
       "path": "cockpit/helpers/tx3-cockpit-common.py",
@@ -135,7 +135,7 @@
     },
     {
       "path": "cockpit/helpers/tx3-cockpit-maintenance.py",
-      "sha256": "d4efde5e75c23df57c3c6d2bbab26c5093d940cb8e4200b753b606ab4df0d6cf"
+      "sha256": "5f0096dd71369104dbc7f41a0d56ebbd86991c247ec5a2287dad98cb33fba07c"
     },
     {
       "path": "cockpit/helpers/tx3-cockpit-optimization.py",
@@ -164,9 +164,41 @@
       "sha256": "df16020c2cfac0861e357cf8325098857197003cb641288538b901737054056b"
     }
   ],
+  "backup": [
+    {
+      "path": "backup/registry.json",
+      "sha256": "df8a53efbfc732514c7321f8e8ef9040992a10b041eff1ab38c6524e5eab81d8"
+    },
+    {
+      "path": "backup/backup.sh",
+      "sha256": "5b85145b0ceeb3f318ba7e85de7b919f983ccbde357b0752d613870501ec565c"
+    },
+    {
+      "path": "backup/aes_archive.py",
+      "sha256": "3d508245a85163d18894431317dfa9611e4e84e3619ab4c6665779fb3a151860"
+    },
+    {
+      "path": "backup/password_lifecycle.py",
+      "sha256": "07eb56e78c5ce27534961e74a8292da907eeb281d762ad6adc150ce218aee75c"
+    },
+    {
+      "path": "backup/recovery_envelope.py",
+      "sha256": "a89bc2c0315c28ac5308b3e2f4cad2fb5a7b7b09b13ebff5deb5b461a475c924"
+    }
+  ],
+  "recovery": [
+    {
+      "path": "recovery/stage.py",
+      "sha256": "1ef3ee2ff45459f15efa1a08524d08f8444963cb4a24b56d5471f53bb313e63a"
+    },
+    {
+      "path": "recovery/restore-data.py",
+      "sha256": "49bbde3d0bf9dac5ac20268333a3fe665d433d70334c1b4aaf6d19ca1ed40c78"
+    }
+  ],
   "installer": {
     "path": "cockpit/install-extensions.sh",
-    "sha256": "8de29dcd9e3789e77388c34edc1acc45455950809a4a6109a105c202b8753c12"
+    "sha256": "d5772205b40e04d49e02c54dd305a8f425c08992d2cea267e2f12f335aa1c261"
   },
   "files": [
     {

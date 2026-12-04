@@ -7,6 +7,8 @@ ROOT_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd)
 DIST_DIR="$SCRIPT_DIR/dist"
 HELPERS_SRC="$SCRIPT_DIR/helpers"
 OPT_SRC="$ROOT_DIR/optimization"
+BACKUP_SRC="$ROOT_DIR/backup"
+RECOVERY_SRC="$ROOT_DIR/recovery"
 
 PYTHON_BIN=$(command -v python3 || command -v python || true)
 [[ -n "$PYTHON_BIN" ]] || { echo "Python 3 is required" >&2; exit 1; }
@@ -38,18 +40,25 @@ if [[ "$SCOPE" == "system" ]]; then
   COCKPIT_DST="/usr/local/share/cockpit"
   HELPER_DST="/usr/local/libexec/tx3-cockpit"
   OPT_DST="/usr/local/libexec/tx3-optimization"
+  BACKUP_DST="${TX3_BACKUP_DST:-/opt/tx3-backup}"
+  RECOVERY_DST="${TX3_RECOVERY_DST:-/opt/tx3-recovery}"
   STATE_DIR="/var/lib/tx3-cockpit"
   [[ $DRY_RUN -eq 1 || $(id -u) -eq 0 ]] || { echo "Root required for system scope" >&2; exit 1; }
 elif [[ "$SCOPE" == "user" ]]; then
   COCKPIT_DST="${XDG_DATA_HOME:-$HOME/.local/share}/cockpit"
   HELPER_DST="$HOME/.local/libexec/tx3-cockpit"
   OPT_DST="$HOME/.local/libexec/tx3-optimization"
+  BACKUP_DST="${TX3_BACKUP_DST:-$HOME/.local/lib/tx3-backup}"
+  RECOVERY_DST="${TX3_RECOVERY_DST:-$HOME/.local/lib/tx3-recovery}"
   STATE_DIR="$HOME/.local/state/tx3-cockpit"
 else
   echo "Invalid --scope: $SCOPE" >&2; exit 2
 fi
 
 ALL_PKGS=(cockpit-compact-overview cockpit-home-server cockpit-backup cockpit-optimization cockpit-maintenance)
+BACKUP_FILES=(registry.json backup.sh aes_archive.py password_lifecycle.py recovery_envelope.py)
+RECOVERY_FILES=(stage.py restore-data.py)
+RECOVERY_BACKUP_FILES=(registry.json aes_archive.py password_lifecycle.py recovery_envelope.py)
 
 is_allowed_pkg() {
   local cand=$1
@@ -74,7 +83,7 @@ write_installed_metadata() {
   if [[ -f "$SCRIPT_DIR/VERSION" ]]; then
     version=$(tr -d '[:space:]' < "$SCRIPT_DIR/VERSION")
   fi
-  "$PYTHON_BIN" - "$COCKPIT_DST" "$STATE_DIR/installed.json" "$SCOPE" "$version" "${ALL_PKGS[@]}" <<'PY'
+  "$PYTHON_BIN" - "$COCKPIT_DST" "$STATE_DIR/installed.json" "$SCOPE" "$version" "$BACKUP_DST" "$RECOVERY_DST" "${ALL_PKGS[@]}" <<'PY'
 import datetime, json, sys
 from pathlib import Path
 
@@ -82,7 +91,9 @@ cockpit_dst = Path(sys.argv[1])
 out_file = Path(sys.argv[2])
 scope = sys.argv[3]
 version = sys.argv[4]
-all_pkgs = sys.argv[5:]
+backup_dst = sys.argv[5]
+recovery_dst = sys.argv[6]
+all_pkgs = sys.argv[7:]
 pkgs = {}
 for pkg in all_pkgs:
     short = "tx3-" + pkg.removeprefix("cockpit-")
@@ -94,6 +105,10 @@ out_file.write_text(json.dumps({
     "installed_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "scope": scope,
     "packages": pkgs,
+    "backend": {
+        "backup_dir": backup_dst,
+        "recovery_dir": recovery_dst,
+    },
 }, indent=2) + "\n", encoding="utf-8")
 PY
 }
@@ -158,6 +173,21 @@ for prefix, folder in (("cockpit/helpers/", root_dir / "cockpit" / "helpers"), (
 check_file("cockpit/install-extensions.sh")
 if (root_dir / "cockpit" / "VERSION").is_file():
     check_file("cockpit/VERSION")
+
+required_backend = {
+    "backup/registry.json",
+    "backup/backup.sh",
+    "backup/aes_archive.py",
+    "backup/password_lifecycle.py",
+    "backup/recovery_envelope.py",
+    "recovery/stage.py",
+    "recovery/restore-data.py",
+}
+actual_backend_sums = {k for k in sums if k.startswith(("backup/", "recovery/"))}
+if actual_backend_sums != required_backend:
+    sys.exit(f"Inventory mismatch in backend: expected={sorted(required_backend)} actual={sorted(actual_backend_sums)}")
+for rel in sorted(required_backend):
+    check_file(rel)
 PY
 }
 
@@ -192,6 +222,26 @@ if [[ "$ACTION" == "rollback" ]]; then
     cp -a "$LATEST/installed.json" "$STATE_DIR/installed.json"
   else
     rm -f -- "$STATE_DIR/installed.json"
+  fi
+  if [[ -f "$LATEST/managed-backend.txt" ]]; then
+    while IFS='|' read -r kind rel existed; do
+      [[ -n "$kind" && -n "$rel" ]] || continue
+      if [[ "$kind" == "backup" ]]; then
+        if [[ "$existed" == "1" && -f "$LATEST/backup/$rel" ]]; then
+          mkdir -p "$BACKUP_DST"
+          cp -a "$LATEST/backup/$rel" "$BACKUP_DST/$rel"
+        else
+          rm -f -- "$BACKUP_DST/$rel"
+        fi
+      elif [[ "$kind" == "recovery" ]]; then
+        if [[ "$existed" == "1" && -f "$LATEST/recovery-root/$rel" ]]; then
+          mkdir -p "$(dirname "$RECOVERY_DST/$rel")"
+          cp -a "$LATEST/recovery-root/$rel" "$RECOVERY_DST/$rel"
+        else
+          rm -f -- "$RECOVERY_DST/$rel"
+        fi
+      fi
+    done < "$LATEST/managed-backend.txt"
   fi
   mv "$LATEST" "${LATEST}.applied"
   exit 0
@@ -232,6 +282,40 @@ if [[ $DRY_RUN -eq 0 ]]; then
   if [[ -d "$OPT_SRC" ]]; then
     install -m 755 "$OPT_SRC"/*.sh "$OPT_DST/"
   fi
+  : > "$SNAP/managed-backend.txt"
+  for f in "${BACKUP_FILES[@]}"; do
+    if [[ -e "$BACKUP_DST/$f" ]]; then
+      mkdir -p "$SNAP/backup"
+      cp -a "$BACKUP_DST/$f" "$SNAP/backup/$f"
+      printf 'backup|%s|1\n' "$f" >> "$SNAP/managed-backend.txt"
+    else
+      printf 'backup|%s|0\n' "$f" >> "$SNAP/managed-backend.txt"
+    fi
+  done
+  for f in "${RECOVERY_FILES[@]}"; do
+    if [[ -e "$RECOVERY_DST/recovery/$f" ]]; then
+      mkdir -p "$SNAP/recovery-root/recovery"
+      cp -a "$RECOVERY_DST/recovery/$f" "$SNAP/recovery-root/recovery/$f"
+      printf 'recovery|recovery/%s|1\n' "$f" >> "$SNAP/managed-backend.txt"
+    else
+      printf 'recovery|recovery/%s|0\n' "$f" >> "$SNAP/managed-backend.txt"
+    fi
+  done
+  for f in "${RECOVERY_BACKUP_FILES[@]}"; do
+    if [[ -e "$RECOVERY_DST/backup/$f" ]]; then
+      mkdir -p "$SNAP/recovery-root/backup"
+      cp -a "$RECOVERY_DST/backup/$f" "$SNAP/recovery-root/backup/$f"
+      printf 'recovery|backup/%s|1\n' "$f" >> "$SNAP/managed-backend.txt"
+    else
+      printf 'recovery|backup/%s|0\n' "$f" >> "$SNAP/managed-backend.txt"
+    fi
+  done
+  [[ -d "$BACKUP_DST" ]] || { mkdir -p "$BACKUP_DST" && chmod 700 "$BACKUP_DST"; }
+  install -m 700 "$BACKUP_SRC/backup.sh" "$BACKUP_DST/backup.sh"
+  install -m 644 "$BACKUP_SRC"/{registry.json,aes_archive.py,password_lifecycle.py,recovery_envelope.py} "$BACKUP_DST/"
+  install -d -m 755 "$RECOVERY_DST/recovery" "$RECOVERY_DST/backup"
+  install -m 644 "$RECOVERY_SRC"/{stage.py,restore-data.py} "$RECOVERY_DST/recovery/"
+  install -m 644 "$BACKUP_SRC"/{registry.json,aes_archive.py,password_lifecycle.py,recovery_envelope.py} "$RECOVERY_DST/backup/"
 fi
 
 for pkg in "${TARGET_PKGS[@]}"; do

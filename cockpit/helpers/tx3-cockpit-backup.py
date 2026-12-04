@@ -368,6 +368,11 @@ def cmd_archive_delete() -> None:
         common.release_lock(fp)
 
 
+def _recovery_script(name: str) -> Path:
+    nested = RECOVERY_DIR / "recovery" / name
+    return nested if nested.is_file() else RECOVERY_DIR / name
+
+
 def cmd_restore_stage() -> None:
     common.require_root()
     payload = common.read_json_stdin()
@@ -384,7 +389,7 @@ def cmd_restore_stage() -> None:
     stage_target = RESTORE_STAGE_DIR / name
     stage_target.mkdir(parents=True, exist_ok=True)
     sres = common.run_cmd(
-        ["/usr/bin/python3", "-B", str(RECOVERY_DIR / "stage.py"), str(target), str(stage_target)],
+        ["/usr/bin/python3", "-B", str(_recovery_script("stage.py")), str(target), str(stage_target)],
         timeout=120.0,
     )
     if sres.returncode != 0:
@@ -405,7 +410,7 @@ def cmd_restore_apply() -> None:
         raise FileNotFoundError("Archive must be staged before applying restore")
     rec = common.launch_systemd_job(
         "restore",
-        ["/usr/bin/python3", "-B", str(RECOVERY_DIR / "restore-data.py"), str(stage_target)],
+        ["/usr/bin/python3", "-B", str(_recovery_script("restore-data.py")), str(stage_target)],
         runtime_max_sec=900,
         meta={"archive": name},
     )

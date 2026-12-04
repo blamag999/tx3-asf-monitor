@@ -16,6 +16,19 @@ const ALL_PACKAGES = [
   "cockpit-maintenance",
 ];
 
+const BACKUP_FILES = [
+  "registry.json",
+  "backup.sh",
+  "aes_archive.py",
+  "password_lifecycle.py",
+  "recovery_envelope.py",
+];
+
+const RECOVERY_FILES = [
+  "stage.py",
+  "restore-data.py",
+];
+
 function sha256File(filePath) {
   const hash = crypto.createHash("sha256");
   hash.update(fs.readFileSync(filePath));
@@ -136,6 +149,20 @@ function generateManifestAndChecksums() {
     distFiles.push({ path: "cockpit/VERSION", sha256: sha256File(versionFile) });
   }
 
+  const backup = BACKUP_FILES.map((f) => {
+    const rel = `backup/${f}`;
+    const sha = sha256File(path.join(rootDir, "backup", f));
+    distFiles.push({ path: rel, sha256: sha });
+    return { path: rel, sha256: sha };
+  });
+
+  const recovery = RECOVERY_FILES.map((f) => {
+    const rel = `recovery/${f}`;
+    const sha = sha256File(path.join(rootDir, "recovery", f));
+    distFiles.push({ path: rel, sha256: sha });
+    return { path: rel, sha256: sha };
+  });
+
   const releaseManifest = {
     schema: 2,
     version,
@@ -145,6 +172,8 @@ function generateManifestAndChecksums() {
     packages,
     helpers,
     optimization,
+    backup,
+    recovery,
     installer: { path: installerRel, sha256: installerSha },
     files,
   };

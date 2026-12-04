@@ -3,3 +3,10 @@ cockpit/helpers/** -text
 cockpit/install-extensions.sh -text
 cockpit/VERSION -text
 optimization/** -text
+backup/registry.json -text
+backup/backup.sh -text
+backup/aes_archive.py -text
+backup/password_lifecycle.py -text
+backup/recovery_envelope.py -text
+recovery/stage.py -text
+recovery/restore-data.py -text
