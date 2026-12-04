@@ -210,6 +210,14 @@ for label, vfile in (
     vp = Path(vfile)
     if vp.is_file():
         versions[label] = vp.read_text(encoding="utf-8").strip()
+cockpit_installed = Path("/var/lib/tx3-cockpit/installed.json")
+if cockpit_installed.is_file():
+    try:
+        cdata = json.loads(cockpit_installed.read_text(encoding="utf-8"))
+        if isinstance(cdata, dict) and cdata.get("version"):
+            versions["cockpit"] = str(cdata["version"])
+    except Exception:
+        pass
 
 manifest = {
     "schema": 1,
@@ -275,6 +283,9 @@ SENSITIVE_OR_BINARY = {
     "opt/AdGuardHome/AdGuardHome",
     "opt/asf/config/logs",
     "etc/tx3-backup/passwords.json",
+    "etc/tx3-backup/passwords.json.pending",
+    "etc/tx3-backup/passwords.json.bundle",
+    "etc/tx3-backup/recovery-key.enc",
 }
 
 def is_excluded(rel_posix: str, name: str) -> bool:

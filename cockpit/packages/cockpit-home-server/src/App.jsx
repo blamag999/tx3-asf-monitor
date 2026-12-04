@@ -89,7 +89,6 @@ export default function App() {
               <h2>ArchiSteamFarm</h2>
               <div className="tx3-service-actions">
                 <StatusBadge state={data.asf?.state} text={data.asf?.state === "ok" ? "Active" : data.asf?.state} />
-                <ActionMenu items={[{ label: "Cockpit Services", onClick: () => jumpTo("/system/services") }]} />
               </div>
             </div>
             <div className="tx3-service-metrics">
@@ -111,6 +110,23 @@ export default function App() {
                 <span>Version</span>
                 <strong>{data.asf?.version || "—"}</strong>
               </div>
+              {data.asf?.web_url ? (
+                <div className="tx3-service-detail">
+                  <span>Management</span>
+                  <strong>
+                    <Button
+                      component="a"
+                      href={data.asf.web_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      variant="secondary"
+                      size="sm"
+                    >
+                      Open ASF
+                    </Button>
+                  </strong>
+                </div>
+              ) : null}
             </div>
           </section>
 
@@ -119,12 +135,6 @@ export default function App() {
               <h2>AdGuard Home</h2>
               <div className="tx3-service-actions">
                 <StatusBadge state={data.adguard?.state} text={data.adguard?.state === "ok" ? "Active" : data.adguard?.state} />
-                <ActionMenu
-                  items={[
-                    ...(data.adguard?.web_url ? [{ label: "Open management", onClick: () => window.open(data.adguard.web_url, "_blank", "noopener,noreferrer") }] : []),
-                    { label: "Cockpit Services", onClick: () => jumpTo("/system/services") },
-                  ]}
-                />
               </div>
             </div>
             <div className="tx3-service-metrics">
@@ -154,6 +164,23 @@ export default function App() {
                   />
                 </strong>
               </div>
+              {data.adguard?.web_url ? (
+                <div className="tx3-service-detail">
+                  <span>Management</span>
+                  <strong>
+                    <Button
+                      component="a"
+                      href={data.adguard.web_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      variant="secondary"
+                      size="sm"
+                    >
+                      Open AdGuard
+                    </Button>
+                  </strong>
+                </div>
+              ) : null}
             </div>
           </section>
 
@@ -233,30 +260,16 @@ export default function App() {
               <div className="tx3-service-detail">
                 <span>Management</span>
                 <strong>
-                  <span className="tx3-toolbar">
-                    {data.tailscale?.device_url ? (
-                      <Button
-                        component="a"
-                        href={data.tailscale.device_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        variant="secondary"
-                        size="sm"
-                      >
-                        Device
-                      </Button>
-                    ) : null}
-                    <Button
-                      component="a"
-                      href={data.tailscale?.admin_url || "https://login.tailscale.com/admin/machines"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      variant="secondary"
-                      size="sm"
-                    >
-                      Admin
-                    </Button>
-                  </span>
+                  <Button
+                    component="a"
+                    href={data.tailscale?.admin_url || "https://login.tailscale.com/admin/machines"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    variant="secondary"
+                    size="sm"
+                  >
+                    Admin
+                  </Button>
                 </strong>
               </div>
             </div>

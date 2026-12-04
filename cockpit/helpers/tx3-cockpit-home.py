@@ -79,7 +79,38 @@ def _valid_http_url(url: Any) -> str | None:
         return None
 
 
-def _collect_asf() -> dict[str, Any]:
+def format_dotnet_timespan(raw: Any) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if not s:
+        return None
+    m = re.fullmatch(r"(?:(\d+)\.)?(\d{1,2}):(\d{2}):(\d{2})(?:\.\d+)?", s)
+    if not m:
+        return None
+    days = int(m.group(1) or 0)
+    hours = int(m.group(2))
+    minutes = int(m.group(3))
+    seconds = int(m.group(4))
+    if hours >= 24 or minutes >= 60 or seconds >= 60:
+        return None
+    total_seconds = (((days * 24 + hours) * 60) + minutes) * 60 + seconds
+    if total_seconds <= 0:
+        return None
+    if total_seconds < 60:
+        return "< 1m"
+    parts = []
+    if days:
+        parts.append(f"{days}d")
+    if hours:
+        parts.append(f"{hours}h")
+    if minutes:
+        parts.append(f"{minutes}m")
+    return " ".join(parts) if parts else "< 1m"
+
+
+def _collect_asf(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    asf_url = _valid_http_url((cfg or {}).get("asf_url"))
     unit = _unit_state("asf.service")
     if unit in ("inactive", "failed", "unknown") and not Path("/opt/asf").exists() and not os.environ.get("TX3_ASF_MOCK"):
         return {
@@ -90,6 +121,8 @@ def _collect_asf() -> dict[str, Any]:
             "active_games": [],
             "remaining_cards": None,
             "eta": None,
+            "eta_raw": None,
+            "web_url": asf_url,
             "error": None,
         }
     try:
@@ -118,20 +151,22 @@ def _collect_asf() -> dict[str, Any]:
                 "active_games": [],
                 "remaining_cards": None,
                 "eta": None,
+                "eta_raw": None,
+                "web_url": asf_url,
                 "error": "ASF IPC unreachable" if unit == "active" else None,
             }
         active_games = []
         total_cards = 0
         has_cards = False
-        eta = None
+        eta_raw = None
         for b in bots:
             if not isinstance(b, dict):
                 continue
             if b.get("remaining") is not None:
                 total_cards += int(b["remaining"])
                 has_cards = True
-            if not eta and b.get("TimeRemaining"):
-                eta = b["TimeRemaining"]
+            if not eta_raw and b.get("TimeRemaining"):
+                eta_raw = b["TimeRemaining"]
             for g in b.get("CurrentGamesFarming") or []:
                 active_games.append(
                     {
@@ -159,7 +194,9 @@ def _collect_asf() -> dict[str, Any]:
             ],
             "active_games": active_games,
             "remaining_cards": total_cards if has_cards else None,
-            "eta": eta,
+            "eta": format_dotnet_timespan(eta_raw),
+            "eta_raw": eta_raw,
+            "web_url": asf_url,
             "error": None,
         }
     except Exception as exc:
@@ -171,6 +208,8 @@ def _collect_asf() -> dict[str, Any]:
             "active_games": [],
             "remaining_cards": None,
             "eta": None,
+            "eta_raw": None,
+            "web_url": asf_url,
             "error": common.redact_secrets(str(exc)),
         }
 
@@ -322,7 +361,6 @@ def _collect_tailscale() -> dict[str, Any]:
             "dns_name": dns_name,
             "peers_online": online,
             "peers_total": len(peers),
-            "device_url": f"http://{ipv4}:5252" if ipv4 else None,
             "admin_url": "https://login.tailscale.com/admin/machines",
             "error": None,
         }
@@ -352,7 +390,7 @@ def _collect_tailscale() -> dict[str, Any]:
 
 def cmd_status() -> None:
     cfg = _load_home_config()
-    asf = _collect_asf()
+    asf = _collect_asf(cfg)
     adguard = _collect_adguard()
     cr8806 = _collect_cr8806(cfg)
     tailscale = _collect_tailscale()

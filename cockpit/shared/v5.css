@@ -1,4 +1,19 @@
 /* TX3 Cockpit 337 V5 Design System — PatternFly 6 Light/Dark compatible */
+html,
+body {
+  background: var(--pf-t--global--background--color--secondary--default, #f2f2f2);
+  color: var(--pf-t--global--text--color--regular, #151515);
+  min-height: 100%;
+  margin: 0;
+}
+
+html.pf-v6-theme-dark,
+html.pf-v6-theme-dark body {
+  color-scheme: dark;
+  background: var(--pf-t--global--background--color--secondary--default, #151515);
+  color: var(--pf-t--global--text--color--regular, #e0e0e0);
+}
+
 .tx3-workspace {
   max-width: 1120px;
   margin-inline: auto;
@@ -32,14 +47,19 @@
 .tx3-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tx3-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tx3-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-.tx3-three > div + div { border-left: 1px solid var(--pf-t--global--border--color--default, #44474b); padding-left: 18px; }
+.tx3-three > div + div { border-left: 1px solid var(--pf-t--global--border--color--default, #d2d2d2); padding-left: 18px; }
+.pf-v6-theme-dark .tx3-three > div + div { border-left-color: var(--pf-t--global--border--color--default, #44474b); }
 
 .tx3-card {
-  background: var(--pf-t--global--background--color--primary--default, #27292c);
-  border: 1px solid var(--pf-t--global--border--color--default, #44474b);
+  background: var(--pf-t--global--background--color--primary--default, #ffffff);
+  border: 1px solid var(--pf-t--global--border--color--default, #d2d2d2);
   border-radius: 9px;
   padding: 16px;
   min-width: 0;
+}
+.pf-v6-theme-dark .tx3-card {
+  background: var(--pf-t--global--background--color--primary--default, #27292c);
+  border-color: var(--pf-t--global--border--color--default, #44474b);
 }
 
 .tx3-card h2 { font-size: 17px; font-weight: 600; margin: 0 0 12px; }
@@ -47,8 +67,10 @@
 .tx3-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .tx3-section { margin-top: 14px; }
 .tx3-value { font-size: 28px; font-weight: 650; line-height: 1.25; font-variant-numeric: tabular-nums; }
-.tx3-muted { color: var(--pf-t--global--text--color--subtle, #b0b5bd); font-size: 12px; }
-.tx3-bar { height: 6px; background: var(--pf-t--global--border--color--default, #44474b); border-radius: 5px; overflow: hidden; margin: 10px 0 12px; }
+.tx3-muted { color: var(--pf-t--global--text--color--subtle, #6a6e73); font-size: 12px; }
+.pf-v6-theme-dark .tx3-muted { color: var(--pf-t--global--text--color--subtle, #b0b5bd); }
+.tx3-bar { height: 6px; background: var(--pf-t--global--border--color--default, #d2d2d2); border-radius: 5px; overflow: hidden; margin: 10px 0 12px; }
+.pf-v6-theme-dark .tx3-bar { background: var(--pf-t--global--border--color--default, #44474b); }
 .tx3-bar > i { display: block; height: 100%; background: var(--pf-t--global--color--brand--default, #176bc0); }
 
 .tx3-kv { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--pf-t--global--border--color--default, #44474b); font-size: 13px; }
@@ -99,13 +121,18 @@
 .tx3-menu {
   position: fixed;
   z-index: 200;
-  background: var(--pf-t--global--background--color--floating--default, #202225);
-  border: 1px solid var(--pf-t--global--border--color--default, #44474b);
+  background: var(--pf-t--global--background--color--floating--default, #ffffff);
+  border: 1px solid var(--pf-t--global--border--color--default, #d2d2d2);
   border-radius: 7px;
   min-width: 180px;
   max-height: calc(100vh - 16px);
   overflow: auto;
   padding: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+.pf-v6-theme-dark .tx3-menu {
+  background: var(--pf-t--global--background--color--floating--default, #202225);
+  border-color: var(--pf-t--global--border--color--default, #44474b);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 .tx3-menu button {
@@ -159,15 +186,20 @@
   z-index: 300;
   width: min(460px, calc(100vw - 24px));
   min-height: 48px;
-  background: var(--pf-t--global--background--color--floating--default, #202225);
-  border: 1px solid var(--pf-t--global--border--color--default, #44474b);
+  background: var(--pf-t--global--background--color--floating--default, #ffffff);
+  border: 1px solid var(--pf-t--global--border--color--default, #d2d2d2);
   border-inline-start: 4px solid #176bc0;
   border-radius: 8px;
   padding: 10px 16px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
   display: flex;
   align-items: center;
   gap: 10px;
+}
+.pf-v6-theme-dark .tx3-jobdock {
+  background: var(--pf-t--global--background--color--floating--default, #202225);
+  border-color: var(--pf-t--global--border--color--default, #44474b);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
 }
 .tx3-jobdock[data-kind="success"] { border-inline-start-color: #238445; }
 .tx3-jobdock[data-kind="error"] { border-inline-start-color: #c9190b; }

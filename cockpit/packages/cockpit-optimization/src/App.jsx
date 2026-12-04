@@ -16,11 +16,31 @@ import {
 const HELPER = ["/usr/bin/python3", "-B", "/usr/local/libexec/tx3-cockpit/tx3-cockpit-optimization.py"];
 
 function displayState(item) {
+  const optOn = typeof item.optimization_enabled === "boolean"
+    ? item.optimization_enabled
+    : item.state === "applied" || item.state === "unmanaged";
+
+  if (item.radio) {
+    if (item.state === "unsupported" || item.actual_radio === "unavailable") {
+      return { badge: "unavailable", text: "Unavailable", on: false, locked: true };
+    }
+    if (item.state === "error") {
+      return { badge: "error", text: "Error", on: false, locked: false };
+    }
+    const radioOff = item.actual_radio ? item.actual_radio === "off" : optOn;
+    return {
+      badge: radioOff ? "off" : "active",
+      text: radioOff ? "Radio: Off" : "Radio: On",
+      on: optOn,
+      locked: item.state === "unmanaged" && !item.can_rollback,
+    };
+  }
+
   if (item.state === "applied") {
-    return item.radio ? { badge: "off", text: "Off", on: true, locked: false } : { badge: "active", text: "Active", on: true, locked: false };
+    return { badge: "active", text: "Active", on: true, locked: false };
   }
   if (item.state === "unmanaged") {
-    return { badge: "active", text: "Active", on: true, locked: !item.radio };
+    return { badge: "active", text: "Active", on: true, locked: true };
   }
   if (item.state === "unsupported") {
     return { badge: "unavailable", text: "Unavailable", on: false, locked: true };
@@ -28,9 +48,7 @@ function displayState(item) {
   if (item.state === "error") {
     return { badge: "error", text: "Error", on: false, locked: false };
   }
-  return item.radio
-    ? { badge: "active", text: "On", on: false, locked: false }
-    : { badge: "off", text: "Off", on: false, locked: false };
+  return { badge: "off", text: "Off", on: false, locked: false };
 }
 
 export default function App() {

@@ -47,17 +47,19 @@ ITEMS: dict[str, dict[str, Any]] = {
         "radio": False,
     },
     "wifi": {
-        "label": "Wi-Fi",
+        "label": "Disable unused Wi-Fi",
         "purpose": "Avoids unused Wi-Fi startup delays.",
         "script": "tx3-radio.sh",
+        "status_cmd": "status-wifi",
         "apply": "wifi-off",
         "rollback": "wifi-on",
         "radio": True,
     },
     "bluetooth": {
-        "label": "Bluetooth",
+        "label": "Disable unused Bluetooth",
         "purpose": "Disables unused Bluetooth radio.",
         "script": "tx3-radio.sh",
+        "status_cmd": "status-bluetooth",
         "apply": "bluetooth-off",
         "rollback": "bluetooth-on",
         "radio": True,
@@ -73,13 +75,17 @@ ITEMS: dict[str, dict[str, Any]] = {
 }
 
 
-def _parse_state(stdout: str, rc: int) -> str:
+def _parse_kv_status(stdout: str, rc: int) -> dict[str, str]:
     if rc != 0:
-        return "error"
+        return {"state": "error"}
+    parsed: dict[str, str] = {}
     for line in stdout.splitlines():
-        if line.startswith("state="):
-            return line.split("=", 1)[1].strip()
-    return "not_applied"
+        if "=" in line:
+            k, v = line.split("=", 1)
+            parsed[k.strip()] = v.strip()
+    if "state" not in parsed:
+        parsed["state"] = "not_applied"
+    return parsed
 
 
 def cmd_status() -> None:
@@ -87,10 +93,13 @@ def cmd_status() -> None:
     for opt_id, meta in ITEMS.items():
         script = OPT_DIR / meta["script"]
         if not script.is_file():
-            state = "unsupported"
+            kv = {"state": "unsupported"}
         else:
-            res = common.run_cmd(["/bin/sh", str(script), "status"], timeout=5.0)
-            state = _parse_state(res.stdout, res.returncode)
+            status_arg = meta.get("status_cmd", "status")
+            res = common.run_cmd(["/bin/sh", str(script), status_arg], timeout=5.0)
+            kv = _parse_kv_status(res.stdout, res.returncode)
+        state = kv.get("state", "not_applied")
+        actual_radio = kv.get("actual_radio") if meta["radio"] else None
         results.append(
             {
                 "id": opt_id,
@@ -98,6 +107,10 @@ def cmd_status() -> None:
                 "purpose": meta["purpose"],
                 "radio": meta["radio"],
                 "state": state,
+                "actual_radio": actual_radio,
+                "optimization_enabled": state in ("applied", "unmanaged"),
+                "source": kv.get("source"),
+                "ramlog_enabled": kv.get("ramlog_enabled"),
                 "can_apply": state == "not_applied",
                 "can_rollback": state == "applied",
             }

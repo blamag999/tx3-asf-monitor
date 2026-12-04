@@ -1,11 +1,76 @@
 #!/bin/sh
 # Explicit radio controls with wired Ethernet safety guard; no automatic execution at boot.
 set -eu
-STATE_DIR="/var/lib/tx3-system-optimization"
+STATE_DIR="${TX3_OPT_STATE_DIR:-/var/lib/tx3-system-optimization}"
+
+wifi_status() {
+  actual="unavailable"
+  if command -v nmcli >/dev/null 2>&1; then
+    w=$(LC_ALL=C nmcli radio wifi 2>/dev/null || true)
+    case "$w" in
+      enabled) actual="on" ;;
+      disabled) actual="off" ;;
+    esac
+  elif command -v rfkill >/dev/null 2>&1; then
+    rf=$(LC_ALL=C rfkill list wifi 2>/dev/null || true)
+    if [ -n "$rf" ]; then
+      if printf '%s\n' "$rf" | grep -Eq 'Soft blocked: yes|Hard blocked: yes'; then
+        actual="off"
+      else
+        actual="on"
+      fi
+    fi
+  fi
+  if [ "$actual" = "unavailable" ]; then
+    echo "actual_radio=unavailable"
+    echo "state=unsupported"
+  elif [ "$actual" = "off" ]; then
+    echo "actual_radio=off"
+    if [ -f "$STATE_DIR/wifi-prior" ]; then
+      echo "state=applied"
+    else
+      echo "state=unmanaged"
+    fi
+  else
+    echo "actual_radio=on"
+    echo "state=not_applied"
+  fi
+}
+
+bluetooth_status() {
+  actual="unavailable"
+  if command -v rfkill >/dev/null 2>&1; then
+    rf=$(LC_ALL=C rfkill list bluetooth 2>/dev/null || true)
+    if [ -n "$rf" ]; then
+      if printf '%s\n' "$rf" | grep -Eq 'Soft blocked: yes|Hard blocked: yes'; then
+        actual="off"
+      else
+        actual="on"
+      fi
+    fi
+  fi
+  if [ "$actual" = "unavailable" ]; then
+    echo "actual_radio=unavailable"
+    echo "state=unsupported"
+  elif [ "$actual" = "off" ]; then
+    echo "actual_radio=off"
+    if [ -f "$STATE_DIR/bt-prior" ]; then
+      echo "state=applied"
+    else
+      echo "state=unmanaged"
+    fi
+  else
+    echo "actual_radio=on"
+    echo "state=not_applied"
+  fi
+}
+
 case "${1:-}" in
  status) nmcli radio; nmcli device status; rfkill list; exit 0 ;;
+ status-wifi) wifi_status; exit 0 ;;
+ status-bluetooth) bluetooth_status; exit 0 ;;
  wifi-on|wifi-off|bluetooth-on|bluetooth-off) ;;
- *) echo "Usage: sh tx3-radio.sh status|wifi-on|wifi-off|bluetooth-on|bluetooth-off" >&2; exit 2 ;;
+ *) echo "Usage: sh tx3-radio.sh status|status-wifi|status-bluetooth|wifi-on|wifi-off|bluetooth-on|bluetooth-off" >&2; exit 2 ;;
 esac
 [ "$(id -u)" = 0 ] || { echo "Root required" >&2; exit 1; }
 install -d -m 700 "$STATE_DIR"

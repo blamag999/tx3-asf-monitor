@@ -1,0 +1,118 @@
+name: Publish TX3 Cockpit Extensions
+
+on:
+  push:
+    tags:
+      - 'cockpit-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Cockpit release tag (e.g. cockpit-v1.0.0)'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tx3-cockpit-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'blamag999/tx3-asf-monitor'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out release commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Validate version and tag
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          tag="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          if [[ ! "$tag" =~ ^cockpit-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid Cockpit release tag: $tag"
+            exit 1
+          fi
+          ver=$(tr -d '[:space:]' < cockpit/VERSION)
+          if [[ "$ver" != "$tag" ]]; then
+            echo "::error::cockpit/VERSION ($ver) does not match tag ($tag)"
+            exit 1
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify prebuilt bundles and run tests
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          node cockpit/tests/verify-bundles.mjs
+          python3 -B -m unittest discover -s cockpit/tests -v
+
+      - name: Package release archive
+        if: steps.version.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
+        run: |
+          NO_BUILD=1 bash cockpit/pack-release.sh "$TAG"
+          mkdir -p "$RUNNER_TEMP/cockpit-release"
+          cp "dist-release/tx3-cockpit-extensions-$TAG.tar.gz" "$RUNNER_TEMP/cockpit-release/"
+
+      - name: Sign release archive
+        if: steps.version.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          SIGNING_KEY: ${{ secrets.TX3_PANEL_SIGNING_KEY }}
+          EXPECTED_FINGERPRINT: ${{ vars.TX3_PANEL_SIGNING_KEY_SHA256 }}
+        shell: bash
+        run: |
+          if [[ -z "$SIGNING_KEY" || ! "$EXPECTED_FINGERPRINT" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Configure TX3_PANEL_SIGNING_KEY and TX3_PANEL_SIGNING_KEY_SHA256."
+            exit 1
+          fi
+          umask 077
+          keydir=$(mktemp -d)
+          trap 'rm -rf -- "$keydir"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$keydir/private.pem"
+          openssl pkey -in "$keydir/private.pem" -pubout -out "$keydir/public.pem"
+          actual=$(openssl pkey -pubin -in "$keydir/public.pem" -outform DER | sha256sum)
+          if [[ "${actual%% *}" != "$EXPECTED_FINGERPRINT" ]]; then
+            echo "::error::Signing key does not match TX3_PANEL_SIGNING_KEY_SHA256."
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/cockpit-release"
+          asset="tx3-cockpit-extensions-$TAG.tar.gz"
+          openssl dgst -sha256 -sign "$keydir/private.pem" -out "$asset.sig" "$asset"
+          openssl dgst -sha256 -verify "$keydir/public.pem" -signature "$asset.sig" "$asset"
+          cp "$keydir/public.pem" "tx3-release.pub"
+          sha256sum "$asset" > "tx3-cockpit-$TAG.sha256"
+          sha256sum --check "tx3-cockpit-$TAG.sha256"
+
+      - name: Publish GitHub Release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/cockpit-release"
+          asset="tx3-cockpit-extensions-$TAG.tar.gz"
+          gh release create "$TAG" "$asset" "$asset.sig" "tx3-cockpit-$TAG.sha256" "tx3-release.pub" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --latest=false \
+            --title "TX3 Cockpit Extensions ${TAG#cockpit-}" \
+            --generate-notes

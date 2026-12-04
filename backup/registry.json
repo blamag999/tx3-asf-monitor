@@ -125,11 +125,25 @@
         "etc/systemd/system/armbian-cpufreq.service.d/99-tx3-native.conf",
         "etc/tmpfiles.d/journal-nocow.conf",
         "etc/systemd/journald.conf.d/99-tx3-persistent.conf",
+        "etc/systemd/journald.conf.d/99-tx3-logging.conf",
+        "etc/default/armbian-ramlog",
         "var/lib/tx3-system-optimization",
         "etc/default/pmcd",
-        "etc/pcp/pmlogger/control.d/local",
+        "etc/pcp/pmlogger/control.d/local"
+      ]
+    },
+    "cockpit": {
+      "source": "tx3-cockpit-extensions",
+      "version_policy": "preserve Cockpit extension config, versions, and backup state",
+      "units": [],
+      "required": [],
+      "optional": [
         "etc/tx3-cockpit",
-        "etc/tx3-backup/baseline.env"
+        "var/lib/tx3-cockpit/installed.json",
+        "etc/tx3-backup/baseline.env",
+        "etc/tx3-backup/encryption.json",
+        "etc/tx3-backup/recovery-key.meta.json",
+        "etc/tx3-panel-release.pub"
       ]
     }
   },

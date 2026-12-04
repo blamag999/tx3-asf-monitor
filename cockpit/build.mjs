@@ -130,8 +130,15 @@ function generateManifestAndChecksums() {
   const installerSha = sha256File(path.join(__dirname, "install-extensions.sh"));
   distFiles.push({ path: installerRel, sha256: installerSha });
 
+  const versionFile = path.join(__dirname, "VERSION");
+  const version = fs.existsSync(versionFile) ? fs.readFileSync(versionFile, "utf8").trim() : "cockpit-v1.0.0";
+  if (fs.existsSync(versionFile)) {
+    distFiles.push({ path: "cockpit/VERSION", sha256: sha256File(versionFile) });
+  }
+
   const releaseManifest = {
     schema: 2,
+    version,
     cockpit_target: "337",
     patternfly_target: "6.1.0",
     built_at: new Date().toISOString(),

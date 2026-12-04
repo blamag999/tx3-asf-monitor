@@ -288,3 +288,28 @@ export function ErrorAlert({ title, message }) {
     </Alert>
   );
 }
+
+export class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <V5Workspace>
+          <ErrorAlert
+            title="Unexpected error"
+            message={this.state.error?.message || "An unexpected UI error occurred."}
+          />
+        </V5Workspace>
+      );
+    }
+    return this.props.children;
+  }
+}

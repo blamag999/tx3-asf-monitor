@@ -70,21 +70,27 @@ else
 fi
 
 write_installed_metadata() {
-  "$PYTHON_BIN" - "$COCKPIT_DST" "$STATE_DIR/installed.json" "$SCOPE" "${ALL_PKGS[@]}" <<'PY'
+  local version="cockpit-v1.0.0"
+  if [[ -f "$SCRIPT_DIR/VERSION" ]]; then
+    version=$(tr -d '[:space:]' < "$SCRIPT_DIR/VERSION")
+  fi
+  "$PYTHON_BIN" - "$COCKPIT_DST" "$STATE_DIR/installed.json" "$SCOPE" "$version" "${ALL_PKGS[@]}" <<'PY'
 import datetime, json, sys
 from pathlib import Path
 
 cockpit_dst = Path(sys.argv[1])
 out_file = Path(sys.argv[2])
 scope = sys.argv[3]
-all_pkgs = sys.argv[4:]
+version = sys.argv[4]
+all_pkgs = sys.argv[5:]
 pkgs = {}
 for pkg in all_pkgs:
     short = "tx3-" + pkg.removeprefix("cockpit-")
     if (cockpit_dst / short / "manifest.json").is_file():
-        pkgs[pkg] = {"state": "applied", "dir": short}
+        pkgs[pkg] = {"state": "applied", "dir": short, "version": version}
 out_file.parent.mkdir(parents=True, exist_ok=True)
 out_file.write_text(json.dumps({
+    "version": version,
     "installed_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "scope": scope,
     "packages": pkgs,
@@ -150,6 +156,8 @@ for prefix, folder in (("cockpit/helpers/", root_dir / "cockpit" / "helpers"), (
     for rel in sorted(expected_rels):
         check_file(rel)
 check_file("cockpit/install-extensions.sh")
+if (root_dir / "cockpit" / "VERSION").is_file():
+    check_file("cockpit/VERSION")
 PY
 }
 

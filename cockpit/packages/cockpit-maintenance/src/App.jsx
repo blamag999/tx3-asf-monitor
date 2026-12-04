@@ -52,7 +52,17 @@ export default function App() {
     try {
       const res = await spawnJson([...HELPER, "update-check"], { superuser: "try" });
       setUpdateInfo(res);
-      show(res.staged_updates?.length ? "Signed update staged" : "Up to date", "success");
+      if (res.online_status === "offline") {
+        show("Offline: unable to reach GitHub Releases", "warning");
+      } else if (res.online_status === "error") {
+        show(res.online_error || "Update check failed", "error");
+      } else if (res.update_available && res.latest_release) {
+        show(`Update available: ${res.latest_release.tag}`, "success");
+      } else if (res.staged_updates?.length) {
+        show("Signed update staged locally", "success");
+      } else {
+        show("Up to date", "success");
+      }
     } catch (err) {
       show(err.message || "Update check failed", "error");
     }
@@ -79,6 +89,14 @@ export default function App() {
 
   const pkgs = Object.entries(data?.extensions?.packages || {});
   const staged = updateInfo?.staged_updates?.[0];
+  const onlineRel = updateInfo?.update_available ? updateInfo?.latest_release : null;
+  const lastRunRaw = data?.maintenance?.last_run;
+  const lastRunText =
+    lastRunRaw && typeof lastRunRaw === "object"
+      ? `${lastRunRaw.ts || "—"}${lastRunRaw.status ? ` (${lastRunRaw.status})` : ""}`
+      : lastRunRaw || "—";
+  const maintEnabled = Boolean(data?.maintenance?.enabled ?? data?.maintenance?.timer_enabled);
+  const nextRunText = data?.maintenance?.next_run || (maintEnabled ? "Scheduled" : "Disabled");
 
   return (
     <V5Workspace>
@@ -122,13 +140,13 @@ export default function App() {
         <>
           <div className="tx3-grid tx3-two">
             <V5Card title="System maintenance">
-              <V5KV label="Last run" value={data.maintenance?.last_run || "—"} />
-              <V5KV label="Next run" value={data.maintenance?.timer_enabled ? "Scheduled" : "Disabled"} />
+              <V5KV label="Last run" value={lastRunText} />
+              <V5KV label="Next run" value={nextRunText} />
               <V5KV
                 label="Automatic"
                 value={
                   <V5Switch
-                    checked={Boolean(data.maintenance?.timer_enabled)}
+                    checked={maintEnabled}
                     ariaLabel="Automatic maintenance"
                     onChange={(checked) =>
                       setConfirmAction({
@@ -160,22 +178,48 @@ export default function App() {
             </V5Card>
 
             <V5Card title="Extension updates">
-              <V5KV label="Installed" value={`${pkgs.length} extensions`} />
+              <V5KV label="Installed" value={`${pkgs.length} extensions${data.extensions?.version ? ` · ${data.extensions.version}` : ""}`} />
               <V5KV
                 label="Status"
                 value={
-                  staged ? (
-                    <StatusBadge state="update available" text="Update available" />
+                  onlineRel ? (
+                    <StatusBadge state="update available" text={`Update ${onlineRel.tag}`} />
+                  ) : staged ? (
+                    <StatusBadge state="update available" text="Staged update" />
+                  ) : updateInfo?.online_status === "offline" ? (
+                    <StatusBadge state="warning" text="Offline" />
+                  ) : updateInfo?.online_status === "error" ? (
+                    <StatusBadge state="error" text="Check failed" />
                   ) : (
                     <StatusBadge state="ok" text="Up to date" />
                   )
                 }
               />
+              {onlineRel?.notes ? (
+                <div className="tx3-muted" style={{ marginTop: "6px" }}>
+                  {onlineRel.notes.slice(0, 180)}
+                </div>
+              ) : null}
               <div className="tx3-toolbar tx3-section">
                 <Button variant="secondary" size="sm" onClick={checkUpdates}>
                   Check updates
                 </Button>
-                {staged ? (
+                {onlineRel ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() =>
+                      setConfirmAction({
+                        title: "Install update",
+                        body: `Download, verify signature, and install ${onlineRel.tag}?`,
+                        cmd: "update-apply",
+                        payload: { tag: onlineRel.tag, packages: "all" },
+                      })
+                    }
+                  >
+                    Install {onlineRel.tag}
+                  </Button>
+                ) : staged ? (
                   <Button
                     variant="primary"
                     size="sm"

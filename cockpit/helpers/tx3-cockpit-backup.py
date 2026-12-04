@@ -28,9 +28,14 @@ if not RECOVERY_DIR.is_dir():
 
 BACKUP_DIR = Path(os.environ.get("TX3_BACKUP_DIR", "/var/backups/tx3"))
 BACKUP_SCRIPT = Path(os.environ.get("TX3_BACKUP_SCRIPT", "/opt/tx3-backup/backup.sh"))
+BACKUP_LIB_DIR = Path(os.environ.get("TX3_BACKUP_LIB_DIR", "/opt/tx3-backup"))
+if not BACKUP_LIB_DIR.is_dir():
+    BACKUP_LIB_DIR = HELPER_DIR.parent.parent / "backup"
 AES_PYTHON = Path(os.environ.get("TX3_BACKUP_PYTHON", "/opt/tx3-backup-aes/pyzipper-0.4.0-pycryptodomex-3.24.2/bin/python"))
 AES_SCRIPT = Path(os.environ.get("TX3_AES_SCRIPT", "/opt/tx3-backup/aes_archive.py"))
 KEYS_PATH = Path(os.environ.get("TX3_PASSWORD_REGISTRY", "/etc/tx3-backup/passwords.json"))
+ENCRYPTION_CFG = Path(os.environ.get("TX3_ENCRYPTION_CONFIG", "/etc/tx3-backup/encryption.json"))
+RECOVERY_META = Path(os.environ.get("TX3_RECOVERY_META", "/etc/tx3-backup/recovery-key.meta.json"))
 BASELINE_ENV = Path(os.environ.get("TX3_BASELINE_ENV", "/etc/tx3-backup/baseline.env"))
 RESTORE_STAGE_DIR = Path(os.environ.get("TX3_RESTORE_STAGE_DIR", "/var/lib/tx3-cockpit/restore-stage"))
 BACKUP_LOCK = common.LOCK_DIR / "tx3-backup.lock"
@@ -190,6 +195,21 @@ def cmd_status() -> None:
         timeout=2.0,
     )
     timer_info = dict(line.split("=", 1) for line in timer_res.stdout.splitlines() if "=" in line)
+    if str(BACKUP_LIB_DIR) not in sys.path:
+        sys.path.insert(0, str(BACKUP_LIB_DIR))
+    import password_lifecycle  # type: ignore
+    import recovery_envelope  # type: ignore
+
+    lifecycle = password_lifecycle.lifecycle_status(
+        config_path=ENCRYPTION_CFG,
+        registry_path=KEYS_PATH,
+        backup_dir=BACKUP_DIR,
+        baseline_name=baseline.get("name"),
+        cloud_generations={},
+        cloud_inventory_complete=(cloud_status == "live"),
+        job_running=common.is_lock_held(BACKUP_LOCK),
+    )
+    rec_status = recovery_envelope.envelope_status(RECOVERY_META)
     common.emit_json(
         {
             "ok": True,
@@ -200,6 +220,8 @@ def cmd_status() -> None:
             "cloud_count": sum(1 for a in archives if a.get("cloud")),
             "cloud_remote": drive_remote,
             "cloud_status": cloud_status,
+            "encryption": lifecycle,
+            "recovery_key": rec_status,
             "timer": {
                 "active": timer_info.get("ActiveState", "unknown"),
                 "next": timer_info.get("NextElapseUSecRealtime") or None,
@@ -450,6 +472,113 @@ def cmd_rclone_delete() -> None:
     common.emit_json({"ok": True, "remotes": _rclone_remotes()})
 
 
+def _backup_libs():
+    if str(BACKUP_LIB_DIR) not in sys.path:
+        sys.path.insert(0, str(BACKUP_LIB_DIR))
+    import password_lifecycle  # type: ignore
+    import recovery_envelope  # type: ignore
+    return password_lifecycle, recovery_envelope
+
+
+def cmd_encryption_enable() -> None:
+    common.require_root()
+    payload = common.read_json_stdin()
+    if payload.get("confirm") is not True:
+        raise ValueError("Confirmation required")
+    pl, _ = _backup_libs()
+    res = pl.enable_encryption(ENCRYPTION_CFG, KEYS_PATH, password=payload.get("password"))
+    common.emit_json({"ok": True, **res})
+
+
+def cmd_encryption_disable() -> None:
+    common.require_root()
+    payload = common.read_json_stdin()
+    if payload.get("confirm") is not True:
+        raise ValueError("Confirmation required")
+    pl, _ = _backup_libs()
+    res = pl.disable_encryption(ENCRYPTION_CFG)
+    common.emit_json({"ok": True, **res})
+
+
+def cmd_password_rotate() -> None:
+    common.require_root()
+    payload = common.read_json_stdin()
+    if payload.get("confirm") is not True or not isinstance(payload.get("password"), str):
+        raise ValueError("Expected {'password': str, 'confirm': true}")
+    pl, _ = _backup_libs()
+    res = pl.rotate_password(KEYS_PATH, payload["password"])
+    common.emit_json({"ok": True, **res})
+
+
+def cmd_password_delete() -> None:
+    common.require_root()
+    payload = common.read_json_stdin()
+    gen_id = payload.get("id", "")
+    if payload.get("confirm") is not True or not isinstance(gen_id, str):
+        raise ValueError("Expected {'id': str, 'confirm': true}")
+    pl, _ = _backup_libs()
+    baseline = _read_baseline()
+    drive_remote = _detect_drive_remote()
+    _, cloud_status = _list_archives(baseline, drive_remote)
+    res = pl.delete_generation(
+        KEYS_PATH,
+        gen_id,
+        config_path=ENCRYPTION_CFG,
+        backup_dir=BACKUP_DIR,
+        baseline_name=baseline.get("name"),
+        cloud_generations={},
+        cloud_inventory_complete=(cloud_status == "live"),
+        job_running=common.is_lock_held(BACKUP_LOCK),
+    )
+    common.emit_json({"ok": True, **res})
+
+
+def cmd_recovery_export() -> None:
+    common.require_root()
+    payload = common.read_json_stdin()
+    rp = payload.get("recovery_password", "")
+    if payload.get("confirm") is not True or not isinstance(rp, str):
+        raise ValueError("Expected {'recovery_password': str, 'confirm': true}")
+    _, re_mod = _backup_libs()
+    out = re_mod.export_envelope(KEYS_PATH, rp)
+    common.emit_json(
+        {
+            "ok": True,
+            "filename": out["filename"],
+            "sha256": out["sha256"],
+            "active_id": out["active_id"],
+            "generation_count": out["generation_count"],
+            "envelope": out["content_bytes"].decode("utf-8"),
+        }
+    )
+
+
+def cmd_recovery_import() -> None:
+    common.require_root()
+    payload = common.read_json_stdin()
+    rp = payload.get("recovery_password", "")
+    env_text = payload.get("envelope", "")
+    if payload.get("confirm") is not True or not isinstance(rp, str) or not isinstance(env_text, str):
+        raise ValueError("Expected {'envelope': str, 'recovery_password': str, 'confirm': true}")
+    _, re_mod = _backup_libs()
+    res = re_mod.import_envelope(env_text.encode("utf-8"), rp, KEYS_PATH)
+    common.emit_json({"ok": True, **res})
+
+
+def cmd_recovery_sync() -> None:
+    common.require_root()
+    payload = common.read_json_stdin()
+    rp = payload.get("recovery_password", "")
+    if payload.get("confirm") is not True or not isinstance(rp, str):
+        raise ValueError("Expected {'recovery_password': str, 'confirm': true}")
+    remote = _detect_drive_remote()
+    if not remote:
+        raise RuntimeError("No cloud drive remote configured")
+    _, re_mod = _backup_libs()
+    res = re_mod.sync_envelope_cloud(RCLONE_CONF, remote, KEYS_PATH, rp, RECOVERY_META)
+    common.emit_json({"ok": True, "synced": res})
+
+
 def main() -> None:
     if len(sys.argv) == 2 and sys.argv[1] == "--run-check-job":
         raise SystemExit(_run_check_job_wrapper())
@@ -479,6 +608,20 @@ def main() -> None:
             cmd_rclone_save()
         elif cmd == "rclone-delete":
             cmd_rclone_delete()
+        elif cmd == "encryption-enable":
+            cmd_encryption_enable()
+        elif cmd == "encryption-disable":
+            cmd_encryption_disable()
+        elif cmd == "password-rotate":
+            cmd_password_rotate()
+        elif cmd == "password-delete":
+            cmd_password_delete()
+        elif cmd == "recovery-export":
+            cmd_recovery_export()
+        elif cmd == "recovery-import":
+            cmd_recovery_import()
+        elif cmd == "recovery-sync":
+            cmd_recovery_sync()
         else:
             common.emit_error("usage", f"Unknown subcommand: {cmd}", exit_code=2)
     except PermissionError as exc:

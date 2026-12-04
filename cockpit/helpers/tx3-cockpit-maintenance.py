@@ -10,6 +10,9 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -28,8 +31,24 @@ INSTALLED_JSON = Path(os.environ.get("TX3_COCKPIT_INSTALLED", "/var/lib/tx3-cock
 INSTALLER_PATH = Path(os.environ.get("TX3_COCKPIT_INSTALLER", "/usr/local/libexec/tx3-cockpit/install-extensions.sh"))
 UPDATES_DIR = Path(os.environ.get("TX3_COCKPIT_UPDATES_DIR", "/var/lib/tx3-cockpit/updates"))
 RELEASE_PUBKEY = Path(os.environ.get("TX3_RELEASE_PUBKEY", "/etc/tx3-panel-release.pub"))
+RELEASES_API_URL = os.environ.get(
+    "TX3_COCKPIT_RELEASES_URL",
+    "https://api.github.com/repos/blamag999/tx3-asf-monitor/releases?per_page=20",
+)
 ARCHIVE_NAME_RE = re.compile(r"^tx3-cockpit-extensions(?:-[A-Za-z0-9._-]+)?\.tar\.gz$")
-ALLOWED_TAR_ROOTS = ("cockpit/dist/", "cockpit/helpers/", "cockpit/install-extensions.sh", "optimization/")
+COCKPIT_TAG_RE = re.compile(r"^cockpit-v(\d+)\.(\d+)\.(\d+)$")
+ALLOWED_TAR_ROOTS = (
+    "cockpit/VERSION",
+    "cockpit/dist/",
+    "cockpit/helpers/",
+    "cockpit/install-extensions.sh",
+    "optimization/",
+    "backup/",
+    "recovery/",
+)
+MAX_API_BYTES = 512 * 1024
+MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
+MAX_SIG_BYTES = 4096
 
 
 def _installed_extensions() -> dict[str, Any]:
@@ -55,6 +74,12 @@ def cmd_status() -> None:
     import maintenance as maint  # type: ignore
 
     maint_status = maint.status() if hasattr(maint, "status") else {}
+    if isinstance(maint_status, dict):
+        maint_status = {
+            **maint_status,
+            "enabled": bool(maint_status.get("enabled")),
+            "timer_enabled": bool(maint_status.get("enabled")),
+        }
     common.emit_json(
         {
             "ok": True,
@@ -78,7 +103,7 @@ def cmd_run() -> None:
         raise ValueError("Confirmation required")
     rec = common.launch_systemd_job(
         "maintenance",
-        ["/usr/bin/python3", "-B", str(PANEL_DIR / "maintenance.py"), "--run"],
+        ["/usr/bin/python3", "-B", str(PANEL_DIR / "maintenance.py"), "run"],
         runtime_max_sec=300,
         meta={"action": "maintenance-run"},
     )
@@ -98,19 +123,99 @@ def cmd_schedule_set() -> None:
     common.emit_json({"ok": True, "enabled": enabled})
 
 
+def _parse_cockpit_semver(tag: Any) -> tuple[int, int, int] | None:
+    if not isinstance(tag, str):
+        return None
+    m = COCKPIT_TAG_RE.fullmatch(tag.strip())
+    if not m:
+        return None
+    return int(m.group(1)), int(m.group(2)), int(m.group(3))
+
+
+def _fetch_bounded(url: str, max_bytes: int, timeout: float = 10.0) -> bytes:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in ("https", "http") or not parsed.hostname:
+        raise ValueError("Invalid release URL")
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "tx3-cockpit-ota/1.0", "Accept": "application/vnd.github+json"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = resp.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError("Response exceeds size limit")
+    return data
+
+
+def _discover_online_release(installed_version: str | None) -> dict[str, Any]:
+    try:
+        raw = _fetch_bounded(RELEASES_API_URL, MAX_API_BYTES, timeout=10.0)
+        releases = json.loads(raw.decode("utf-8"))
+        if not isinstance(releases, list):
+            raise ValueError("Invalid releases payload")
+    except urllib.error.URLError as exc:
+        return {"online_status": "offline", "online_error": str(exc.reason or exc), "latest_release": None, "update_available": False}
+    except Exception as exc:
+        return {"online_status": "error", "online_error": common.redact_secrets(str(exc)), "latest_release": None, "update_available": False}
+
+    candidates = []
+    for rel in releases:
+        if not isinstance(rel, dict) or rel.get("draft"):
+            continue
+        ver = _parse_cockpit_semver(rel.get("tag_name"))
+        if not ver:
+            continue
+        assets = {a.get("name"): a.get("browser_download_url") for a in rel.get("assets") or [] if isinstance(a, dict)}
+        tag = rel["tag_name"].strip()
+        archive_name = f"tx3-cockpit-extensions-{tag}.tar.gz"
+        if archive_name not in assets:
+            archive_name = next((n for n in assets if ARCHIVE_NAME_RE.fullmatch(n or "")), "")
+        sig_name = f"{archive_name}.sig" if archive_name else ""
+        if not archive_name or sig_name not in assets:
+            continue
+        candidates.append((ver, rel, archive_name, assets[archive_name], assets[sig_name]))
+
+    if not candidates:
+        return {"online_status": "ok", "online_error": None, "latest_release": None, "update_available": False}
+
+    candidates.sort(key=lambda x: x[0], reverse=True)
+    best_ver, rel, archive_name, archive_url, sig_url = candidates[0]
+    inst_ver = _parse_cockpit_semver(installed_version)
+    update_available = inst_ver is None or best_ver > inst_ver
+    return {
+        "online_status": "ok",
+        "online_error": None,
+        "update_available": update_available,
+        "latest_release": {
+            "tag": rel["tag_name"].strip(),
+            "name": rel.get("name") or rel["tag_name"].strip(),
+            "published_at": rel.get("published_at"),
+            "notes": (rel.get("body") or "")[:2000],
+            "archive_name": archive_name,
+            "archive_url": archive_url,
+            "sig_url": sig_url,
+        },
+    }
+
+
 def cmd_update_check() -> None:
+    installed = _installed_extensions()
+    installed_version = installed.get("version")
     staged = []
     if UPDATES_DIR.is_dir():
         for p in sorted(UPDATES_DIR.iterdir(), reverse=True):
             if ARCHIVE_NAME_RE.fullmatch(p.name) and p.is_file() and not p.is_symlink():
                 sig = Path(str(p) + ".sig")
                 staged.append({"archive": p.name, "signed": sig.is_file()})
+    online = _discover_online_release(installed_version)
     common.emit_json(
         {
             "ok": True,
-            "installed": _installed_extensions(),
+            "installed_version": installed_version,
+            "installed": installed,
             "staged_updates": staged,
             "pubkey_ready": RELEASE_PUBKEY.is_file(),
+            **online,
         }
     )
 
@@ -139,39 +244,79 @@ def cmd_update_apply() -> None:
     common.require_root()
     payload = common.read_json_stdin()
     archive_name = payload.get("archive", "")
+    tag = payload.get("tag")
     packages = payload.get("packages", "all")
     scope = payload.get("scope", "system")
-    if payload.get("confirm") is not True or not isinstance(archive_name, str) or not ARCHIVE_NAME_RE.fullmatch(archive_name):
-        raise ValueError("Expected {'archive': 'tx3-cockpit-extensions*.tar.gz', 'confirm': true}")
+    if payload.get("confirm") is not True:
+        raise ValueError("Confirmation required")
     if scope not in ("system", "user"):
         raise ValueError("Invalid scope")
     if common.is_lock_held(common.LOCK_DIR / "tx3-panel-install.lock") or common.is_lock_held(
         common.LOCK_DIR / "tx3-suite-install.lock"
     ):
         raise RuntimeError("Install lock is currently held")
-    archive = UPDATES_DIR / archive_name
-    sig = Path(str(archive) + ".sig")
-    if not RELEASE_PUBKEY.is_file() or not archive.is_file() or not sig.is_file():
-        raise FileNotFoundError("Missing extension archive, signature, or release public key")
-    v = common.run_cmd(
-        ["/usr/bin/openssl", "dgst", "-sha256", "-verify", str(RELEASE_PUBKEY), "-signature", str(sig), str(archive)],
-        timeout=10.0,
-    )
-    if v.returncode != 0:
-        raise PermissionError("Release signature verification failed")
-    with tempfile.TemporaryDirectory(prefix="tx3-cockpit-upd-") as td:
-        tmp = Path(td)
-        _safe_unpack_extension_archive(archive, tmp)
-        installer = tmp / "cockpit" / "install-extensions.sh"
-        if not installer.is_file():
-            raise ValueError("Extension archive missing cockpit/install-extensions.sh")
-        res = common.run_cmd(
-            ["/bin/bash", str(installer), "--scope", scope, "--packages", str(packages), "--verify"],
-            timeout=120.0,
+    if not RELEASE_PUBKEY.is_file():
+        raise FileNotFoundError("Missing release public key")
+
+    ota_lock = common.acquire_lock(common.LOCK_DIR / "tx3-cockpit-update.lock")
+    if ota_lock is None:
+        raise RuntimeError("Cockpit update lock is busy")
+    try:
+        with tempfile.TemporaryDirectory(prefix="tx3-cockpit-upd-") as td:
+            tmp = Path(td)
+            if isinstance(tag, str) and tag.strip():
+                online = _discover_online_release(None)
+                rel = online.get("latest_release")
+                if not rel or rel.get("tag") != tag.strip():
+                    raise ValueError(f"Requested release {tag} not found")
+                archive_name = rel["archive_name"]
+                archive = tmp / archive_name
+                sig = tmp / f"{archive_name}.sig"
+                archive.write_bytes(_fetch_bounded(rel["archive_url"], MAX_ARCHIVE_BYTES, timeout=30.0))
+                sig.write_bytes(_fetch_bounded(rel["sig_url"], MAX_SIG_BYTES, timeout=10.0))
+            else:
+                if not isinstance(archive_name, str) or not ARCHIVE_NAME_RE.fullmatch(archive_name):
+                    raise ValueError("Expected {'archive': 'tx3-cockpit-extensions*.tar.gz'} or {'tag': 'cockpit-vX.Y.Z'}")
+                archive = UPDATES_DIR / archive_name
+                sig = Path(str(archive) + ".sig")
+                if not archive.is_file() or not sig.is_file():
+                    raise FileNotFoundError("Missing extension archive or signature")
+
+            v = common.run_cmd(
+                ["/usr/bin/openssl", "dgst", "-sha256", "-verify", str(RELEASE_PUBKEY), "-signature", str(sig), str(archive)],
+                timeout=10.0,
+            )
+            if v.returncode != 0:
+                raise PermissionError("Release signature verification failed")
+
+            extract_dir = tmp / "src"
+            extract_dir.mkdir(parents=True, exist_ok=True)
+            _safe_unpack_extension_archive(archive, extract_dir)
+            installer = extract_dir / "cockpit" / "install-extensions.sh"
+            if not installer.is_file():
+                raise ValueError("Extension archive missing cockpit/install-extensions.sh")
+            res = common.run_cmd(
+                ["/bin/bash", str(installer), "--scope", scope, "--packages", str(packages), "--verify"],
+                timeout=120.0,
+            )
+            if res.returncode != 0:
+                if INSTALLER_PATH.is_file():
+                    common.run_cmd(["/bin/bash", str(INSTALLER_PATH), "--scope", scope, "--rollback"], timeout=60.0)
+                raise RuntimeError(common.redact_secrets(res.stderr.strip() or "Extension update install failed; rolled back"))
+
+        common.atomic_write_json(
+            common.JOB_DIR / "update-apply.json",
+            {
+                "job_id": "update-apply",
+                "state": "succeeded",
+                "updated": archive_name,
+                "finished_at": common.now_iso(),
+            },
+            mode=0o644,
         )
-        if res.returncode != 0:
-            raise RuntimeError(common.redact_secrets(res.stderr.strip() or "Extension update install failed"))
-    common.emit_json({"ok": True, "updated": archive_name, "packages": packages})
+        common.emit_json({"ok": True, "updated": archive_name, "packages": packages})
+    finally:
+        common.release_lock(ota_lock)
 
 
 def cmd_logs() -> None:
@@ -181,7 +326,19 @@ def cmd_logs() -> None:
     try:
         import cmdlog  # type: ignore
 
-        if hasattr(cmdlog, "recent"):
+        if hasattr(cmdlog, "read_logs"):
+            raw_entries = cmdlog.read_logs(errors_only=False, limit=25).get("entries", [])
+            entries = [
+                {
+                    "action": e.get("action") or "task",
+                    "at": e.get("ts") or e.get("at"),
+                    "status": e.get("status") or "ok",
+                    "exit_code": e.get("exit_code"),
+                }
+                for e in raw_entries
+                if isinstance(e, dict)
+            ]
+        elif hasattr(cmdlog, "recent"):
             entries = cmdlog.recent(limit=25)
     except Exception:
         entries = []
