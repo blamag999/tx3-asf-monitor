@@ -2,7 +2,7 @@
   "schema": 2,
   "cockpit_target": "337",
   "patternfly_target": "6.1.0",
-  "built_at": "2026-12-04T02:00:06.955Z",
+  "built_at": "2026-12-04T02:11:24.678Z",
   "packages": {
     "cockpit-compact-overview": {
       "cockpit_requires": "337",
@@ -19,7 +19,7 @@
         },
         {
           "path": "cockpit/dist/cockpit-compact-overview/index.css",
-          "sha256": "20829ebb533ba494c22c5fc996fab49ff0c4386322a5380ab8dc10b1c6fe2a19"
+          "sha256": "a3f9c50a181d7815d7ac223c15986114f836031366da4753926abd5909218d10"
         },
         {
           "path": "cockpit/dist/cockpit-compact-overview/index.html",
@@ -27,7 +27,7 @@
         },
         {
           "path": "cockpit/dist/cockpit-compact-overview/index.js",
-          "sha256": "0a9e3c5a9fc1d75fcc6846693248be5d9cbf1c472d1ca58da23bf36a9d4e6922"
+          "sha256": "2b5196062baa2faae4a6da9c1f565375b1767782ca5efa1cdce79f792809cb9c"
         },
         {
           "path": "cockpit/dist/cockpit-compact-overview/manifest.json",
@@ -190,7 +190,7 @@
   ],
   "installer": {
     "path": "cockpit/install-extensions.sh",
-    "sha256": "14b6c18b65ab83180d255684c8c50ea3a16c07b2c0dc302163122bfc1fd73abb"
+    "sha256": "9d493488f2f7c09ff0b4a885dad399ec796dbcec2f02ec9bc830169d8b889e06"
   },
   "files": [
     {
@@ -199,7 +199,7 @@
     },
     {
       "path": "cockpit-compact-overview/index.css",
-      "sha256": "20829ebb533ba494c22c5fc996fab49ff0c4386322a5380ab8dc10b1c6fe2a19"
+      "sha256": "a3f9c50a181d7815d7ac223c15986114f836031366da4753926abd5909218d10"
     },
     {
       "path": "cockpit-compact-overview/index.html",
@@ -207,7 +207,7 @@
     },
     {
       "path": "cockpit-compact-overview/index.js",
-      "sha256": "0a9e3c5a9fc1d75fcc6846693248be5d9cbf1c472d1ca58da23bf36a9d4e6922"
+      "sha256": "2b5196062baa2faae4a6da9c1f565375b1767782ca5efa1cdce79f792809cb9c"
     },
     {
       "path": "cockpit-compact-overview/manifest.json",

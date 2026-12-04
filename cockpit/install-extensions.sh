@@ -123,27 +123,31 @@ def check_file(rel: str):
     if rel not in sums:
         sys.exit(f"Missing checksum entry: {rel}")
     p = root_dir / rel
-    if not p.is_file():
-        sys.exit(f"Missing distribution file: {rel}")
+    if p.is_symlink() or not p.is_file():
+        sys.exit(f"Missing or symlinked distribution file: {rel}")
     actual = hashlib.sha256(p.read_bytes()).hexdigest()
     if actual != sums[rel]:
         sys.exit(f"Checksum mismatch: {rel}")
 
-# Verify exact inventory of target packages (no missing, no extra unexpected files)
+# Verify exact inventory of target packages (no missing, no extra unexpected files, no symlinks)
 for pkg in targets:
     pkg_dir = dist_dir / pkg
-    if not pkg_dir.is_dir():
+    if pkg_dir.is_symlink() or not pkg_dir.is_dir():
         sys.exit(f"Missing package directory: {pkg}")
     expected_rels = {k for k in sums if k.startswith(f"cockpit/dist/{pkg}/")}
-    actual_rels = {f"cockpit/dist/{pkg}/{f.name}" for f in pkg_dir.iterdir() if f.is_file()}
+    actual_rels = {f"cockpit/dist/{pkg}/{f.name}" for f in pkg_dir.iterdir() if f.is_file() or f.is_symlink()}
     if expected_rels != actual_rels:
         sys.exit(f"Inventory mismatch in {pkg}: expected={sorted(expected_rels)} actual={sorted(actual_rels)}")
     for rel in sorted(expected_rels):
         check_file(rel)
 
-# Verify helpers, optimization scripts, and installer
-for prefix in ("cockpit/helpers/", "optimization/"):
-    for rel in sorted(k for k in sums if k.startswith(prefix)):
+# Verify exact inventory of helpers and optimization scripts
+for prefix, folder in (("cockpit/helpers/", root_dir / "cockpit" / "helpers"), ("optimization/", root_dir / "optimization")):
+    expected_rels = {k for k in sums if k.startswith(prefix)}
+    actual_rels = {f"{prefix}{f.name}" for f in folder.iterdir() if (f.is_file() or f.is_symlink()) and f.name != "__pycache__"}
+    if expected_rels != actual_rels:
+        sys.exit(f"Inventory mismatch in {prefix}: expected={sorted(expected_rels)} actual={sorted(actual_rels)}")
+    for rel in sorted(expected_rels):
         check_file(rel)
 check_file("cockpit/install-extensions.sh")
 PY
@@ -167,15 +171,19 @@ if [[ "$ACTION" == "rollback" ]]; then
   if [[ -f "$LATEST/.had-helpers" && -d "$LATEST/helpers" ]]; then
     rm -rf -- "$HELPER_DST"
     cp -a "$LATEST/helpers" "$HELPER_DST"
+  else
+    rm -rf -- "$HELPER_DST"
   fi
   if [[ -f "$LATEST/.had-opt" && -d "$LATEST/optimization" ]]; then
     rm -rf -- "$OPT_DST"
     cp -a "$LATEST/optimization" "$OPT_DST"
+  else
+    rm -rf -- "$OPT_DST"
   fi
   if [[ -f "$LATEST/.had-installed-json" && -f "$LATEST/installed.json" ]]; then
     cp -a "$LATEST/installed.json" "$STATE_DIR/installed.json"
   else
-    write_installed_metadata
+    rm -f -- "$STATE_DIR/installed.json"
   fi
   mv "$LATEST" "${LATEST}.applied"
   exit 0

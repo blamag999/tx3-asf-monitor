@@ -74,11 +74,22 @@ export default function SystemCard({ info, onRefresh }) {
           <DescriptionListGroup>
             <DescriptionListTerm>Health</DescriptionListTerm>
             <DescriptionListDescription>
-              <StatusLabel state={info?.failed_units > 0 ? "failed" : "ok"} text={info?.failed_units > 0 ? `${info.failed_units} failed` : "Healthy"} />{" "}
+              {info?.failed_units === null || info?.failed_units === undefined ? (
+                <StatusLabel state="unsupported" text="Unavailable" />
+              ) : (
+                <StatusLabel
+                  state={info.failed_units > 0 ? "failed" : "ok"}
+                  text={info.failed_units > 0 ? `${info.failed_units} failed` : "Healthy"}
+                />
+              )}{" "}
               <Button variant="link" isInline size="sm" onClick={() => jumpTo("/system/services")}>
                 Services
               </Button>
             </DescriptionListDescription>
+          </DescriptionListGroup>
+          <DescriptionListGroup>
+            <DescriptionListTerm>System Time</DescriptionListTerm>
+            <DescriptionListDescription>{info?.time || "—"}</DescriptionListDescription>
           </DescriptionListGroup>
           <DescriptionListGroup>
             <DescriptionListTerm>Hostname</DescriptionListTerm>

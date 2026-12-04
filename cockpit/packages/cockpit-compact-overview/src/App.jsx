@@ -12,20 +12,24 @@ export default function App() {
   const load = useCallback(async () => {
     if (!hasCockpit()) return;
     try {
-      const [hostOut, osOut, uptimeOut, failedOut] = await Promise.all([
+      const [hostOut, osOut, uptimeOut, failedOut, timeOut] = await Promise.all([
         window.cockpit.spawn(["/bin/hostname"], { err: "ignore" }),
         window.cockpit.spawn(["/bin/uname", "-sr"], { err: "ignore" }),
         window.cockpit.spawn(["/usr/bin/uptime", "-p"], { err: "ignore" }),
         window.cockpit.spawn(["/usr/bin/systemctl", "list-units", "--state=failed", "--no-legend", "--plain"], { err: "ignore" }),
+        window.cockpit.spawn(["/bin/date", "+%Y-%m-%d %H:%M %Z"], { err: "ignore" }),
       ]);
       setInfo({
-        hostname: (hostOut || "").trim(),
-        os: (osOut || "").trim(),
-        uptime: (uptimeOut || "").trim(),
-        failed_units: (failedOut || "").trim() ? (failedOut || "").trim().split("\n").length : 0,
+        hostname: (hostOut || "").trim() || null,
+        os: (osOut || "").trim() || null,
+        uptime: (uptimeOut || "").trim() || null,
+        time: (timeOut || "").trim() || null,
+        failed_units: typeof failedOut === "string"
+          ? (failedOut.trim() ? failedOut.trim().split("\n").length : 0)
+          : null,
       });
     } catch {
-      // keep partial state
+      // keep unavailable state
     }
     try {
       const m = await window.cockpit.file("/etc/motd").read();
