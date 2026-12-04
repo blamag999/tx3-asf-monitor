@@ -8,6 +8,11 @@ on:
         type: boolean
         required: false
         default: false
+      rc:
+        description: 'Publish panel-v1.6.2-rc.1 for live TX3 acceptance'
+        type: boolean
+        required: false
+        default: false
       run_tests:
         description: 'Run regression tests before publishing'
         type: boolean
@@ -26,8 +31,9 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.repository == 'blamag999/tx3-asf-monitor' &&
-      ((github.ref == 'refs/heads/main' && !inputs.uat) ||
-       (github.ref == 'refs/heads/integration/security-hardening' && inputs.uat))
+      ((github.ref == 'refs/heads/main' && !inputs.uat && !inputs.rc) ||
+       (github.ref == 'refs/heads/integration/security-hardening' && inputs.uat && !inputs.rc) ||
+       (github.ref == 'refs/heads/integration/cp-v8-hotfix-02' && inputs.rc && !inputs.uat))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -42,10 +48,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           UAT: ${{ inputs.uat }}
+          RC: ${{ inputs.rc }}
         shell: bash
         run: |
           tag=$(cat control-panel/VERSION)
-          if [[ "$UAT" != true && -f recovery/VERSION ]]; then
+          if [[ "$UAT" != true && "$RC" != true && -f recovery/VERSION ]]; then
             recovery_tag=$(cat recovery/VERSION)
             [[ "$recovery_tag" =~ ^recovery-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
             if ! gh release view "$recovery_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -60,6 +67,9 @@ jobs:
           if [[ "$UAT" == true ]]; then
             [[ "$tag" == panel-v* ]]
             tag="$tag-uat"
+          elif [[ "$RC" == true ]]; then
+            [[ "$tag" == panel-v1.6.2 ]]
+            tag="$tag-rc.1"
           fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $tag already exists."
@@ -69,7 +79,7 @@ jobs:
           # Check all panel tags so an older manual run cannot move Latest backward.
           tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/panel-v" --jq '.[].ref')
           latest=$(printf '%s\n' "$tags" | sed -nE 's!^refs/tags/(panel-v[0-9]+\.[0-9]+\.[0-9]+)$!\1!p' | sort -V | tail -n1)
-          if [[ "$UAT" != true && "$tag" == panel-v* && -n "$latest" && "$tag" != "$latest" &&
+          if [[ "$UAT" != true && "$RC" != true && "$tag" == panel-v* && -n "$latest" && "$tag" != "$latest" &&
                 $(printf '%s\n' "$latest" "$tag" | sort -V | tail -n1) != "$tag" ]]; then
             echo "::error::Version $tag is older than existing tag $latest"
             exit 1
@@ -147,6 +157,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
           UAT: ${{ inputs.uat }}
+          RC: ${{ inputs.rc }}
         shell: bash
         run: |
           title="TX3 Control Panel ${TAG#panel-}"
@@ -167,6 +178,13 @@ jobs:
             title="$title — UAT"
             channel=(--prerelease)
             notes=(--notes "Signed manual-install UAT from integration/security-hardening. Verify the asset signature against the key already trusted by TX3 before installation. Verify the release notes and backup prerequisites before updating. Rollback uses the root-only local snapshot created during the upgrade. Main was not merged.")
+          fi
+          if [[ "$RC" == true ]]; then
+            release_tag="$TAG-rc.1"
+            latest=false
+            title="$title RC 1"
+            channel=(--prerelease)
+            notes=(--notes "Signed manual-install candidate for live TX3 acceptance. The packaged version is $TAG so the accepted archive can be reproduced for stable publication. Verify against the key already trusted by TX3 before installation.")
           fi
           gh release create "$release_tag" "${upload[@]}" \
             "$RUNNER_TEMP/tx3-release/tx3-$TAG.sha256" "$RUNNER_TEMP/tx3-release/tx3-release.pub" --repo "$GITHUB_REPOSITORY" \

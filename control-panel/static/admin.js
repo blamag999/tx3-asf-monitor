@@ -199,6 +199,30 @@ function report(area, label, tone, text) {
   renderResult(area, result);
 }
 
+async function submitJob(payload, session) {
+  const response = await fetch("/api/jobs", {
+    method: "POST", headers: {"Content-Type": "application/json", "X-CSRF-Token": session},
+    body: JSON.stringify(payload)
+  });
+  if (csrf !== session) return null;
+  if (response.status === 401) { setSession(null); return null; }
+  if (response.status === 409) throw new Error(tr("busy"));
+  if (!response.ok) throw new Error(tr("error"));
+  const {id} = await response.json();
+  while (csrf === session) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    if (csrf !== session) break;
+    const response = await fetch("/api/jobs/" + id);
+    if (csrf !== session) break;
+    if (response.status === 401) { setSession(null); break; }
+    if (!response.ok) throw new Error(tr("error"));
+    const job = await response.json();
+    if (job.state === "succeeded") return job;
+    if (job.state !== "running") throw new Error(tr("error"));
+  }
+  return null;
+}
+
 async function runAction(action, args, label, confirmAction = false, afterPlan = null) {
   const area = actionArea(action);
   if (adminBusy) return report(area, label, "warn", tr("busy"));
@@ -211,55 +235,40 @@ async function runAction(action, args, label, confirmAction = false, afterPlan =
   adminBusy = true;
   report(area, label, "warn", tr("working"));
   try {
-    const response = await fetch("/api/jobs", {
-      method:"POST", headers:{"Content-Type":"application/json", "X-CSRF-Token":session},
-      body:JSON.stringify(payload)
-    });
-    if (response.status === 401) return setSession(null);
-    if (response.status === 409) return report(area, label, "warn", tr("busy"));
-    if (!response.ok) throw new Error();
-    const {id} = await response.json();
-    while (csrf === session) {
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      const state = await fetch("/api/jobs/" + id);
-      if (state.status === 401) return setSession(null);
-      if (!state.ok) throw new Error();
-      const result = await state.json();
-      if (result.state === "running") continue;
-      if (result.state !== "succeeded") throw new Error();
-      if (result.local && result.cloud) {
-        const cloudKnown = result.cloud_known !== false;
-        const cloud = cloudKnown ? result.cloud.join("\n") || "—" : tr("cloudUnknown");
-        const latest = cloudKnown ? result.cloud.at(-1) || "—" : "—";
-        const baseline = "tx3-2026-12-02_030000.tar.gz";
-        const baselineReady = result.local.includes(baseline) && result.cloud.includes(baseline);
-        const baselineStatus = cloudKnown && !baselineReady ? tr("baselineMissing") :
-          tr("baseline") + " · " + (baselineReady ? "OK" : "—");
-        const rcloneStatus = result.rclone_recovery ? "\nRclone Recovery · " + tr("rclone_" + result.rclone_recovery) : "";
-        report(area, label, baselineReady && result.rclone_recovery !== "failed" ? "good" : "warn",
-          tr("latestArchive") + " · " + latest + "\n" + baselineStatus + "\nLocal (" + result.local.length + ")\n" +
-          (result.local.join("\n") || "—") + "\nCloud" +
-          (cloudKnown ? " (" + result.cloud.length + ")" : "") + "\n" + cloud + rcloneStatus);
-      } else if (action === "update-install" || action === "update-rollback") {
-        report(area, label, "warn", tr("queued"));
-      } else if (result.maintenance) {
-        const m = result.maintenance;
-        const freed = formatSize(m.freed_bytes || 0);
-        const warns = (m.warnings || []).join("\n");
-        report(area, label, m.status === "failed" ? "bad" : m.status === "skipped_busy" ? "warn" : "good",
-          (m.status || tr("done")) + " · " + tr("reclaimable") + ": " + freed + (warns ? "\n" + warns : ""));
-      } else if (result.rclone_remotes) {
-        rcloneState = result;
-        renderRclone();
-        report(area, label, "good", tr("done"));
-      } else {
-        report(area, label, "good", result.usage ? tr("journal") + " " + result.usage : tr("done"));
-      }
-      if (action !== "backup-inventory" && action !== "rclone-list" && action !== "rclone-test") await loadAdmin(true);
-      return afterPlan && result.allowed ? result.changes : null;
+    const result = await submitJob(payload, session);
+    if (!result || csrf !== session) return;
+    if (result.local && result.cloud) {
+      const cloudKnown = result.cloud_known !== false;
+      const cloud = cloudKnown ? result.cloud.join("\n") || "—" : tr("cloudUnknown");
+      const latest = cloudKnown ? result.cloud.at(-1) || "—" : "—";
+      const baseline = "tx3-2026-12-02_030000.tar.gz";
+      const baselineReady = result.local.includes(baseline) && result.cloud.includes(baseline);
+      const baselineStatus = cloudKnown && !baselineReady ? tr("baselineMissing") :
+        tr("baseline") + " · " + (baselineReady ? "OK" : "—");
+      const rcloneStatus = result.rclone_recovery ? "\nRclone Recovery · " + tr("rclone_" + result.rclone_recovery) : "";
+      report(area, label, baselineReady && result.rclone_recovery !== "failed" ? "good" : "warn",
+        tr("latestArchive") + " · " + latest + "\n" + baselineStatus + "\nLocal (" + result.local.length + ")\n" +
+        (result.local.join("\n") || "—") + "\nCloud" +
+        (cloudKnown ? " (" + result.cloud.length + ")" : "") + "\n" + cloud + rcloneStatus);
+    } else if (action === "update-install" || action === "update-rollback") {
+      report(area, label, "warn", tr("queued"));
+    } else if (result.maintenance) {
+      const m = result.maintenance;
+      const freed = formatSize(m.freed_bytes || 0);
+      const warns = (m.warnings || []).join("\n");
+      report(area, label, m.status === "failed" ? "bad" : m.status === "skipped_busy" ? "warn" : "good",
+        (m.status || tr("done")) + " · " + tr("reclaimable") + ": " + freed + (warns ? "\n" + warns : ""));
+    } else if (result.rclone_remotes) {
+      rcloneState = result;
+      renderRclone();
+      report(area, label, "good", tr("done"));
+    } else {
+      report(area, label, "good", result.usage ? tr("journal") + " " + result.usage : tr("done"));
     }
-  } catch {
-    if (csrf === session) report(area, label, "bad", tr("error"));
+    if (action !== "backup-inventory" && action !== "rclone-list" && action !== "rclone-test") await loadAdmin(true);
+    return afterPlan && result.allowed ? result.changes : null;
+  } catch (error) {
+    if (csrf === session) report(area, label, error.message === tr("busy") ? "warn" : "bad", error.message === tr("busy") ? error.message : tr("error"));
   } finally {
     adminBusy = false;
   }
@@ -728,6 +737,7 @@ document.addEventListener("panel-session", () => {
     for (const area of outcomes.keys()) renderResult(area, null);
     outcomes.clear();
     pending.clear();
+    el("backup-secret-dialog").close();
     el("backup-v8-panel")?.replaceChildren();
     el("admin-optimization").replaceChildren();
     el("admin-wireless").replaceChildren();
@@ -737,30 +747,45 @@ document.addEventListener("panel-session", () => {
 renderAdmin();
 
 /* === CP V8 Final Integration Extensions === */
+function askPassword(title, creating = false) {
+  const dialog = el("backup-secret-dialog");
+  const form = dialog.querySelector("form");
+  const password = el("backup-secret");
+  const repeat = el("backup-secret-repeat");
+  const session = csrf;
+  el("backup-secret-title").textContent = title;
+  el("backup-secret-confirm").hidden = !creating;
+  repeat.required = creating;
+  password.autocomplete = creating ? "new-password" : "current-password";
+  repeat.setCustomValidity("");
+  dialog.returnValue = "";
+  return new Promise(resolve => {
+    form.onsubmit = event => {
+      if (event.submitter.value !== "ok") return;
+      if (creating && password.value !== repeat.value) {
+        event.preventDefault();
+        repeat.setCustomValidity("Passwords do not match");
+        repeat.reportValidity();
+      }
+    };
+    repeat.oninput = password.oninput = () => repeat.setCustomValidity("");
+    dialog.addEventListener("close", () => {
+      const value = dialog.returnValue === "ok" && csrf === session ? password.value : null;
+      form.reset();
+      resolve(value);
+    }, {once: true});
+    dialog.showModal();
+  });
+}
+
 async function v8Run(action, args = {}) {
   const session = csrf;
   if (!session) throw new Error(tr("error"));
-  const response = await fetch("/api/jobs", {
-    method: "POST",
-    headers: {"Content-Type": "application/json", "X-CSRF-Token": session},
-    body: JSON.stringify(Object.keys(args).length || action === "backup-encryption-enable"
-      ? {action, args, confirm: true} : {action, confirm: true})
-  });
-  if (response.status === 401) setSession(null);
-  if (response.status === 409) throw new Error(tr("busy"));
-  if (!response.ok) throw new Error(tr("error"));
-  const {id} = await response.json();
-  while (csrf === session) {
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    if (csrf !== session) break;
-    const poll = await fetch("/api/jobs/" + id);
-    if (poll.status === 401) setSession(null);
-    if (!poll.ok) break;
-    const job = await poll.json();
-    if (job.state === "succeeded") return job;
-    if (job.state !== "running") break;
-  }
-  throw new Error(tr("error"));
+  const payload = {action, confirm: true};
+  if (Object.keys(args).length || action === "backup-encryption-enable") payload.args = args;
+  const result = await submitJob(payload, session);
+  if (!result) throw new Error(tr("error"));
+  return result;
 }
 
 
@@ -962,10 +987,8 @@ async function v8Run(action, args = {}) {
           } else if (lc.has_registry) {
             await v8Run("backup-encryption-enable", {});
           } else {
-            const p1 = prompt("Enter initial backup password (min 8 chars):");
+            const p1 = await askPassword("Set backup password", true);
             if (!p1) return;
-            const p2 = prompt("Confirm backup password:");
-            if (p1 !== p2) { alert("Passwords do not match"); return; }
             await v8Run("backup-encryption-enable", { password: p1 });
           }
           refreshBackupV8();
@@ -973,10 +996,8 @@ async function v8Run(action, args = {}) {
       });
 
       host.querySelector("#v8-pw-rotate")?.addEventListener("click", async () => {
-        const p1 = prompt("Enter new backup password (applies to future backups only):");
+        const p1 = await askPassword("Change backup password for future backups", true);
         if (!p1) return;
-        const p2 = prompt("Confirm new backup password:");
-        if (p1 !== p2) { alert("Passwords do not match"); return; }
         try { await v8Run("backup-password-rotate", { password: p1 }); refreshBackupV8(); } catch (e) { alert(e.message); }
       });
 
@@ -996,7 +1017,7 @@ async function v8Run(action, args = {}) {
       });
 
       host.querySelector("#v8-rk-export")?.addEventListener("click", async () => {
-        const rp = prompt("Enter Recovery Password (min 8 chars):");
+        const rp = await askPassword("Set Recovery Password for export", true);
         if (!rp) return;
         try {
           const res = await v8Run("recovery-key-export", { recovery_password: rp });
@@ -1020,10 +1041,10 @@ async function v8Run(action, args = {}) {
         inp.onchange = async () => {
           const f = inp.files?.[0];
           if (!f) return;
-          const rp = prompt("Enter Recovery Password to decrypt envelope:");
+          const rp = await askPassword("Enter Recovery Password to decrypt envelope");
           if (!rp) return;
-          const text = await f.text();
-          try { await v8Run("recovery-key-import", { envelope_b64: btoa(text), recovery_password: rp }); refreshBackupV8(); } catch (e) { alert(e.message); }
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          try { await v8Run("recovery-key-import", { envelope_b64: btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join("")), recovery_password: rp }); refreshBackupV8(); } catch (e) { alert(e.message); }
         };
         inp.click();
       });
@@ -1031,7 +1052,7 @@ async function v8Run(action, args = {}) {
       host.querySelector("#v8-rk-sync")?.addEventListener("click", async () => {
         const remote = prompt("Enter rclone remote name (e.g. tx3recovery):");
         if (!remote) return;
-        const rp = prompt("Enter Recovery Password to unlock & sync:");
+        const rp = await askPassword("Enter Recovery Password to unlock and sync");
         if (!rp) return;
         try { await v8Run("recovery-key-sync", { remote: remote.trim(), recovery_password: rp }); refreshBackupV8(); } catch (e) { alert(e.message); }
       });

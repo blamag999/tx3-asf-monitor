@@ -350,7 +350,8 @@ function showNotice(key) {
   const noticeNode = el("notice");
   (csrf ? el("main") : el("login-feedback")).appendChild(noticeNode);
   notice = key;
-  el("notice").textContent = key ? t(key) : "";
+  el("notice-text").textContent = key ? t(key) : "";
+  el("notice-close").hidden = true;
   el("notice").hidden = !key;
 }
 
@@ -466,9 +467,9 @@ function stopPolling() {
 }
 el("logout").addEventListener("click", async () => {
   try {
-    stopPolling();
     const response = await fetch("/api/logout", {method: "POST", headers: {"X-CSRF-Token": csrf}});
     if (!response.ok && response.status !== 401) throw new Error();
+    stopPolling();
     setSession(null);
     showNotice(null);
   } catch {

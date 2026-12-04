@@ -236,5 +236,20 @@
     </div>
   </section>
 </main>
+  <dialog id="backup-secret-dialog" aria-labelledby="backup-secret-title">
+    <form method="dialog" class="password-form">
+      <h2 id="backup-secret-title"></h2>
+      <label for="backup-secret">Password</label>
+      <input id="backup-secret" type="password" required minlength="8" maxlength="256" autofocus>
+      <div id="backup-secret-confirm">
+        <label for="backup-secret-repeat">Confirm password</label>
+        <input id="backup-secret-repeat" type="password" minlength="8" maxlength="256" autocomplete="new-password">
+      </div>
+      <div class="actions">
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button class="primary" value="ok">Continue</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

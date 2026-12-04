@@ -13,13 +13,25 @@ if [[ ${3:-} == --unified ]]; then
 fi
 git -c tar.umask=0022 archive "$commit" "${paths[@]}" |
     tar -x -C "$stage/control-panel/suite"
-python3 - "$stage" "$destination" "$commit" <<'PY'
+python3 - "$stage" "$destination" "$commit" "$(git show -s --format=%ct "$commit")" <<'PY'
+import gzip
 from pathlib import Path
 import sys
 import tarfile
 
 stage = Path(sys.argv[1])
 destination, commit = sys.argv[2:]
-with tarfile.open(destination, "w:gz", pax_headers={"comment": commit}) as archive:
-    archive.add(stage / "control-panel", arcname="control-panel")
+timestamp = int(sys.argv[4])
+
+def normalize(info):
+    info.uid = info.gid = 0
+    info.uname = info.gname = ""
+    info.mtime = timestamp
+    if info.isdir():
+        info.mode = 0o775
+    return info
+
+with open(destination, "wb") as output, gzip.GzipFile(filename="", fileobj=output, mode="wb", mtime=0) as compressed:
+    with tarfile.open(fileobj=compressed, mode="w", pax_headers={"comment": commit}) as archive:
+        archive.add(stage / "control-panel", arcname="control-panel", filter=normalize)
 PY
