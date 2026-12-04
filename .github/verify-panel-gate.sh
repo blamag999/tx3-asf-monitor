@@ -129,7 +129,7 @@ start_panel() {
         for _ in \$(seq 1 20); do [[ -S /run/tx3-panel-helper.sock ]] && break; sleep 0.1; done
     fi
     if [[ ! -f "\$STATE/panel.pid" ]] || ! kill -0 "\$(cat "\$STATE/panel.pid")" 2>/dev/null; then
-        nohup runuser -u tx3-panel -- env CREDENTIALS_DIRECTORY="\$CREDS" /usr/bin/python3 -B /opt/tx3-panel/server.py >"\$STATE/panel.log" 2>&1 &
+        nohup bash -c 'runuser -u tx3-panel -- env CREDENTIALS_DIRECTORY="\$1" /usr/bin/python3 -B /opt/tx3-panel/server.py; echo "server exit=\$?"' _ "\$CREDS" >"\$STATE/panel.log" 2>&1 &
         echo \$! > "\$STATE/panel.pid"
     fi
     echo active > "\$STATE/tx3-panel.service.active"
