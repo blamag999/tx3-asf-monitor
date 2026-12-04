@@ -235,7 +235,7 @@ echo active > "$STATE_DIR/tx3-maintenance.timer.active"
 echo enabled > "$STATE_DIR/tx3-maintenance.timer.enabled"
 
 # 4. Run real upgrade from panel-v1.5.7 -> $TAG
-bash "$PKG_CP/install.sh"
+bash -x "$PKG_CP/install.sh"
 
 # 5. Verify installed version, permissions, and imports as tx3-panel & root
 [[ "$(cat /opt/tx3-panel/VERSION)" == "$TAG" ]]
