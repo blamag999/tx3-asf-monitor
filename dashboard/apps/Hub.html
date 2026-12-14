@@ -31,7 +31,7 @@ aside{width:184px;padding:18px 10px;background:linear-gradient(180deg,var(--pane
   <h3>Thời gian dùng ứng dụng</h3>
   <div class="timer-period">
     <select id="timer-mode" aria-label="Thống kê theo">
-      <option value="run">Từng lượt</option><option value="day">Ngày</option>
+      <option value="run">Từng lượt</option><option value="day" selected>Ngày</option>
       <option value="month">Tháng</option><option value="year">Năm</option>
     </select>
     <input type="date" id="timer-date" aria-label="Chọn ngày thuộc kỳ cần xem">
@@ -85,6 +85,10 @@ const timerLabels = {
   timer_restore:'Khôi phục đồng hồ', ota_check:'Lỗi kiểm tra cập nhật',
   ota_download:'Lỗi tải bản cập nhật', ota_install:'Lỗi cài đặt', process_exit:'Ứng dụng dừng'
 };
+let timerNames = {};
+function timerName(id) {
+  return timerNames[id] ? timerNames[id]+' · '+id.slice(-6) : id;
+}
 function usageQuery() {
   const mode = $('timer-mode').value || 'run';
   const aggregate = mode !== 'run';
@@ -109,11 +113,11 @@ function renderTotals(d) {
   $('timer-run').hidden=true;
   const device=$('timer-device').value;
   const groups=d.totals.filter(g=>!device||g.device===device);
-  $('timer-usage-summary').textContent='Kỳ '+d.period+' · Giờ Việt Nam'+(groups.length?'':' · Chưa có dữ liệu');
+  $('timer-usage-summary').textContent='Thời gian ước tính · Kỳ '+d.period+' · Giờ Việt Nam'+(groups.length?'':' · Chưa có dữ liệu');
   $('timer-usage-table').hidden=!groups.length;
   $('timer-usage-body').innerHTML=groups.map(g=>{
     const sum=g.apps.reduce((n,p)=>n+p[1],0);
-    return '<tr class="timer-total"><th scope="row">'+esc(g.device)+'</th><th>'+usageTime(sum)+'</th></tr>'+
+    return '<tr class="timer-total"><th scope="row">'+esc(timerName(g.device))+'</th><th>'+usageTime(sum)+'</th></tr>'+
       [...g.apps].sort((a,b)=>b[1]-a[1]).map(([name,ms])=>'<tr><td>'+esc(name)+'</td><td>'+usageTime(ms)+'</td></tr>').join('');
   }).join('');
 }
@@ -123,10 +127,14 @@ function renderUsage(runs) {
   const list = runs.filter(r => !device || r.device === device);
   const id = r => r.device + '/' + r.run;
   const label = r => new Date(r.at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) +
-    ' · ' + r.platform + ' · ' + r.device.slice(-6) + (r.source !== '0' ? ' · #'+r.source : ' · Cấp tại máy');
-  select.replaceChildren(new Option('Lượt mới nhất',''), ...list.map(r => new Option(label(r),id(r))));
+    ' · ' + r.platform + ' · ' + timerName(r.device) + (r.source !== '0' ? ' · #'+r.source : ' · Cấp tại máy');
+  const latest = new Map();
+  for (const r of list) if (!latest.has(r.device)) latest.set(r.device,r);
+  const multiple = !device && latest.size > 1;
+  select.replaceChildren(new Option(multiple?'Lượt mới nhất của từng máy':'Lượt mới nhất',''),
+    ...list.map(r => new Option(label(r),id(r))));
   const chosen = list.find(r => id(r) === previous);
-  if (chosen) select.value = previous;
+  select.value = chosen ? previous : '';
   const run = chosen || list[0];
   select.hidden = !run;
   $('timer-usage-table').hidden = !run;
@@ -137,6 +145,17 @@ function renderUsage(runs) {
     const seconds = Math.floor(ms / 1000);
     return Math.floor(seconds / 60)+' phút '+seconds % 60+' giây';
   };
+  if (!chosen && multiple) {
+    summary.textContent = 'Lượt gần nhất của từng thiết bị · '+latest.size+' máy';
+    $('timer-usage-body').innerHTML = [...latest.values()].map(r=>{
+      const sum = r.apps.reduce((n,p)=>n+p[1],0);
+      const limit = r.minutes ? ' / '+r.minutes+' phút' : '';
+      const warning = r.minutes && sum>r.minutes*60000 ? ' · Vượt thời gian cấp' : '';
+      return '<tr class="timer-total"><th scope="row">'+esc(label(r))+'</th><th>'+time(sum)+limit+warning+'</th></tr>'+
+        [...r.apps].sort((a,b)=>b[1]-a[1]).map(([name,ms])=>'<tr><td>'+esc(name)+'</td><td>'+time(ms)+'</td></tr>').join('');
+    }).join('');
+    return;
+  }
   const total = run.apps.reduce((sum, pair) => sum + pair[1], 0);
   const limit = run.minutes ? ' / '+run.minutes+' phút được cấp' : '';
   summary.textContent = label(run)+' · Ước tính '+time(total)+limit;
@@ -148,10 +167,12 @@ function renderUsage(runs) {
 }
 $('timer-run').onchange=()=>renderUsage(state.timerlock.runs || []);
 function renderTimer(d) {
+  timerNames = d.names || {};
+  const test = r => r.version==='TEST' && r.device==='0'.repeat(24);
   const picker = $('timer-device'), previous = picker.value;
-  const ids = Array.from(new Set([...(d.devices||[]), ...d.reports.map(r=>r.device),
+  const ids = Array.from(new Set([...(d.devices||[]), ...d.reports.filter(r=>!test(r)).map(r=>r.device),
     ...(d.runs||[]).map(r=>r.device), ...(d.totals||[]).map(r=>r.device)])).sort();
-  picker.replaceChildren(new Option('Tất cả thiết bị',''), ...ids.map(id => new Option(id,id)));
+  picker.replaceChildren(new Option('Tất cả thiết bị',''), ...ids.map(id => new Option(timerName(id),id)));
   if(ids.includes(previous)) picker.value = previous;
   picker.hidden = !ids.length;
   if (d.aggregate) renderTotals(d); else renderUsage(d.runs || []);
@@ -167,11 +188,11 @@ function renderTimer(d) {
     const label = Object.prototype.hasOwnProperty.call(timerLabels,r.code) ? timerLabels[r.code] : r.code;
     const reason = r.code === 'process_exit' ? ({3:'Thiếu bộ nhớ',4:'Lỗi ứng dụng',5:'Lỗi native',6:'Không phản hồi'})[r.detail] : '';
     const event = label + (reason ? ' · '+reason : '') + (r.detail ? ' ('+r.detail+')' : '');
-    return '<tr>'+[date(r.at),event,r.device,r.platform+' '+r.version,date(r.received)]
+    return '<tr>'+[date(r.at),test(r)?"Gửi thử":event,test(r)?"TX3":timerName(r.device),r.platform+' '+r.version,date(r.received)]
       .map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';
   }).join('');
 }
-$('timer-device').onchange=()=>state.timerlock && renderTimer(state.timerlock);
+$('timer-device').onchange=()=>{ $('timer-run').value=''; if(state.timerlock) renderTimer(state.timerlock); };
 function render(id,d){if(id==='timerlock')renderTimer(d);else if(id==='tx3')renderTx(d);else if(id==='cr8806')renderCr(d);else{let el=$('module-'+id);if(!el){el=document.createElement('section');el.className='card';el.id='module-'+id;$('extra').append(el)}el.innerHTML='<h2>'+esc(modules.find(m=>m.id===id)?.name)+'</h2><pre>'+esc(JSON.stringify(d,null,2))+'</pre>'}}
 function health(){ $('healthbody').innerHTML=modules.map(m=>'<div class="health-row"><span>'+esc(m.name)+'</span><span>'+esc(last[m.id]?new Date(last[m.id]).toLocaleTimeString('vi-VN'):'Chờ dữ liệu')+'</span></div>').join('')}
 function load(m){if(pending[m.id])return;

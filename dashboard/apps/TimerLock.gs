@@ -8,7 +8,16 @@ function hubTimerLock_(query) {
   const book = SpreadsheetApp.openById(id);
   const sheet = book.getSheetByName('Errors');
   const count = sheet ? Math.min(100, sheet.getLastRow() - 1) : 0;
-  const rows = count > 0 ? sheet.getRange(2, 1, count, 8).getValues() : [];
+  const rows = count > 0 ? sheet.getRange(2, 1, count, 9).getValues() : [];
+  const names = {}, namedAt = {};
+  function remember(at,device,name) {
+    if (at instanceof Date && /^[a-f0-9]{24}$/.test(device) && typeof name === 'string' &&
+        name.trim() && (!names[device] || at.getTime() >= namedAt[device])) {
+      names[device] = name.trim().slice(0,64);
+      namedAt[device] = at.getTime();
+    }
+  }
+  for (const row of rows) remember(row[0],row[1],row[8]);
   const reports = rows.filter(row => row[0] instanceof Date && row[4] instanceof Date &&
       /^[a-f0-9]{24}$/.test(row[1]) && /^[a-f0-9]{32}$/.test(row[7]))
     .map(([received, device, platform, version, at, code, detail]) => ({
@@ -28,6 +37,8 @@ function hubTimerLock_(query) {
   // Locate the latest day independently for each device from the two narrow columns.
   if (!aggregate && last > 1) {
     const index = usage.getRange(2,1,last-1,2).getValues();
+    const labels = usage.getRange(2,12,last-1,1).getValues();
+    index.forEach(([at,device],i)=>remember(at,device,labels[i][0]));
     for (const [at,device] of index) {
       if (!(at instanceof Date) || !/^[a-f0-9]{24}$/.test(device)) continue;
       devices.add(device);
@@ -41,10 +52,11 @@ function hubTimerLock_(query) {
   // Reduce each page in Apps Script. Never send the full archive to the browser.
   for (let start = 2; start <= last; start += 500) {
     if (!aggregate && !pages.has((start-2)/500)) continue;
-    for (const row of usage.getRange(start,1,Math.min(500,last-start+1),11).getValues()) {
+    for (const row of usage.getRange(start,1,Math.min(500,last-start+1),12).getValues()) {
       const [at, device, platform, , run, , , json, source, minutes, daily] = row;
       if (!(at instanceof Date) || !/^[a-f0-9]{24}$/.test(device) || !/^[a-f0-9]{32}$/.test(run)) continue;
       devices.add(device);
+      remember(at,device,row[11]);
       const date = dayOf(at);
       if (!aggregate) {
         if (date !== (period || latest.get(device))) continue;
@@ -69,5 +81,5 @@ function hubTimerLock_(query) {
   }
   runs.sort((a,b)=>b.at-a.at);
   const totals = Array.from(groups, ([device,apps])=>({device,apps:[...apps]}));
-  return {link, reports, runs, totals, devices:[...devices], aggregate, period, configured:true};
+  return {link, names, reports, runs, totals, devices:[...devices], aggregate, period, configured:true};
 }

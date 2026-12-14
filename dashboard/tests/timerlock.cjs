@@ -21,7 +21,7 @@ props.TIMERLOCK_SHEET_ID='test';
 assert.equal(enabled(),true);
 assert.equal(ctx.hubData('timerlock').reports.length,0);
 sheet={getLastRow:()=>120,getRange:(start,col,n,width)=>{
-  assert.deepEqual([start,col,n,width],[2,1,100,8]);
+  assert.deepEqual([start,col,n,width],[2,1,100,9]);
   return {getValues:()=>Array.from({length:n},(_,i)=>[new Date(i),String(i%2).repeat(24),
     'android','<img>',new Date(i),'process_exit',6,'a'.repeat(32)])};
 }};
@@ -73,19 +73,23 @@ archive.push([new Date('2026-12-31T17:00:01Z'),'1'.repeat(24),'android','1','e'.
   '5',7000,'[["A",7000]]','6',5,'{"2026-12-31":[["A",5000]],"2027-01-01":[["A",2000]]}']);
 archive.push([new Date('2026-12-31T12:00:00Z'),'2'.repeat(24),'windows','1','f'.repeat(32),
   '7',9000,'[["A",9000]]','8',5]);
+archive[520][11]='Poco X3';
+archive[521][11]='Lenovo Pad';
 usageSheet.getLastRow=()=>archive.length+1;
-usageSheet.getRange=(row,col,n)=>({getValues:()=>archive.slice(row-2,row-2+n)});
+usageSheet.getRange=(row,col,n)=>({getValues:()=>archive.slice(row-2,row-2+n).map(r=>r.slice(col-1))});
 const stats=period=>ctx.hubData('timerlock',{period,aggregate:true});
 assert.equal(stats('2026-12-31').totals[0].apps[0][1],5000);
 assert.equal(stats('2026-12').totals[0].apps[0][1],525000);
 assert.equal(stats('2026').totals[1].apps[0][1],9000);
 assert.equal(stats('2027').totals[0].apps[0][1],2000);
+assert.equal(ctx.hubData('timerlock',{period:'2026-12-02'}).names['1'.repeat(24)],'Poco X3');
 assert.equal(stats('2025').totals.length,0);
 assert.equal(ctx.hubData('timerlock',{period:'2026-12-02'}).runs.length,520);
 assert.equal(ctx.hubData('timerlock').runs.length,2);
 assert.throws(()=>stats('garbage'));
 elements['timer-device'].value='';
 ui.renderTimer(stats('2026'));
+assert.match(elements['timer-usage-body'].innerHTML,/Poco X3.*Lenovo Pad/);
 assert.match(elements['timer-usage-body'].innerHTML,/8 phút 45 giây/);
 elements['timer-device'].value='2'.repeat(24);
 ui.renderTimer(stats('2026'));
