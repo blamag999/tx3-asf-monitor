@@ -7,7 +7,7 @@ function hubOwner_() {
 }
 
 const HUB_MODULES = [
-{id:'timerlock',name:'Timer Lock',interval:120000,read:()=>hubTimerLock_()},
+{id:'timerlock',name:'Timer Lock',interval:120000,read:query=>hubTimerLock_(query)},
 {id:'tx3',name:'TX3 Mini',interval:60000,read:()=>snapshot(null,1)},
 {id:'cr8806',name:'Router CR8806',interval:300000,read:()=>hubCr8806Detail_(PropertiesService.getScriptProperties().getProperty('CR8806_SHEET_ID'))}
 ];
@@ -21,9 +21,9 @@ function hubModules() {
   hubOwner_();
   return HUB_MODULES.filter(m=>hubEnabled_(m.id)).map(({id,name,interval})=>({id,name,interval}));
 }
-function hubData(id) {
+function hubData(id, query) {
   hubOwner_();
   const m = HUB_MODULES.find(x=>x.id===id);
   if (!m || !hubEnabled_(id)) throw Error('Module không khả dụng');
-  return m.read();
+  return m.read(query);
 }

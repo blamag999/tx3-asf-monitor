@@ -66,3 +66,28 @@ elements['timer-run'].value='2'.repeat(24)+'/'+'d'.repeat(32);
 ui.renderTimer(usageData);
 assert.match(elements['timer-usage-summary'].textContent,/10 phút 0 giây/);
 console.log('Separate usage sessions passed');
+const archive = Array.from({length:520},(_,i)=>[
+  new Date('2026-12-02T10:00:00Z'),'1'.repeat(24),'android','1',i.toString(16).padStart(32,'0'),
+  '1',1000,'[["A",1000]]','5',5]);
+archive.push([new Date('2026-12-31T17:00:01Z'),'1'.repeat(24),'android','1','e'.repeat(32),
+  '5',7000,'[["A",7000]]','6',5,'{"2026-12-31":[["A",5000]],"2027-01-01":[["A",2000]]}']);
+archive.push([new Date('2026-12-31T12:00:00Z'),'2'.repeat(24),'windows','1','f'.repeat(32),
+  '7',9000,'[["A",9000]]','8',5]);
+usageSheet.getLastRow=()=>archive.length+1;
+usageSheet.getRange=(row,col,n)=>({getValues:()=>archive.slice(row-2,row-2+n)});
+const stats=period=>ctx.hubData('timerlock',{period,aggregate:true});
+assert.equal(stats('2026-12-31').totals[0].apps[0][1],5000);
+assert.equal(stats('2026-12').totals[0].apps[0][1],525000);
+assert.equal(stats('2026').totals[1].apps[0][1],9000);
+assert.equal(stats('2027').totals[0].apps[0][1],2000);
+assert.equal(stats('2025').totals.length,0);
+assert.equal(ctx.hubData('timerlock',{period:'2026-12-02'}).runs.length,520);
+assert.equal(ctx.hubData('timerlock').runs.length,2);
+assert.throws(()=>stats('garbage'));
+elements['timer-device'].value='';
+ui.renderTimer(stats('2026'));
+assert.match(elements['timer-usage-body'].innerHTML,/8 phút 45 giây/);
+elements['timer-device'].value='2'.repeat(24);
+ui.renderTimer(stats('2026'));
+assert.doesNotMatch(elements['timer-usage-body'].innerHTML,/8 phút 45 giây/);
+console.log('Daily, monthly and yearly totals across 522 runs and two devices passed');

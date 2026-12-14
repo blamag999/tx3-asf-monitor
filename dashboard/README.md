@@ -29,9 +29,11 @@ Nếu chưa có bảng, cài [bộ nhận báo cáo của Remote Timer Lock](htt
 
 Mục Timer Lock xuất hiện khi có ID bảng hoặc URL quản trị. Hub đọc tối đa 100 báo cáo gần nhất mỗi hai phút khi trang hiển thị. Chọn mã thiết bị để lọc, đối chiếu với mã trên trang quản trị. Giờ hiển thị theo Việt Nam. Nút mở trang quản trị dùng trình duyệt trên máy đang truy cập Hub, máy này cần kết nối Tailscale và có quyền truy cập TX3.
 
-**Thời gian sử dụng** hiển thị riêng từng lượt mở khóa, mặc định là lượt cập nhật gần nhất. Lọc theo mã thiết bị, chọn lượt để xem tổng và thời gian theo từng ứng dụng. Thời điểm trong danh sách là lúc server cập nhật lượt. Các lệnh từ xa có thêm mã lệnh và số phút cấp nếu còn trong lịch sử. Hub đánh dấu khi số liệu cũ vượt số phút cấp. Không cộng dồn các lượt với nhau.
+**Thời gian sử dụng** hiển thị riêng từng lượt mở khóa, mặc định là lượt cập nhật gần nhất. Lọc theo mã thiết bị, chọn lượt để xem tổng và thời gian theo từng ứng dụng. Thời điểm trong danh sách là lúc server cập nhật lượt. Các lệnh từ xa có thêm mã lệnh và số phút cấp nếu còn trong lịch sử. Hub đánh dấu khi số liệu cũ vượt số phút cấp. Chọn ngày để xem các lượt cập nhật ngày đó. Khi bỏ trống ngày, mỗi máy hiển thị các lượt của ngày gần nhất có dữ liệu.
 
-Cập nhật bộ nhận `Code.gs` và server Timer Lock để ghi trang `Usage` cùng bảng với `Errors`. Triển khai lại `TimerLock.gs` và `Hub.html` trong Personal Hub. Giới hạn độc lập 100 lượt và 100 báo cáo lỗi. Tên ứng dụng là dữ liệu riêng tư, chỉ cấp quyền đọc cho tài khoản cần dùng.
+Chọn **Ngày**, **Tháng** hoặc **Năm** rồi chọn một ngày thuộc kỳ cần xem, hoặc để trống để xem kỳ hiện tại. Bảng hiển thị tổng từng máy và thời gian từng ứng dụng, giảm dần theo thời lượng. Mỗi phần tăng được tính vào ngày đồng bộ theo giờ Việt Nam, kể cả khi gửi muộn. Lượt cũ chưa có cột K được tính theo ngày cập nhật cuối.
+
+Dùng server Timer Lock 2.2.0 trở lên. Cập nhật bộ nhận `Code.gs` để ghi thêm cột K trong `Usage`. Triển khai lại `Config.gs`, `TimerLock.gs` và `Hub.html` trong Personal Hub. Chỉ `Errors` giới hạn 100 báo cáo. Lịch sử `Usage` không tự xóa và chịu giới hạn của Google Sheets. Không thể phục hồi lượt đã bị ghi đè. Tên ứng dụng là dữ liệu riêng tư, chỉ cấp quyền đọc cho tài khoản cần dùng.
 
 Kiểm thử cục bộ từ thư mục gốc bằng `node dashboard/tests/timerlock.cjs`. Dữ liệu mô phỏng bao gồm kiểm tra quyền chủ sở hữu, giới hạn 100 báo cáo và bộ lọc thiết bị.
 

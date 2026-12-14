@@ -9,6 +9,9 @@ aside{width:184px;padding:18px 10px;background:linear-gradient(180deg,var(--pane
 #timer-link{color:var(--accent);font-weight:600}
 #timer-device,#timer-run{max-width:100%}
 #timerlock h3{margin:16px 0 8px}
+.timer-period{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+#timer-date{font:inherit;color:var(--text);background:var(--panel);padding:8px;border:1px solid var(--line);border-radius:8px}
+.timer-total th{color:var(--text);overflow-wrap:anywhere;background:var(--bg)}
 #timer-usage-table{max-height:16rem}
 #timer-usage-table td{overflow-wrap:anywhere}
 #timer-list{max-height:26rem;margin-top:12px}
@@ -25,7 +28,15 @@ aside{width:184px;padding:18px 10px;background:linear-gradient(180deg,var(--pane
     <select id="timer-device" aria-label="Lọc báo cáo theo thiết bị" hidden></select>
     <a id="timer-link" target="_blank" rel="noopener noreferrer" hidden>Mở trang quản trị ↗</a>
   </div>
-  <h3>Ứng dụng trong lượt mở khóa</h3>
+  <h3>Thời gian dùng ứng dụng</h3>
+  <div class="timer-period">
+    <select id="timer-mode" aria-label="Thống kê theo">
+      <option value="run">Từng lượt</option><option value="day">Ngày</option>
+      <option value="month">Tháng</option><option value="year">Năm</option>
+    </select>
+    <input type="date" id="timer-date" aria-label="Chọn ngày thuộc kỳ cần xem">
+    <span class="sub">Để trống để xem ngày có lượt mới nhất hoặc kỳ hiện tại.</span>
+  </div>
   <select id="timer-run" aria-label="Chọn lượt mở khóa" hidden></select>
   <div class="sub" id="timer-usage-summary" role="status"></div>
   <div class="scroll" id="timer-usage-table" hidden><table><thead><tr><th>Ứng dụng</th><th>Thời gian sử dụng</th></tr></thead>
@@ -74,6 +85,38 @@ const timerLabels = {
   timer_restore:'Khôi phục đồng hồ', ota_check:'Lỗi kiểm tra cập nhật',
   ota_download:'Lỗi tải bản cập nhật', ota_install:'Lỗi cài đặt', process_exit:'Ứng dụng dừng'
 };
+function usageQuery() {
+  const mode = $('timer-mode').value || 'run';
+  const aggregate = mode !== 'run';
+  const date = $('timer-date').value || (aggregate ? new Date(Date.now()+7*3600000).toISOString().slice(0,10) : '');
+  return {aggregate,period:date.slice(0,mode==='year'?4:mode==='month'?7:10)};
+}
+function changeUsagePeriod() {
+  const m = modules.find(x=>x.id==='timerlock');
+  if (!m) return;
+  $('timer-usage-summary').textContent='Đang tính thời lượng…';
+  $('timer-usage-table').hidden=true;
+  $('timer-run').hidden=true;
+  load(m);
+}
+$('timer-mode').onchange=changeUsagePeriod;
+$('timer-date').onchange=changeUsagePeriod;
+function usageTime(ms) {
+  const seconds=Math.floor(ms/1000), hours=Math.floor(seconds/3600);
+  return (hours ? hours+' giờ ' : '')+Math.floor(seconds/60)%60+' phút '+seconds%60+' giây';
+}
+function renderTotals(d) {
+  $('timer-run').hidden=true;
+  const device=$('timer-device').value;
+  const groups=d.totals.filter(g=>!device||g.device===device);
+  $('timer-usage-summary').textContent='Kỳ '+d.period+' · Giờ Việt Nam'+(groups.length?'':' · Chưa có dữ liệu');
+  $('timer-usage-table').hidden=!groups.length;
+  $('timer-usage-body').innerHTML=groups.map(g=>{
+    const sum=g.apps.reduce((n,p)=>n+p[1],0);
+    return '<tr class="timer-total"><th scope="row">'+esc(g.device)+'</th><th>'+usageTime(sum)+'</th></tr>'+
+      [...g.apps].sort((a,b)=>b[1]-a[1]).map(([name,ms])=>'<tr><td>'+esc(name)+'</td><td>'+usageTime(ms)+'</td></tr>').join('');
+  }).join('');
+}
 function renderUsage(runs) {
   const select = $('timer-run'), previous = select.value;
   const device = $('timer-device').value;
@@ -106,11 +149,12 @@ function renderUsage(runs) {
 $('timer-run').onchange=()=>renderUsage(state.timerlock.runs || []);
 function renderTimer(d) {
   const picker = $('timer-device'), previous = picker.value;
-  const ids = [...new Set([...d.reports,...(d.runs || [])].map(r => r.device))].sort();
+  const ids = Array.from(new Set([...(d.devices||[]), ...d.reports.map(r=>r.device),
+    ...(d.runs||[]).map(r=>r.device), ...(d.totals||[]).map(r=>r.device)])).sort();
   picker.replaceChildren(new Option('Tất cả thiết bị',''), ...ids.map(id => new Option(id,id)));
   if(ids.includes(previous)) picker.value = previous;
   picker.hidden = !ids.length;
-  renderUsage(d.runs || []);
+  if (d.aggregate) renderTotals(d); else renderUsage(d.runs || []);
   const link = $('timer-link');
   link.hidden = !d.link;
   if(d.link) link.href = d.link;
@@ -130,7 +174,17 @@ function renderTimer(d) {
 $('timer-device').onchange=()=>state.timerlock && renderTimer(state.timerlock);
 function render(id,d){if(id==='timerlock')renderTimer(d);else if(id==='tx3')renderTx(d);else if(id==='cr8806')renderCr(d);else{let el=$('module-'+id);if(!el){el=document.createElement('section');el.className='card';el.id='module-'+id;$('extra').append(el)}el.innerHTML='<h2>'+esc(modules.find(m=>m.id===id)?.name)+'</h2><pre>'+esc(JSON.stringify(d,null,2))+'</pre>'}}
 function health(){ $('healthbody').innerHTML=modules.map(m=>'<div class="health-row"><span>'+esc(m.name)+'</span><span>'+esc(last[m.id]?new Date(last[m.id]).toLocaleTimeString('vi-VN'):'Chờ dữ liệu')+'</span></div>').join('')}
-function load(m){if(pending[m.id])return;pending[m.id]=true;google.script.run.withSuccessHandler(d=>{pending[m.id]=false;last[m.id]=Date.now();state[m.id]=d;health();try{render(m.id,d);$('status').textContent='Cập nhật '+new Date().toLocaleTimeString('vi-VN')}catch(e){$('status').textContent='Lỗi hiển thị '+m.name}}).withFailureHandler(e=>{pending[m.id]=false;last[m.id]=Date.now();if(m.id==='timerlock')$('timer-summary').textContent='Không tải được báo cáo. Kiểm tra quyền đọc Google Sheet.';if(m.id==='tx3'||m.id==='cr8806')badge(m.id==='tx3'?'txstate':'crstate',false,'Lỗi nguồn dữ liệu');$('status').textContent=m.name+': '+(e.message||e)}).hubData(m.id)}
+function load(m){if(pending[m.id])return;
+const query=m.id==='timerlock'?usageQuery():null;
+function superseded(){
+  pending[m.id]=false;
+  if(query && JSON.stringify(query)!==JSON.stringify(usageQuery())){load(m);return true}
+  return false;
+}
+pending[m.id]=true;google.script.run.withSuccessHandler(d=>{if(superseded())return;last[m.id]=Date.now();state[m.id]=d;health();try{render(m.id,d);$('status').textContent='Cập nhật '+new Date().toLocaleTimeString('vi-VN')}catch(e){$('status').textContent='Lỗi hiển thị '+m.name}}).withFailureHandler(e=>{if(superseded())return;last[m.id]=Date.now();if(m.id==='timerlock'){
+  $('timer-usage-summary').textContent='Không tải được thống kê. Hãy thử làm mới.';
+  $('timer-usage-table').hidden=true;
+  $('timer-summary').textContent='Không tải được báo cáo. Kiểm tra quyền đọc Google Sheet.';}if(m.id==='tx3'||m.id==='cr8806')badge(m.id==='tx3'?'txstate':'crstate',false,'Lỗi nguồn dữ liệu');$('status').textContent=m.name+': '+(e.message||e)}).hubData(m.id,query)}
 function showCharts(show){$('chartgrid').hidden=!show;$('togglecharts').textContent=show?'Thu gọn biểu đồ':'Hiện biểu đồ';$('togglecharts').setAttribute('aria-expanded',String(show));if(show)Object.keys(state).forEach(id=>render(id,state[id]))}
 $('togglecharts').onclick=()=>showCharts($('chartgrid').hidden);
 $('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-target]');if(!b)return;document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('active',x===b));if(b.dataset.target==='history')showCharts(true);if(b.dataset.target==='top')window.scrollTo({top:0,behavior:'smooth'});else $(b.dataset.target)?.scrollIntoView({behavior:'smooth',block:'start'})});
