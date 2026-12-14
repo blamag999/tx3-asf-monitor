@@ -5,7 +5,8 @@ function hubTimerLock_() {
   const url = (props.getProperty('TIMERLOCK_URL') || '').trim();
   const link = /^https:\/\/[a-z0-9.-]+\.ts\.net(:[0-9]{1,5})?\/?$/i.test(url) ? url : '';
   if (!id) return {link, reports: [], configured: false};
-  const sheet = SpreadsheetApp.openById(id).getSheetByName('Errors');
+  const book = SpreadsheetApp.openById(id);
+  const sheet = book.getSheetByName('Errors');
   const count = sheet ? Math.min(100, sheet.getLastRow() - 1) : 0;
   const rows = count > 0 ? sheet.getRange(2, 1, count, 8).getValues() : [];
   const reports = rows.filter(row => row[0] instanceof Date && row[4] instanceof Date &&
@@ -14,5 +15,19 @@ function hubTimerLock_() {
       received: received.getTime(), device, platform, version: String(version),
       at: at.getTime(), code: String(code), detail: Number(detail) || 0
     })).sort((a,b) => b.received - a.received);
-  return {link, reports, configured: true};
+  const usage = book.getSheetByName('Usage');
+  const size = usage ? Math.min(100, usage.getLastRow() - 1) : 0;
+  const runs = [];
+  if (size > 0) {
+    for (const row of usage.getRange(2, 1, size, 10).getValues()) {
+      const [at, device, platform, , run, , , json, source, minutes] = row;
+      if (!(at instanceof Date) || !/^[a-f0-9]{24}$/.test(device) || !/^[a-f0-9]{32}$/.test(run)) continue;
+      let apps;
+      try { apps = JSON.parse(json); } catch (_) { continue; }
+      if (!Array.isArray(apps) || !apps.length || !apps.every(item => Array.isArray(item) &&
+          typeof item[0] === 'string' && Number.isSafeInteger(item[1]) && item[1] > 0)) continue;
+      runs.push({at:at.getTime(), device, platform, run, apps, source:String(source), minutes:Number(minutes)});
+    }
+  }
+  return {link, reports, runs, configured: true};
 }

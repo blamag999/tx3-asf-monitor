@@ -21,13 +21,17 @@ Nếu đã có Personal Hub, cập nhật `Config.gs`, `Hub.html` và thêm `Tim
 
 | Thuộc tính | Giá trị |
 | --- | --- |
-| `TIMERLOCK_SHEET_ID` | ID Google Sheet chứa trang `Errors` của bộ nhận báo cáo Timer Lock |
+| `TIMERLOCK_SHEET_ID` | ID Google Sheet chứa các trang `Errors` và `Usage` của bộ nhận báo cáo Timer Lock |
 | `TIMERLOCK_URL` | Tùy chọn. URL HTTPS của trang quản trị do Tailscale Serve cung cấp, gồm cổng nếu có |
 | `TIMERLOCK_ENABLED` | Đặt `false` để ẩn mục và chặn đọc dữ liệu |
 
-Nếu chưa có bảng, cài [bộ nhận báo cáo của Remote Timer Lock](https://github.com/blamag999/remote-timer-lock/tree/06bf602/google) theo [hướng dẫn](https://github.com/blamag999/remote-timer-lock/blob/06bf602/README.md#báo-cáo-lỗi-qua-google-apps-script-tùy-chọn) trong **project Apps Script riêng**. Server gửi tới URL của bộ nhận. Giữ Personal Hub ở chế độ **Only myself**, không chép khóa HMAC hay mã nhận POST vào Hub. Tài khoản chủ Hub cần quyền đọc bảng.
+Nếu chưa có bảng, cài [bộ nhận báo cáo của Remote Timer Lock](https://github.com/blamag999/remote-timer-lock/tree/work/google) theo [hướng dẫn](https://github.com/blamag999/remote-timer-lock/blob/work/README.md#báo-cáo-lỗi-qua-google-apps-script-tùy-chọn) trong **project Apps Script riêng**. Server gửi tới URL của bộ nhận. Giữ Personal Hub ở chế độ **Only myself**, không chép khóa HMAC hay mã nhận POST vào Hub. Tài khoản chủ Hub cần quyền đọc bảng.
 
 Mục Timer Lock xuất hiện khi có ID bảng hoặc URL quản trị. Hub đọc tối đa 100 báo cáo gần nhất mỗi hai phút khi trang hiển thị. Chọn mã thiết bị để lọc, đối chiếu với mã trên trang quản trị. Giờ hiển thị theo Việt Nam. Nút mở trang quản trị dùng trình duyệt trên máy đang truy cập Hub, máy này cần kết nối Tailscale và có quyền truy cập TX3.
+
+**Thời gian sử dụng** hiển thị riêng từng lượt mở khóa, mặc định là lượt cập nhật gần nhất. Lọc theo mã thiết bị, chọn lượt để xem tổng và thời gian theo từng ứng dụng. Thời điểm trong danh sách là lúc server cập nhật lượt. Các lệnh từ xa có thêm mã lệnh và số phút cấp nếu còn trong lịch sử. Hub đánh dấu khi số liệu cũ vượt số phút cấp. Không cộng dồn các lượt với nhau.
+
+Cập nhật bộ nhận `Code.gs` và server Timer Lock để ghi trang `Usage` cùng bảng với `Errors`. Triển khai lại `TimerLock.gs` và `Hub.html` trong Personal Hub. Giới hạn độc lập 100 lượt và 100 báo cáo lỗi. Tên ứng dụng là dữ liệu riêng tư, chỉ cấp quyền đọc cho tài khoản cần dùng.
 
 Kiểm thử cục bộ từ thư mục gốc bằng `node dashboard/tests/timerlock.cjs`. Dữ liệu mô phỏng bao gồm kiểm tra quyền chủ sở hữu, giới hạn 100 báo cáo và bộ lọc thiết bị.
 

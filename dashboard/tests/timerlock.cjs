@@ -50,3 +50,19 @@ elements['timer-device'].value='1'.repeat(24);
 ui.renderTimer(data);
 assert.equal(elements['timer-body'].innerHTML.split('<tr>').length-1,50);
 console.log('Timer Lock module checks passed');
+email = props.OWNER_EMAIL;
+const usageSheet = {getLastRow:()=>3,getRange:()=>({getValues:()=>[
+  [new Date(5000),'2'.repeat(24),'android','1','c'.repeat(32),'12',300000,'[["<img>",120000],["B",180000]]','7',5],
+  [new Date(4000),'2'.repeat(24),'android','1','d'.repeat(32),'11',600000,'[["B",600000]]','6',10]
+]})};
+ctx.SpreadsheetApp.openById=()=>({getSheetByName:name=>name==='Usage'?usageSheet:null});
+const usageData=ctx.hubData('timerlock');
+assert.equal(usageData.runs.length,2);
+elements['timer-device'].value='';
+ui.renderTimer(usageData);
+assert.match(elements['timer-usage-summary'].textContent,/5 phút 0 giây/);
+assert.ok(!elements['timer-usage-body'].innerHTML.includes('<img>'));
+elements['timer-run'].value='2'.repeat(24)+'/'+'d'.repeat(32);
+ui.renderTimer(usageData);
+assert.match(elements['timer-usage-summary'].textContent,/10 phút 0 giây/);
+console.log('Separate usage sessions passed');
