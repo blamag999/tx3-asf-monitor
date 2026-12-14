@@ -5,7 +5,7 @@ Dashboard một trang: Tổng quan và Biểu đồ. Giao diện đã được c
 ## Cài đặt
 
 1. Tạo project mới tại https://script.google.com/ bằng tài khoản có quyền đọc hai Google Sheets.
-2. Xóa Code.gs mặc định. Sao chép đúng bốn file trong [apps/](apps/): Config.gs, TX3Detail.gs, CR8806Detail.gs (Script), Hub.html (HTML).
+2. Xóa Code.gs mặc định. Sao chép năm file trong [apps/](apps/): Config.gs, TX3Detail.gs, CR8806Detail.gs, TimerLock.gs (Script), Hub.html (HTML).
 3. Project Settings: timezone Asia/Ho_Chi_Minh. Script Properties:
    - OWNER_EMAIL: email Google chủ sở hữu.
    - TX3_SHEET_ID, CR8806_SHEET_ID: ID hai Google Sheets (giữa /d/ và /edit).
@@ -15,11 +15,28 @@ Dashboard một trang: Tổng quan và Biểu đồ. Giao diện đã được c
 5. Mở URL /exec. Đối chiếu dữ liệu với dashboard cũ.
 6. Cập nhật: Deploy > Manage deployments > Edit > New version > Deploy. Giữ URL và Script Properties.
 
+## Timer Lock
+
+Nếu đã có Personal Hub, cập nhật `Config.gs`, `Hub.html` và thêm `TimerLock.gs` trong cùng project. Giữ nguyên các tệp TX3 và router. Thêm các Script Properties cần dùng rồi triển khai phiên bản mới theo bước 6.
+
+| Thuộc tính | Giá trị |
+| --- | --- |
+| `TIMERLOCK_SHEET_ID` | ID Google Sheet chứa trang `Errors` của bộ nhận báo cáo Timer Lock |
+| `TIMERLOCK_URL` | Tùy chọn. URL HTTPS của trang quản trị do Tailscale Serve cung cấp, gồm cổng nếu có |
+| `TIMERLOCK_ENABLED` | Đặt `false` để ẩn mục và chặn đọc dữ liệu |
+
+Nếu chưa có bảng, cài [bộ nhận báo cáo của Remote Timer Lock](https://github.com/blamag999/remote-timer-lock/tree/06bf602/google) theo [hướng dẫn](https://github.com/blamag999/remote-timer-lock/blob/06bf602/README.md#báo-cáo-lỗi-qua-google-apps-script-tùy-chọn) trong **project Apps Script riêng**. Server gửi tới URL của bộ nhận. Giữ Personal Hub ở chế độ **Only myself**, không chép khóa HMAC hay mã nhận POST vào Hub. Tài khoản chủ Hub cần quyền đọc bảng.
+
+Mục Timer Lock xuất hiện khi có ID bảng hoặc URL quản trị. Hub đọc tối đa 100 báo cáo gần nhất mỗi hai phút khi trang hiển thị. Chọn mã thiết bị để lọc, đối chiếu với mã trên trang quản trị. Giờ hiển thị theo Việt Nam. Nút mở trang quản trị dùng trình duyệt trên máy đang truy cập Hub, máy này cần kết nối Tailscale và có quyền truy cập TX3.
+
+Kiểm thử cục bộ từ thư mục gốc bằng `node dashboard/tests/timerlock.cjs`. Dữ liệu mô phỏng bao gồm kiểm tra quyền chủ sở hữu, giới hạn 100 báo cáo và bộ lọc thiết bị.
+
 ## Cấu trúc và mở rộng
 
 - Config.gs: xác thực, doGet, HUB_MODULES, hubModules, hubData.
 - TX3Detail.gs: đọc HISTORY/DAILY, ASF và tài nguyên TX3.
 - CR8806Detail.gs: đọc dữ liệu router, lưu lượng, tài nguyên và kết nối.
+- TimerLock.gs: đọc báo cáo Android và Windows từ trang Errors.
 - Hub.html: giao diện chung, renderer, biểu đồ, sidebar, theme và polling.
 
 Thêm nguồn bằng adapter chỉ đọc, đăng ký id/name/interval/read trong HUB_MODULES, thêm renderer trong Hub.html và cấu hình Script Properties. Không thêm doGet/doPost. Tắt module bằng ID viết hoa + _ENABLED=false.
