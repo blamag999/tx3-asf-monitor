@@ -5,7 +5,7 @@ const read = file => fs.readFileSync(__dirname+'/../apps/'+file,'utf8');
 const props = {OWNER_EMAIL:'owner@example.invalid'};
 let email = props.OWNER_EMAIL, sheet = null;
 const ctx = vm.createContext({
-  Date,
+  Date, Utilities:{DigestAlgorithm:{SHA_256:'sha256'},computeDigest:(alg,s)=>require('crypto').createHash(alg).update(s).digest(),base64EncodeWebSafe:b=>b.toString('base64url')},
   Session:{getActiveUser:()=>({getEmail:()=>email})},
   PropertiesService:{getScriptProperties:()=>({getProperty:key=>props[key]})},
   SpreadsheetApp:{openById:()=>({getSheetByName:name=>name==='Errors'?sheet:null})}
@@ -21,7 +21,7 @@ props.TIMERLOCK_SHEET_ID='test';
 assert.equal(enabled(),true);
 assert.equal(ctx.hubData('timerlock').reports.length,0);
 sheet={getLastRow:()=>120,getRange:(start,col,n,width)=>{
-  assert.deepEqual([start,col,n,width],[2,1,100,9]);
+  assert.deepEqual([start,col,n,width],[2,1,100,11]);
   return {getValues:()=>Array.from({length:n},(_,i)=>[new Date(i),String(i%2).repeat(24),
     'android','<img>',new Date(i),'process_exit',6,'a'.repeat(32)])};
 }};
@@ -46,7 +46,7 @@ vm.runInContext(html.slice(html.indexOf('const timerLabels'),html.indexOf('funct
 ui.renderTimer(data);
 assert.ok(!elements['timer-body'].innerHTML.includes('<img>'));
 assert.match(elements['timer-body'].innerHTML,/Không phản hồi/);
-elements['timer-device'].value='1'.repeat(24);
+elements['timer-device'].value=data.devices[1];
 ui.renderTimer(data);
 assert.equal(elements['timer-body'].innerHTML.split('<tr>').length-1,50);
 console.log('Timer Lock module checks passed');
@@ -62,7 +62,7 @@ elements['timer-device'].value='';
 ui.renderTimer(usageData);
 assert.match(elements['timer-usage-summary'].textContent,/5 phút 0 giây/);
 assert.ok(!elements['timer-usage-body'].innerHTML.includes('<img>'));
-elements['timer-run'].value='2'.repeat(24)+'/'+'d'.repeat(32);
+elements['timer-run'].value=usageData.devices[0]+'/'+'d'.repeat(32);
 ui.renderTimer(usageData);
 assert.match(elements['timer-usage-summary'].textContent,/10 phút 0 giây/);
 console.log('Separate usage sessions passed');
@@ -82,7 +82,7 @@ assert.equal(stats('2026-12-31').totals[0].apps[0][1],5000);
 assert.equal(stats('2026-12').totals[0].apps[0][1],525000);
 assert.equal(stats('2026').totals[1].apps[0][1],9000);
 assert.equal(stats('2027').totals[0].apps[0][1],2000);
-assert.equal(ctx.hubData('timerlock',{period:'2026-12-02'}).names['1'.repeat(24)],'Poco X3');
+assert.equal(ctx.hubData('timerlock',{period:'2026-12-02'}).names[stats('2026').devices[0]],'Poco X3');
 assert.equal(stats('2025').totals.length,0);
 assert.equal(ctx.hubData('timerlock',{period:'2026-12-02'}).runs.length,520);
 assert.equal(ctx.hubData('timerlock').runs.length,2);
@@ -91,7 +91,11 @@ elements['timer-device'].value='';
 ui.renderTimer(stats('2026'));
 assert.match(elements['timer-usage-body'].innerHTML,/Poco X3.*Lenovo Pad/);
 assert.match(elements['timer-usage-body'].innerHTML,/8 phút 45 giây/);
-elements['timer-device'].value='2'.repeat(24);
+elements['timer-device'].value=stats('2026').devices[1];
 ui.renderTimer(stats('2026'));
 assert.doesNotMatch(elements['timer-usage-body'].innerHTML,/8 phút 45 giây/);
 console.log('Daily, monthly and yearly totals across 522 runs and two devices passed');
+
+assert.ok(!JSON.stringify(stats('2026')).includes('1'.repeat(24)));
+assert.match(elements['timer-usage-body'].innerHTML,/100%/);
+assert.match(elements['timer-usage-body'].innerHTML,/Lenovo Pad/);
