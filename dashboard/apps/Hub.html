@@ -35,7 +35,8 @@ aside{width:184px;padding:18px 10px;background:linear-gradient(180deg,var(--pane
 #home-timerlock .chart{height:230px;width:100%}
 .app-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;box-shadow:0 0 0 1px var(--line)}
 #app-scroll{max-height:460px;overflow:auto}
-#app-heading{margin-top:25px;border-top:1px solid var(--line);padding-top:18px}
+#app-heading{margin-top:16px}
+#app-scroll{margin-bottom:20px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 #home-tx3,#home-cr8806{align-self:stretch;container-type:inline-size}
 #home-tx3,#txbrief{display:flex;flex-direction:column}
 #txbrief{flex:1;justify-content:space-between}
@@ -90,12 +91,12 @@ aside{width:184px;padding:18px 10px;background:linear-gradient(180deg,var(--pane
 <div class="sub" id="trend-period"></div>
 <h3>Thời gian từng thiết bị · phút</h3>
 <div class="chart"><canvas id="devicechart"></canvas></div>
-<div class="head"><h3>Xu hướng ứng dụng · phút</h3><select id="trend-filter" aria-label="Thiết bị xem xu hướng"></select></div>
-<div class="chart"><canvas id="appchart"></canvas></div>
-<div class="sub">5 ứng dụng dùng nhiều nhất trong kỳ và nhóm Khác. Ngày không có báo cáo để trống.</div>
 <h3 id="app-heading">Thời gian sử dụng từng ứng dụng · phút</h3>
 <div class="sub" id="app-caption"></div>
 <div id="app-scroll"><div class="chart" id="app-frame"><canvas id="appbars" aria-labelledby="app-heading"></canvas></div></div>
+<div class="head"><h3>Xu hướng ứng dụng · phút</h3><select id="trend-filter" aria-label="Thiết bị xem xu hướng"></select></div>
+<div class="chart"><canvas id="appchart"></canvas></div>
+<div class="sub">5 ứng dụng dùng nhiều nhất trong kỳ và nhóm Khác. Ngày không có báo cáo để trống.</div>
 </section></div>
 <div class="grid page" id="page-cr8806" hidden>
 <section class="card wide" id="traffic"><div class="head"><h2>↕ Lưu lượng Internet</h2><div class="tabs" id="period"><button data-p="day" class="active">Hôm nay</button><button data-p="month">Tháng này</button><button data-p="year">Năm nay</button></div></div><div class="metrics three" id="trafficmetrics"></div><div class="sub" id="trafficnote"></div><details><summary>Thống kê theo tháng</summary><div class="scroll" id="monthly"></div></details></section><section class="card router" id="cr8806"><div class="head"><h2>◉ Router CR8806</h2><span class="badge" id="crstate">Đang tải</span></div><div class="sub" id="crmeta">Xiaomi · OpenWrt</div><div class="metrics" id="crmetrics"></div></section><section class="card" id="connection"><div class="head"><h2>◎ CR8806 · Kết nối</h2></div><div class="metrics three" id="conn"></div><div class="sub" id="bands"></div></section><section class="card wide"><div class="head"><h2>CR8806 · Lưu lượng WAN theo ngày (GB)</h2><select id="month"></select></div><div class="chart"><canvas id="trafficchart"></canvas></div></section>
@@ -117,18 +118,15 @@ const chartPalettes={
   wanweek:      [['#047857','#235dcc'],['#36d399','#60a5fa']],
   trafficchart: [['#036e91','#b14181'],['#38c8ef','#f68cbc']],
   txchart:      [['#2563eb','#059669','#c55708'],['#70a5ff','#49d9a4','#ffad62']],
-  crchart:      [['#733dd1','#00828c','#c9364f'],['#b397ff','#32d3d9','#ff788d']],
-  timerweek:    [['#7047d9','#cd4d69','#b77908','#117a92','#638318','#ad3daa'],
-                 ['#a58bfa','#fb8195','#f5bf53','#51bedc','#97c958','#ef8ce2']],
-  devicechart:  [['#4654ca','#bf3c75','#ba6816','#137e71','#68852c','#9048ae'],
-                 ['#858bff','#f072a5','#ffab59','#46cebc','#b1cf65','#ca87ee']],
-  appbars:      [['#8850ba','#ce473e','#937016','#087fa7','#31844b','#b23894'],
-                 ['#c392f0','#ff8276','#e3bb4c','#59c4f4','#6cc988','#f180cc']]
+  crchart:      [['#476694','#00828c','#c9364f'],['#93b6e3','#32d3d9','#ff788d']],
+  devicechart:  [['#2872ae','#b85c25','#15816d','#ac4561','#78812b','#536b80'],
+                 ['#70b9ec','#f6ac70','#51c6ac','#ee91aa','#bbcb71','#a7bece']]
 };
 function chartColor(id,i,label,light){
   if(id==='appchart')return appColor(label);
+  if(id==='appbars'||id==='timerweek')id='devicechart';
   const palette=chartPalettes[id][light?0:1];
-  return palette[i] || 'hsl('+((137*i+Object.keys(chartPalettes).indexOf(id)*17)%360)+',65%,'+(light?39:65)+'%)';
+  return palette[i] || 'hsl('+((137*i+Object.keys(chartPalettes).indexOf(id)*17)%222)+',65%,'+(light?39:65)+'%)';
 }
 function chart(id,labels,series){
   if(!window.Chart||$(id).closest('.page').hidden)return;
@@ -244,7 +242,7 @@ function appColor(name){
   const brands=[
     [/youtube/,'#ef1827'],[/vioedu/,'#14ae65'],[/brave/,'#fb542b'],
     [/solid explorer/,'#268de3'],[/chrome/,'#4285f4'],[/roblox/,'#335fff'],
-    [/minecraft/,'#609a37'],[/facebook/,'#1877f2'],[/messenger/,'#a335ee'],
+    [/minecraft/,'#609a37'],[/facebook/,'#1877f2'],[/messenger/,'#1682da'],
     [/zalo/,'#0068ff'],[/tiktok/,'#13c7c8'],[/spotify/,'#1db954'],
     [/instagram/,'#df377d'],[/netflix/,'#e50914'],[/discord/,'#5865f2'],
     [/firefox/,'#ff7139'],[/whatsapp/,'#25b961'],[/telegram/,'#229ed9'],
@@ -254,7 +252,7 @@ function appColor(name){
   if(known)return known[1];
   let hash=0;
   for(const c of key)hash=(Math.imul(hash,31)+c.codePointAt(0))>>>0;
-  return 'hsl('+(hash%360)+',60%,51%)';
+  return 'hsl('+(hash%221)+',60%,51%)';
 }
 function appLabel(name){
   return '<span class="app-dot" style="background:'+appColor(name)+'" aria-hidden="true"></span>'+esc(name);
@@ -268,7 +266,7 @@ function appBreakdown(items){
     }
   });
   const sum=values=>values.reduce((s,v)=>s+v,0);
-  const rows=[...totals].sort((a,b)=>sum(b[1])-sum(a[1])||a[0].localeCompare(b[0],'vi'));
+  const rows=[...totals].sort((a,b)=>sum(b[1])-sum(a[1])||a[0].localeCompare(b[0],'vi')).slice(0,7);
   return {labels:rows.map(r=>r[0]),series:items.map((item,i)=>[
     timerName(item.device),rows.map(r=>r[1][i]?r[1][i]/60000:null)
   ])};
@@ -349,7 +347,7 @@ function renderTrends(d){
   chart('appchart',d.axis.map(label),series.apps);
   const breakdown=appBreakdown(items);
   $('app-caption').textContent=breakdown.labels.length?
-    'Tất cả thiết bị · Mỗi màu là một máy · '+d.axis[0]+' → '+d.axis[d.axis.length-1]:'Chưa có dữ liệu trong kỳ này.';
+    'Tối đa 7 ứng dụng dùng nhiều nhất trên tất cả thiết bị · '+d.axis[0]+' → '+d.axis[d.axis.length-1]:'Chưa có dữ liệu trong kỳ này.';
   $('app-scroll').hidden=!breakdown.labels.length;
   $('app-frame').style.height=Math.max(160,breakdown.labels.length*38+90)+'px';
   if(breakdown.labels.length)chart('appbars',breakdown.labels,breakdown.series);

@@ -156,8 +156,13 @@ assert.ok(!ui.appLabel('<img>').includes('<img>'));
 console.log('Horizontal per-device totals and brand colors passed');
 vm.runInContext(html.slice(html.indexOf('const chartPalettes='),html.indexOf('function chart(id,')),ui);
 for(const light of [true,false]){
+  for(let i=0;i<10;i++){
+    const color=ui.chartColor('devicechart',i,'',light);
+    assert.equal(ui.chartColor('appbars',i,'',light),color);
+    assert.equal(ui.chartColor('timerweek',i,'',light),color);
+  }
   const seen=new Set();
-  for(const id of ['wanweek','trafficchart','txchart','crchart','timerweek','devicechart','appbars']){
+  for(const id of ['wanweek','trafficchart','txchart','crchart','devicechart']){
     const palette=vm.runInContext('chartPalettes.'+id,ui)[light?0:1];
     palette.forEach((_,i)=>{
       const color=ui.chartColor(id,i,'',light);
@@ -172,3 +177,9 @@ for(const light of [true,false]){
   assert.equal(ui.chartColor('appchart',0,'YouTube',light),ui.appColor('YouTube'));
 }
 console.log('Unique palettes and panel contrast passed');
+
+const ranked=ui.appBreakdown([{device:'a',apps:Array.from({length:10},(_,i)=>['App '+i,[60000*(i+1)]])}]);
+assert.equal(ranked.labels.length,7);
+assert.equal(ranked.labels[0],'App 9');
+assert.equal(ranked.labels[6],'App 3');
+assert.ok(html.indexOf('id="devicechart"')<html.indexOf('id="appbars"') && html.indexOf('id="appbars"')<html.indexOf('id="appchart"'));
