@@ -34,6 +34,39 @@ function hubTimerLock_(query) {
   const latest = new Map();
   const last = usage ? usage.getLastRow() : 0;
   const dayOf = at => new Date(at.getTime()+7*3600000).toISOString().slice(0,10);
+  const range = query && query.range;
+  const today = dayOf(new Date());
+  const anchor = query && query.anchor || today;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(anchor) || !Number.isFinite(Date.parse(anchor)) ||
+      (range && !['7','30','month','year'].includes(range))) throw Error('Kỳ biểu đồ không hợp lệ');
+  const sequence = (end,n)=>Array.from({length:n},(_,i)=>
+    new Date(Date.parse(end)-(n-i-1)*86400000).toISOString().slice(0,10));
+  const week = sequence(today,7);
+  const year = range==='year';
+  const length = new Date(Date.UTC(+anchor.slice(0,4),+anchor.slice(5,7),0)).getUTCDate();
+  const axis = year || range==='month' ? Array.from({length:year?12:length},(_,i)=>
+    anchor.slice(0,year?4:7)+'-'+String(i+1).padStart(2,'0')) : sequence(anchor,range==='30'?30:7);
+  const buckets = new Map(axis.map((key,i)=>[key,i]));
+  const series = new Map(), history=[];
+  function track(device,day,apps,run,source,minutes) {
+    const i=buckets.get(year?day.slice(0,7):day), w=week.indexOf(day);
+    if(i===undefined && w<0) return;
+    if(!series.has(device)) series.set(device,{device,week:week.map(()=>0),apps:new Map(),runs:new Set(),grants:new Map()});
+    const item=series.get(device);
+    for(const [app,ms] of apps){
+      if(typeof app!=='string'||!Number.isSafeInteger(ms)||ms<=0) continue;
+      if(w>=0) item.week[w]+=ms;
+      if(day===today){
+        item.runs.add(run);
+        const id=String(source);
+        const key=id==='0'?run:id;
+        item.grants.set(key,Number(minutes)||item.grants.get(key)||0);
+      }
+      if(i===undefined) continue;
+      if(!item.apps.has(app)) item.apps.set(app,axis.map(()=>0));
+      item.apps.get(app)[i]+=ms;
+    }
+  }
   const pages = new Set();
   // Locate the latest day independently for each device from the two narrow columns.
   if (!aggregate && last > 1) {
@@ -52,13 +85,22 @@ function hubTimerLock_(query) {
   }
   // Reduce each page in Apps Script. Never send the full archive to the browser.
   for (let start = 2; start <= last; start += 500) {
-    if (!aggregate && !pages.has((start-2)/500)) continue;
+    if (!range && !aggregate && !pages.has((start-2)/500)) continue;
     for (const row of usage.getRange(start,1,Math.min(500,last-start+1),12).getValues()) {
       const [at, device, platform, , run, , , json, source, minutes, daily] = row;
       if (!(at instanceof Date) || !/^[a-f0-9]{24}$/.test(device) || !/^[a-f0-9]{32}$/.test(run)) continue;
       devices.add(device);
       remember(at,device,row[11]);
       const date = dayOf(at);
+      let days;
+      try {
+        days = range || aggregate ? (daily ? JSON.parse(daily) : {[date]:JSON.parse(json)}) : {};
+        if(!days || !Object.values(days).every(list=>Array.isArray(list)&&list.every(Array.isArray))) continue;
+      } catch (_) { continue; }
+      if(query && query.history && date===anchor) {
+        history.push({device,at:at.getTime(),minutes:Number(minutes)||0,ms:Number(row[6])||0,source:String(source)});
+      }
+      if(range) for(const [day,apps] of Object.entries(days)) track(device,day,apps,run,source,minutes);
       if (!aggregate) {
         if (date !== (period || latest.get(device))) continue;
         let apps;
@@ -68,7 +110,7 @@ function hubTimerLock_(query) {
         runs.push({at:at.getTime(), device, platform, run, apps, source:String(source), minutes:Number(minutes)});
         continue;
       }
-      const days = daily ? JSON.parse(daily) : {[date]:JSON.parse(json)};
+
       for (const [day,apps] of Object.entries(days)) {
         if (!day.startsWith(period)) continue;
         if (!groups.has(device)) groups.set(device, new Map());
@@ -98,6 +140,11 @@ function hubTimerLock_(query) {
   const summary = reports.map(r=>({device:keys.get(r.device),critical:
     ['usage_overrun','process_exit','accessibility_disconnect','timer_restore','overlay_attach'].includes(r.code) &&
     Date.now()-r.received < 86400000}));
-  return {link,names:labels,summary,reports:query && !query.errors ? [] : publicRows(reports),
+  const trends = Array.from(series.values(), item=>{
+    const grants=[...item.grants.values()];
+    return {device:keys.get(item.device),week:item.week,apps:[...item.apps],runs:item.runs.size,
+      minutes:grants.length && grants.every(m=>m>0) ? grants.reduce((a,b)=>a+b,0) : null};
+  });
+  return {link,names:labels,summary,week,axis,trends,anchor,history:publicRows(history.sort((a,b)=>b.at-a.at)),reports:query && !query.errors ? [] : publicRows(reports),
     runs:publicRows(runs),totals:publicRows(totals),devices:[...keys.values()],aggregate,period,configured:true};
 }

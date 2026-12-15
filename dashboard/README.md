@@ -1,6 +1,6 @@
 # Personal Hub v2.1 — Google Apps Script
 
-Dashboard một trang: Tổng quan và Biểu đồ. Giao diện đã được chủ sở hữu chấp nhận tại commit a522df9.
+Personal Hub có bốn trang trong cùng Web App. Tổng quan hiển thị các dịch vụ TX3, lưu lượng CR8806 và thời gian Timer Lock. Chọn TX3, Timer Lock hoặc CR8806 để xem bảng chi tiết và biểu đồ cuối trang.
 
 ## Cài đặt
 
@@ -31,7 +31,11 @@ Mục Timer Lock xuất hiện khi có ID bảng hoặc URL quản trị. Hub đ
 
 **Thời gian sử dụng** mặc định tổng hợp hôm nay theo từng máy. Chọn **Từng lượt** để xem lượt mới nhất của mỗi máy. Lọc theo thiết bị, chọn lượt để xem tổng và thời gian theo từng ứng dụng. Thời điểm trong danh sách là lúc server cập nhật lượt. Các lệnh từ xa có thêm mã lệnh và số phút cấp nếu còn trong lịch sử. Hub đánh dấu khi số liệu cũ vượt số phút cấp. Chọn ngày để xem các lượt cập nhật ngày đó. Khi bỏ trống ngày, mỗi máy hiển thị các lượt của ngày gần nhất có dữ liệu.
 
-Chọn **Ngày**, **Tháng** hoặc **Năm** rồi chọn một ngày thuộc kỳ cần xem, hoặc để trống để xem kỳ hiện tại. Bảng hiển thị tổng từng máy và thời gian từng ứng dụng, giảm dần theo thời lượng. Tỷ lệ tính trên tổng thời gian ứng dụng ghi nhận của từng máy trong kỳ. Mỗi phần tăng được tính vào ngày đồng bộ theo giờ Việt Nam, kể cả khi gửi muộn. Lượt cũ chưa có cột K được tính theo ngày cập nhật cuối.
+Chọn **Ngày**, **Tháng** hoặc **Năm** rồi chọn một ngày thuộc kỳ cần xem, hoặc để trống để xem kỳ hiện tại. Bảng hiển thị tổng từng máy và thời gian từng ứng dụng, giảm dần theo thời lượng. Mỗi cột là một thiết bị. Cuộn ngang trên điện thoại để xem các máy còn lại. Mỗi phần tăng được tính vào ngày đồng bộ theo giờ Việt Nam, kể cả khi gửi muộn. Lượt cũ chưa có cột K được tính theo ngày cập nhật cuối.
+
+Bảng hôm nay tính số lượt có thời gian sử dụng được ghi nhận. Các lượt cùng máy và cùng mã lệnh chỉ cộng phút cấp một lần trong ngày. Nếu thiếu phút cấp, hiển thị dấu gạch ngang. Lịch sử mở khóa theo ngày cập nhật cuối, thời lượng là tổng cả lượt.
+
+Hai biểu đồ dùng chung kỳ 7 hoặc 30 ngày kết thúc vào ngày đã chọn, tháng hoặc năm chứa ngày đó. Mặc định dùng hôm nay theo giờ Việt Nam. Cột nhóm so sánh thiết bị, cột chồng xếp 5 ứng dụng dùng nhiều nhất sau khi lọc máy và gộp phần còn lại vào Khác. Biểu đồ tính theo phút. Ngày không ghi nhận được dữ liệu để trống.
 
 Dùng server Timer Lock 2.2.3 trở lên. Cập nhật bộ nhận `Code.gs` để ghi cột K theo ngày và cột L tên máy trong `Usage`, cột I tên máy trong `Errors`. Tên mới nhất nhận được theo mã máy áp dụng cả cho lịch sử. Máy chưa có tên hiển thị nhãn tạm theo số thứ tự. Trình duyệt nhận khóa băm để lọc thay cho mã thiết bị. Triển khai lại `Config.gs`, `TimerLock.gs` và `Hub.html` trong Personal Hub. Chỉ `Errors` giới hạn 100 báo cáo. Lịch sử `Usage` không tự xóa và chịu giới hạn của Google Sheets. Không thể phục hồi lượt đã bị ghi đè. Tên ứng dụng là dữ liệu riêng tư, chỉ cấp quyền đọc cho tài khoản cần dùng.
 
@@ -47,7 +51,7 @@ Kiểm thử cục bộ từ thư mục gốc bằng `node dashboard/tests/timer
 
 Thêm nguồn bằng adapter chỉ đọc, đăng ký id/name/interval/read trong HUB_MODULES, thêm renderer trong Hub.html và cấu hình Script Properties. Không thêm doGet/doPost. Tắt module bằng ID viết hoa + _ENABLED=false.
 
-TX3/ASF cập nhật 60 giây, CR8806 5 phút; dừng polling khi tab ẩn. Lưu lượng eth0 TX3 giữ trong dữ liệu, không hiển thị. Biểu đồ nằm riêng, mặc định thu gọn.
+TX3/ASF cập nhật 60 giây, CR8806 5 phút; dừng polling khi tab ẩn. Lưu lượng eth0 TX3 giữ trong dữ liệu, không hiển thị. Chỉ làm mới trang đang xem. Tổng quan cần dữ liệu của tất cả hệ thống.
 
 ## Bảo toàn hệ thống
 

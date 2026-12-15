@@ -37,14 +37,14 @@ assert.throws(()=>ctx.hubData('timerlock'));
 assert.throws(()=>ctx.hubModules());
 const html=read('Hub.html');
 const targets=[...html.matchAll(/<button [^>]*data-target="([^"]+)"/g)].map(m=>m[1]);
-assert.deepEqual(targets,['top','timerlock','history']);
-const offsets=targets.map(id=>html.indexOf('id="'+id+'"'));
-assert.ok(offsets[0]>=0 && offsets[0]<offsets[1] && offsets[1]<offsets[2]);
+assert.deepEqual(targets,['top','tx3','timerlock','cr8806']);
+const offsets=targets.map(id=>html.indexOf('id="page-'+id+'"'));
+assert.ok(offsets[0]>=0 && offsets[0]<offsets[1] && offsets[1]<offsets[2] && offsets[2]<offsets[3]);
 new vm.Script(html.split('<script>')[1].split('</script>')[0]);
 const elements={};
 const ui=vm.createContext({
   $:id=>elements[id]??={value:'',replaceChildren(){}},
-  Option:class {},state:{},esc:s=>String(s).replaceAll('<','&lt;')
+  Option:class {},chart(){},state:{},esc:s=>String(s).replaceAll('<','&lt;')
 });
 vm.runInContext(html.slice(html.indexOf('const timerLabels'),html.indexOf('function render(id,d)')),ui);
 ui.renderTimer(data);
@@ -93,7 +93,7 @@ assert.equal(ctx.hubData('timerlock').runs.length,2);
 assert.throws(()=>stats('garbage'));
 elements['timer-device'].value='';
 ui.renderTimer(stats('2026'));
-assert.match(elements['timer-usage-body'].innerHTML,/Poco X3.*Lenovo Pad/);
+assert.match(elements['matrix-head'].innerHTML,/Poco X3.*Lenovo Pad/);
 assert.match(elements['timer-usage-body'].innerHTML,/8 phút 45 giây/);
 elements['timer-device'].value=stats('2026').devices[1];
 ui.renderTimer(stats('2026'));
@@ -101,5 +101,36 @@ assert.doesNotMatch(elements['timer-usage-body'].innerHTML,/8 phút 45 giây/);
 console.log('Daily, monthly and yearly totals across 522 runs and two devices passed');
 
 assert.ok(!JSON.stringify(stats('2026')).includes('1'.repeat(24)));
-assert.match(elements['timer-usage-body'].innerHTML,/100%/);
-assert.match(elements['timer-usage-body'].innerHTML,/Lenovo Pad/);
+assert.match(elements['timer-usage-body'].innerHTML,/9 giây/);
+assert.match(elements['matrix-head'].innerHTML,/Lenovo Pad/);
+const trend=(range,anchor)=>ctx.hubData('timerlock',{aggregate:true,period:'2026',range,anchor});
+const week=trend('7','2027-01-01');
+assert.equal(week.axis.length,7);
+assert.equal(week.trends[0].apps[0][1][5],5000);
+assert.equal(week.trends[0].apps[0][1][6],2000);
+assert.equal(trend('30','2026-12-31').axis.length,30);
+assert.equal(trend('month','2028-02-01').axis.length,29);
+assert.equal(trend('year','2026-12-30').trends[0].apps[0][1][11],525000);
+assert.throws(()=>trend('invalid','2026-12-31'));
+const items=[{device:'a',apps:Array.from({length:7},(_,i)=>['App '+i,[60000*(i+1)]])},
+  {device:'b',apps:[['App 0',[600000]]]}];
+const all=ui.usageSeries(items,['day'],'');
+assert.equal(all.apps.length,6);
+assert.equal(all.apps[0][0],'App 0');
+assert.equal(all.apps[5][1][0],5);
+const filtered=ui.usageSeries(items,['day'],'a');
+assert.equal(filtered.apps[0][0],'App 6');
+assert.equal(filtered.apps[5][1][0],3);
+assert.equal(filtered.devices.length,2);
+console.log('Trend buckets, filters, top five and remainder passed');
+const now=new Date(), day=new Date(now.getTime()+7*3600000).toISOString().slice(0,10);
+for(const id of ['a','b']){
+  archive.push([now,'3'.repeat(24),'android','1',id.repeat(32),'1',60000,'[["App",60000]]','20',5,'','Tablet']);
+}
+const quick=ctx.hubData('timerlock',{range:'7',anchor:day,history:true,period:day,aggregate:true});
+const tablet=quick.trends.find(t=>quick.names[t.device]==='Tablet');
+assert.equal(tablet.minutes,5);
+assert.equal(tablet.runs,2);
+assert.equal(tablet.week[6],120000);
+assert.equal(quick.history.filter(r=>r.device===tablet.device).length,2);
+console.log('Restored runs count one grant and retain both usage entries');
