@@ -97,6 +97,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 16px 20px 32px; }
 /* Navigation & Overview header */
 .overview { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
 #hostname { margin-top: 2px; font-family: var(--font-mono); font-size: 0.8rem; overflow-wrap: anywhere; }
+#dashboard-updated { margin-top: 2px; font-size: 0.78rem; }
 
 /* Skip link */
 .skip-link { position: absolute; top: 8px; left: 8px; padding: 6px 10px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--accent); transform: translateY(-200%); }

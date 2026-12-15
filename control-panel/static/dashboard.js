@@ -11,6 +11,7 @@ const translations = {
     routerLatency: "Độ trễ", routerQuality: "Chất lượng", tailscalePeers: "Thiết bị ngang hàng",
     online: "Trực tuyến", offline: "Ngoại tuyến", missing: "Chưa cài", error: "Lỗi",
     unconfigured: "Chưa cấu hình", good: "Tốt", hostname: "Tên máy", lastBackup: "Sao lưu gần nhất",
+    notUpdated: "Chưa có dữ liệu cập nhật thành công", refreshFailed: "Lần làm mới gần nhất thất bại; đang hiển thị dữ liệu cũ",
     scheduled: "Đã lập lịch", close: "Đóng",
     nextRun: "Lần chạy tới", temperature: "Nhiệt độ", network: "Mạng", services: "Dịch vụ", unavailable: "Chưa có dữ liệu",
     cores: "lõi", core: "Lõi", used: "đã dùng", available: "còn trống", updated: "Cập nhật",
@@ -34,6 +35,7 @@ const translations = {
     routerLatency: "Latency", routerQuality: "Quality", tailscalePeers: "Peers",
     online: "Online", offline: "Offline", missing: "Missing", error: "Error",
     unconfigured: "Unconfigured", good: "Good", hostname: "Hostname", lastBackup: "Last backup",
+    notUpdated: "No successful update yet", refreshFailed: "Latest refresh failed; showing previous data",
     scheduled: "Scheduled", close: "Close",
     nextRun: "Next run", temperature: "Temperature", network: "Network", services: "Services", unavailable: "Unavailable",
     cores: "cores", core: "Core", used: "used", available: "available", updated: "Updated",
@@ -62,6 +64,8 @@ const el = id => document.getElementById(id);
 let language = sessionStorage.getItem("tx3-language") === "en" ? "en" : "vi";
 let csrf = null;
 let current = null;
+let currentUpdatedAt = null;
+let latestRefreshFailed = false;
 let notice = null;
 let loading = false;
 let theme = localStorage.getItem("tx3-theme");
@@ -364,6 +368,16 @@ function render() {
   el("disk-value").textContent = disk?.total ? percent(Math.round(100 * disk.used / disk.total)) : "—";
 }
 
+function renderFreshness() {
+  const label = el("dashboard-updated");
+  if (!currentUpdatedAt) {
+    label.textContent = t("notUpdated");
+    return;
+  }
+  const time = new Intl.DateTimeFormat(language, {hour: "2-digit", minute: "2-digit", second: "2-digit"}).format(currentUpdatedAt);
+  label.textContent = t("updated") + " " + time + (latestRefreshFailed ? " · " + t("refreshFailed") : "");
+}
+
 function showNotice(key) {
   const noticeNode = el("notice");
   (csrf ? el("main") : el("login-feedback")).appendChild(noticeNode);
@@ -398,6 +412,7 @@ function applyLanguage() {
   applyTheme();
   showNotice(notice);
   render();
+  renderFreshness();
   document.dispatchEvent(new Event("panel-language"));
 }
 
@@ -426,15 +441,24 @@ async function refresh() {
       const data = await response.json();
       if (csrf !== session) return;
       current = data;
+      currentUpdatedAt = new Date();
+      latestRefreshFailed = false;
       sampleTrend("cpu", current.cpu?.percent);
       sampleTrend("temperature", (current.thermal?.find(z=>/cpu|soc/i.test(z.label)) || current.thermal?.[0])?.celsius);
       render();
+      renderFreshness();
       showNotice(null);
     } else {
+      latestRefreshFailed = true;
+      renderFreshness();
       showNotice("connection");
     }
   } catch {
-    if (csrf === session) showNotice("connection");
+    if (csrf === session) {
+      latestRefreshFailed = true;
+      renderFreshness();
+      showNotice("connection");
+    }
   } finally {
     loading = false;
   }

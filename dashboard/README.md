@@ -26,6 +26,10 @@ Thêm nguồn bằng adapter chỉ đọc, đăng ký id/name/interval/read tron
 
 TX3/ASF cập nhật 60 giây, CR8806 5 phút; dừng polling khi tab ẩn. Lưu lượng eth0 TX3 giữ trong dữ liệu, không hiển thị. Biểu đồ nằm riêng, mặc định thu gọn.
 
+## Cập nhật giao diện Hub
+
+Hub là Google Apps Script độc lập, không nằm trong gói OTA Control Panel. Khi cập nhật `apps/Hub.html`, mở project Apps Script hiện tại, thay nội dung file HTML `Hub` bằng phiên bản mới trong repo rồi lưu. Vào **Deploy → Manage deployments → Edit → Version → New version → Deploy**. Giữ nguyên deployment, URL `/exec`, Script Properties và quyền **Execute as Me / Only myself**. Mở lại URL để xác nhận trang tải dữ liệu; thẻ **Trạng thái nguồn dữ liệu** cần phân biệt lần cập nhật thành công với lần thử mới nhất bị lỗi.
+
 ## Bảo toàn hệ thống
 
 Không thay đổi collector, URL ingest, Google Sheets hoặc token. Dashboard TX3 độc lập tại [monitor/apps/dashboard](../monitor/apps/dashboard/) được giữ để phục hồi/cài đặt độc lập; mã CR8806 gốc tại https://github.com/blamag999/xmir-patcher/tree/main/google_dashboard. Bản sao legacy và file Hub v1 không còn dùng đã được bỏ khỏi cây main; vẫn có trong lịch sử Git. Không xóa deployment cũ tự động.
