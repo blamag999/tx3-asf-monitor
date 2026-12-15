@@ -13,6 +13,11 @@ on:
         type: boolean
         required: false
         default: false
+      panel:
+        description: 'Publish the stable Control Panel without selecting a pending Recovery release'
+        type: boolean
+        required: false
+        default: false
       run_tests:
         description: 'Run regression tests before publishing'
         type: boolean
@@ -49,10 +54,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           UAT: ${{ inputs.uat }}
           RC: ${{ inputs.rc }}
+          PANEL: ${{ inputs.panel }}
         shell: bash
         run: |
           tag=$(cat control-panel/VERSION)
-          if [[ "$UAT" != true && "$RC" != true && -f recovery/VERSION ]]; then
+          if [[ "$UAT" != true && "$RC" != true && "$PANEL" != true && -f recovery/VERSION ]]; then
             recovery_tag=$(cat recovery/VERSION)
             [[ "$recovery_tag" =~ ^recovery-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
             if ! gh release view "$recovery_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
