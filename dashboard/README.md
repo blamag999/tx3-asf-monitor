@@ -28,7 +28,7 @@ TX3/ASF cập nhật 60 giây, CR8806 5 phút; dừng polling khi tab ẩn. Lưu
 
 ## Cập nhật giao diện Hub
 
-Hub là Google Apps Script độc lập, không nằm trong gói OTA Control Panel. **Lưu ý:** `main` hiện chứa giao diện Hub hai trang cũ. Nếu Hub đang dùng có bốn trang **Tổng quan, TX3, Timer Lock, CR8806**, không thay toàn bộ bằng `Hub.html` từ `main`; dùng [Hub.html của nhánh bốn trang](https://github.com/blamag999/tx3-asf-monitor/blob/work/timer-lock-hub/dashboard/apps/Hub.html). Với cập nhật giao diện, chỉ thay file HTML `Hub` trong project Apps Script hiện tại; giữ nguyên `Config.gs`, các file module, Script Properties và quyền truy cập. Sau đó vào **Deploy → Manage deployments → Edit → Version → New version → Deploy**. Giữ URL `/exec`, tải lại và xác nhận đủ bốn trang; trạng thái nguồn dữ liệu phải phân biệt lần tải thành công với lần thử gần nhất bị lỗi.
+Hub là Google Apps Script độc lập, không nằm trong gói OTA Control Panel. **Lưu ý:** `main` hiện chứa giao diện Hub hai trang cũ. Nếu Hub đang dùng có bốn trang **Tổng quan, TX3, Timer Lock, CR8806**, không thay toàn bộ bằng `Hub.html` từ `main`; dùng [Hub.html của nhánh bốn trang](https://github.com/blamag999/tx3-asf-monitor/blob/work/timer-lock-hub/dashboard/apps/Hub.html). Với cập nhật giao diện, chỉ thay file HTML `Hub` trong project Apps Script hiện tại; giữ nguyên `Config.gs`, các file module, Script Properties và quyền truy cập. Sau đó vào **Deploy → Manage deployments → Edit → Version → New version → Deploy**. Giữ URL `/exec`, tải lại, xác nhận đủ bốn trang và xem trạng thái từng nguồn ở cuối sidebar.
 
 ## Bảo toàn hệ thống
 
