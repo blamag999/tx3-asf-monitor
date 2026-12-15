@@ -36,6 +36,10 @@ email='';
 assert.throws(()=>ctx.hubData('timerlock'));
 assert.throws(()=>ctx.hubModules());
 const html=read('Hub.html');
+const targets=[...html.matchAll(/<button [^>]*data-target="([^"]+)"/g)].map(m=>m[1]);
+assert.deepEqual(targets,['top','timerlock','history']);
+const offsets=targets.map(id=>html.indexOf('id="'+id+'"'));
+assert.ok(offsets[0]>=0 && offsets[0]<offsets[1] && offsets[1]<offsets[2]);
 new vm.Script(html.split('<script>')[1].split('</script>')[0]);
 const elements={};
 const ui=vm.createContext({
