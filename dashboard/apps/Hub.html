@@ -5,16 +5,116 @@
 /* Compact v2.1 */
 aside{width:184px;padding:18px 10px;background:linear-gradient(180deg,var(--panel),var(--bg))}main{margin-left:184px;padding:16px 20px}.brand{font-size:17px;white-space:nowrap;padding:0 5px}.brand .sub{font-weight:400}.nav{margin-top:22px;gap:4px}.nav button{text-align:left;border:0;background:transparent;color:var(--muted);padding:9px 10px}.nav button.active,.nav button:hover{background:var(--accent);color:#fff}header{margin-bottom:14px}h1{font-size:23px}.grid{gap:12px;align-items:start}.card{padding:14px;border-radius:12px}.head{margin-bottom:8px}.metrics{margin-top:10px;gap:8px}.metric strong{font-size:20px}.metric strong small{font-size:11px;font-weight:500}.metric span{display:flex;align-items:center;gap:5px}.metric svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7}.track{margin-top:6px;height:4px}.device,.router{min-height:144px}.bot{padding:6px 0;border:0}.game{font-size:15px;font-weight:650;color:var(--text);overflow-wrap:anywhere}.game-row{display:flex;justify-content:space-between;gap:10px;padding:5px 0}.game-row span:last-child{white-space:nowrap;color:var(--green)}.asf-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:9px 0}.asf-stats strong{font-size:19px;color:var(--text);display:block}.health-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0}.health-row span:last-child{color:var(--green)}#history{padding-top:6px;scroll-margin-top:15px}#chartgrid[hidden]{display:none}.chart{height:220px}details{margin-top:8px;padding-top:7px}@media(max-width:1000px){aside{width:158px}main{margin-left:158px;padding:12px}.brand{font-size:15px}}@media(max-width:700px){aside{width:auto;padding:7px;position:sticky;top:0}.nav{margin:4px 0;display:flex;overflow:auto}.nav button{white-space:nowrap;padding:7px}main{margin:0;padding:10px}.card,#history{scroll-margin-top:100px}.brand{font-size:15px}.metric strong{font-size:18px}}
 .theme-toggle{display:inline-grid;place-items:center;width:38px;height:38px;padding:0;flex-shrink:0}.theme-toggle svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}.actions #refresh{min-height:38px}
-</style></head><body><aside><div class="brand">◈ Personal Hub<div class="sub">Home Monitoring</div></div><nav class="nav" id="nav"><button data-target="top" class="active">⌂ Tổng quan</button><button data-target="history">⌁ Biểu đồ</button></nav></aside><main id="top"><header><div><h1>Tổng quan hệ thống</h1><div class="sub">Giám sát thiết bị và dịch vụ</div></div><div class="actions"><span id="status" class="status" role="status">Đang tải…</span><button id="refresh">↻ Làm mới</button><button id="theme" class="theme-toggle" aria-label="Chuyển sang nền sáng" title="Chuyển sang nền sáng">☀</button></div></header><div class="grid">
-<section class="card device" id="tx3"><div class="head"><h2>▣ TX3 Mini</h2><span class="badge" id="txstate">Đang tải</span></div><div class="sub" id="txmeta">Armbian · ASF</div><div class="metrics" id="txmetrics"></div></section>
-<section class="card router" id="cr8806"><div class="head"><h2>◉ Router CR8806</h2><span class="badge" id="crstate">Đang tải</span></div><div class="sub" id="crmeta">Xiaomi · OpenWrt</div><div class="metrics" id="crmetrics"></div></section>
-<section class="card" id="asf"><div class="head"><h2>♧ ArchiSteamFarm</h2><span class="sub" id="asfversion"></span></div><div id="asfbody" class="sub">Đang tải…</div></section>
-<section class="card" id="traffic"><div class="head"><h2>↕ Lưu lượng Internet</h2><div class="tabs" id="period"><button data-p="day" class="active">Hôm nay</button><button data-p="month">Tháng này</button><button data-p="year">Năm nay</button></div></div><div class="metrics three" id="trafficmetrics"></div><div class="sub" id="trafficnote"></div><details><summary>Thống kê theo tháng</summary><div class="scroll" id="monthly"></div></details></section>
-<section class="card" id="adguard-module" hidden><div class="head"><h2>AdGuard Home</h2><span id="aghstate" class="sub"></span></div><div class="metrics" id="aghmetrics"></div><div class="sub" id="aghmeta"></div></section><section class="card" id="connection"><div class="head"><h2>◎ CR8806 · Chất lượng kết nối</h2></div><div class="metrics three" id="conn"></div><div class="sub" id="bands"></div></section><section class="card" id="health"><div class="head"><h2>Trạng thái nguồn dữ liệu</h2></div><div id="healthbody" class="sub">Đang tải…</div></section><section id="history" class="wide"><div class="head"><div><h2>Biểu đồ &amp; lịch sử</h2><div class="sub">Phân nhóm theo thiết bị và đơn vị đo</div></div><button id="togglecharts" aria-expanded="false">Hiện biểu đồ</button></div><div id="chartgrid" class="grid" hidden><section class="card" ><div class="head"><h2>TX3 Mini · CPU / RAM / nhiệt độ · 24 giờ</h2></div><div class="chart"><canvas id="txchart"></canvas></div></section>
-<section class="card"><div class="head"><h2>CR8806 · Lưu lượng WAN theo ngày (GB)</h2><select id="month"></select></div><div class="chart"><canvas id="trafficchart"></canvas></div></section>
-<section class="card"><div class="head"><h2>CR8806 · CPU / RAM / nhiệt độ</h2></div><div class="chart"><canvas id="crchart"></canvas></div></section>
-
-<section class="card"><div class="head"><h2>CR8806 · Ping (ms) · 24 giờ</h2></div><div class="chart"><canvas id="pingchart"></canvas></div></section></div></section><div id="extra" class="wide grid"></div></div></main>
+#timerlock .head{flex-wrap:wrap;gap:10px}
+#timer-link{color:var(--accent);font-weight:600}
+#timer-device,#timer-run{max-width:100%}
+#timerlock h3{margin:16px 0 8px}
+.timer-period{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+#timer-date{font:inherit;color:var(--text);background:var(--panel);padding:8px;border:1px solid var(--line);border-radius:8px}
+.timer-total th{color:var(--text);overflow-wrap:anywhere;background:var(--bg)}
+#timer-usage-table{max-height:62vh}
+#timer-errors{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+#timer-errors summary{cursor:pointer;font-weight:600}
+#timer-alert{color:#e55353}
+#timer-usage-table progress{display:block;width:100%;height:7px;accent-color:#219d85;margin-top:5px}
+#timer-usage-table td{overflow-wrap:anywhere}
+#timer-list{max-height:26rem;margin-top:12px}
+#timer-list th{position:sticky;top:0;background:var(--panel)}
+#timer-list td,#timer-list th{text-align:left;white-space:nowrap;padding:10px}
+[hidden]{display:none!important}.page{min-width:0}.head,.tabs{flex-wrap:wrap}.page>*,.page .chart{min-width:0}
+#timer-usage-table table,#quick-table table{width:100%;font-variant-numeric:tabular-nums}
+#timer-usage-table td,#timer-usage-table th,#quick-table td,#quick-table th{padding:11px;text-align:right;white-space:nowrap}
+#timer-usage-table tr>:first-child,#quick-table tr>:first-child{position:sticky;left:0;background:var(--panel);text-align:left;white-space:normal;min-width:108px;max-width:175px;overflow-wrap:anywhere}
+#timer-usage-table thead th{position:sticky;top:0;background:var(--panel);z-index:1}
+#timer-usage-table thead th:first-child{z-index:2}
+.page .chart{height:260px}.mini .chart{height:198px}.page h3{font-size:16px;margin:10px 0}
+#trend-filter{max-width:100%}.timer-period select{max-width:100%}
+@media(max-width:700px){aside{position:fixed;inset:auto 0 0;background:var(--panel);padding:6px 3px calc(6px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}.brand{display:none}.nav{display:flex;margin:0;gap:2px}.nav button{padding:11px 1px;flex:1;text-align:center;font-size:12px}main{padding-bottom:calc(90px + env(safe-area-inset-bottom))}.page .chart{height:225px}.page .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.page .head{gap:8px}#timer-date{max-width:55%}}
+#todayBrief{display:flex;align-items:center;flex-wrap:wrap;gap:4px 22px;margin:8px 0}
+#todayBrief .health-row{display:flex;gap:8px;border:0;padding:3px 0}
+#home-timerlock .chart{height:230px;width:100%}
+.app-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;box-shadow:0 0 0 1px var(--line)}
+#app-scroll{max-height:460px;overflow:auto}
+#app-heading{margin-top:16px}
+#app-scroll{margin-bottom:20px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+#home-tx3,#home-cr8806{align-self:stretch;container-type:inline-size}
+#home-tx3,#txbrief{display:flex;flex-direction:column}
+#txbrief{flex:1;justify-content:space-between}
+#home-cr8806 .chart{height:166px}
+.wan-today,.wan-values{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.wan-today{padding:6px 0;justify-content:flex-start;font-variant-numeric:tabular-nums}
+.wan-values span{white-space:nowrap;font-weight:700}
+.wan-values span:before{content:'·';margin-right:9px;color:var(--muted)}
+.wan-values i{font-style:normal;font-weight:800}
+@container(max-width:355px){.wan-today,.wan-values{gap:4px;font-size:12px}.wan-values span:before{margin-right:4px}}
+aside{display:flex;flex-direction:column}
+.source-status{margin-top:auto;max-height:42vh;overflow:auto;padding:14px 9px 8px;border-top:1px solid var(--line)}
+.source-status summary{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.source-status summary::-webkit-details-marker{display:none}
+.source-status summary:after{content:"";width:6px;height:6px;margin-left:auto;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .15s}
+.source-status[open] summary:after{transform:rotate(225deg)}
+.source-items{display:grid;gap:2px;margin-top:8px}
+.source-status .health-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:5px 3px;border-radius:7px;font-size:11px}
+.source-status .health-row:hover{background:var(--panel)}
+.source-status .source-name{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;white-space:nowrap}
+.source-status .source-pill{flex:none;padding:2px 7px;border:1px solid var(--border-strong,var(--line));border-radius:999px;color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums;line-height:1.4;white-space:nowrap}
+.source-status .health-row[data-state=ok] .source-pill{border-color:var(--green);background:#24dba014;color:var(--green)}
+.source-status .health-row[data-state=stale] .source-pill,.source-status .health-row[data-state=error] .source-pill{border-color:var(--orange);background:#ff9d5014;color:var(--orange)}
+@media(max-width:700px){aside{flex-direction:row;align-items:center}.source-status{position:relative;flex:none;margin:0;padding:0;border:0;overflow:visible}.source-status summary{padding:9px 5px;color:var(--text);font-size:10px;letter-spacing:0;white-space:nowrap}.source-status[open] .source-items{position:absolute;bottom:calc(100% + 8px);right:0;width:min(260px,calc(100vw - 16px));max-height:45vh;overflow:auto;margin:0;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 8px 24px #0004}}
+</style></head><body><aside><div class="brand">◈ Personal Hub<div class="sub">Home Monitoring</div></div><nav class="nav" id="nav"><button data-target="top" class="active">Tổng quan</button><button data-target="tx3" hidden>TX3</button><button id="timer-nav" data-target="timerlock" hidden>Timer Lock</button><button data-target="cr8806" hidden>CR8806</button></nav></aside><main id="top"><header><div><h1>Tổng quan hệ thống</h1><div class="sub">Giám sát thiết bị và dịch vụ</div></div><div class="actions"><span id="status" class="status" role="status">Đang tải…</span><button id="refresh">↻ Làm mới</button><button id="theme" class="theme-toggle" aria-label="Chuyển sang nền sáng" title="Chuyển sang nền sáng">☀</button></div></header>
+<div class="grid page" id="page-top">
+<section class="card device" id="home-tx3" hidden><div class="head"><h2>TX3 Mini</h2><button onclick="navigate('tx3')">Chi tiết →</button></div><div id="txbrief"></div></section>
+<section class="card router mini" id="home-cr8806" hidden><div class="head"><h2>Internet · CR8806</h2><button onclick="navigate('cr8806')">Chi tiết →</button></div><div id="crbrief"></div><div class="chart"><canvas id="wanweek"></canvas></div></section>
+<section class="card wide mini" id="home-timerlock" hidden><div class="head"><h2>Timer Lock · 7 ngày qua (phút)</h2><button onclick="navigate('timerlock')">Chi tiết →</button></div><div><div id="todayBrief"></div><div class="chart"><canvas id="timerweek"></canvas></div></div></section>
+<section class="card" id="health"><div class="head"><h2>Trạng thái nguồn dữ liệu</h2></div><div id="healthbody" class="sub">Đang tải…</div></section><div id="extra" class="wide grid"></div></div>
+<div class="grid page" id="page-tx3" hidden><section class="card" id="adguard-module" hidden><div class="head"><h2>AdGuard Home</h2><span id="aghstate" class="sub"></span></div><div class="metrics" id="aghmetrics"></div><div class="sub" id="aghmeta"></div></section><section class="card" id="asf"><div class="head"><h2>♧ ArchiSteamFarm</h2><span class="sub" id="asfversion"></span></div><div id="asfbody" class="sub">Đang tải…</div></section><section class="card wide device" id="tx3"><div class="head"><h2>▣ TX3 Mini</h2><span class="badge" id="txstate">Đang tải</span></div><div class="sub" id="txmeta">Armbian · ASF</div><div class="metrics" id="txmetrics"></div></section><section class="card wide"><div class="head"><h2>TX3 Mini · CPU / RAM / nhiệt độ · 24 giờ</h2></div><div class="chart"><canvas id="txchart"></canvas></div></section></div>
+<div class="grid page" id="page-timerlock" hidden><section class="card wide" id="timerlock" hidden>
+  <div class="head"><h2>◷ Timer Lock</h2>
+    <select id="timer-device" aria-label="Lọc báo cáo theo thiết bị" hidden></select>
+    <a id="timer-link" target="_blank" rel="noopener noreferrer" hidden>Mở trang quản trị ↗</a>
+  </div>
+  <h3>Hôm nay · Tất cả thiết bị</h3>
+  <div id="quick-table" class="scroll"></div>
+  <p class="sub">Lượt có dữ liệu sử dụng trong ngày. Mỗi lệnh cấp chỉ tính một lần. Dấu — khi thiếu thông tin.</p>
+  <h3>Thời gian dùng ứng dụng</h3>
+  <div class="timer-period">
+    <select id="timer-mode" aria-label="Thống kê theo">
+      <option value="run">Từng lượt</option><option value="day" selected>Ngày</option>
+      <option value="month">Tháng</option><option value="year">Năm</option>
+    </select>
+    <button id="timer-prev" aria-label="Kỳ trước">‹</button>
+    <input type="date" id="timer-date" aria-label="Chọn ngày thuộc kỳ cần xem">
+    <button id="timer-next" aria-label="Kỳ sau">›</button>
+    <span class="sub">Để trống để xem ngày có lượt mới nhất hoặc kỳ hiện tại.</span>
+  </div>
+  <select id="timer-run" aria-label="Chọn lượt mở khóa" hidden></select>
+  <div class="sub" id="timer-usage-summary" role="status"></div>
+  <div class="scroll" id="timer-usage-table" hidden><table><thead id="matrix-head"><tr><th>Ứng dụng</th><th>Thời gian · Tỷ lệ</th></tr></thead>
+    <tbody id="timer-usage-body"></tbody></table></div>
+  <details id="session-history"><summary>Lịch sử mở khóa theo ngày cập nhật</summary>
+    <div class="scroll" id="history-list"></div>
+  </details>
+  <details id="timer-errors"><summary>Báo cáo lỗi <span id="timer-count"></span> <span id="timer-alert"></span></summary>
+  <div class="sub" id="timer-summary" role="status">Đang tải báo cáo…</div>
+  <div class="scroll" id="timer-list" hidden><table><thead><tr>
+    <th>Xảy ra lúc</th><th>Sự kiện</th><th>Thiết bị</th><th>Ứng dụng</th><th>Nhận lúc</th>
+  </tr></thead><tbody id="timer-body"></tbody></table></div></details>
+</section>
+<section class="card wide">
+<div class="head"><h2>Biểu đồ &amp; lịch sử</h2><select id="trend-range" aria-label="Khoảng thời gian biểu đồ"><option value="7">7 ngày</option><option value="30">30 ngày</option><option value="month">Tháng</option><option value="year">Năm</option></select></div>
+<div class="sub" id="trend-period"></div>
+<h3>Thời gian từng thiết bị · phút</h3>
+<div class="chart"><canvas id="devicechart"></canvas></div>
+<h3 id="app-heading">Thời gian sử dụng từng ứng dụng · phút</h3>
+<div class="sub" id="app-caption"></div>
+<div id="app-scroll"><div class="chart" id="app-frame"><canvas id="appbars" aria-labelledby="app-heading"></canvas></div></div>
+<div class="head"><h3>Xu hướng ứng dụng · phút</h3><select id="trend-filter" aria-label="Thiết bị xem xu hướng"></select></div>
+<div class="chart"><canvas id="appchart"></canvas></div>
+<div class="sub">5 ứng dụng dùng nhiều nhất trong kỳ và nhóm Khác. Ngày không có báo cáo để trống.</div>
+</section></div>
+<div class="grid page" id="page-cr8806" hidden>
+<section class="card wide" id="traffic"><div class="head"><h2>↕ Lưu lượng Internet</h2><div class="tabs" id="period"><button data-p="day" class="active">Hôm nay</button><button data-p="month">Tháng này</button><button data-p="year">Năm nay</button></div></div><div class="metrics three" id="trafficmetrics"></div><div class="sub" id="trafficnote"></div><details><summary>Thống kê theo tháng</summary><div class="scroll" id="monthly"></div></details></section><section class="card router" id="cr8806"><div class="head"><h2>◉ Router CR8806</h2><span class="badge" id="crstate">Đang tải</span></div><div class="sub" id="crmeta">Xiaomi · OpenWrt</div><div class="metrics" id="crmetrics"></div></section><section class="card" id="connection"><div class="head"><h2>◎ CR8806 · Kết nối</h2></div><div class="metrics three" id="conn"></div><div class="sub" id="bands"></div></section><section class="card wide"><div class="head"><h2>CR8806 · Lưu lượng WAN theo ngày (GB)</h2><select id="month"></select></div><div class="chart"><canvas id="trafficchart"></canvas></div></section>
+<section class="card wide"><div class="head"><h2>CR8806 · CPU / RAM / nhiệt độ</h2></div><div class="chart"><canvas id="crchart"></canvas></div></section></div></main>
 <script>
 const $=id=>document.getElementById(id), state={}, charts={}, pending={}, lastAttempt={}, lastSuccess={}, modules=[];let period='day';
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -27,7 +127,64 @@ const icons={CPU:'<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y
 const icon=(label,i)=>icons[label]?'<svg viewBox="0 0 24 24" style="color:'+colors[i]+'" aria-hidden="true">'+icons[label]+'</svg>':'';
 function metric(label,v,unit,i,bar=false){return '<div class="metric"><span>'+icon(label,i)+esc(label)+'</span><strong>'+esc(fmt(v))+' <small>'+esc(unit)+'</small></strong>'+(bar&&num(v)!==null?'<div class="track"><i style="background:'+colors[i]+';width:'+Math.max(0,Math.min(100,v))+'%"></i></div>':'')+'</div>'}
 function badge(id,ok,label){$(id).textContent=label;$(id).classList.toggle('bad',!ok)}
-function chart(id,labels,series){if(!window.Chart||$('chartgrid').hidden)return;const muted=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();if(charts[id])charts[id].destroy();charts[id]=new Chart($(id),{type:'line',data:{labels,datasets:series.map((s,i)=>({label:s[0],data:s[1],borderColor:colors[i],backgroundColor:colors[i]+'22',pointRadius:0,pointHoverRadius:4,tension:.2,spanGaps:false,fill:id==='trafficchart'}))},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:muted,boxWidth:10}},tooltip:{filter:x=>x.raw!==null}},scales:{x:{ticks:{color:muted,maxTicksLimit:7},grid:{display:false}},y:{beginAtZero:true,ticks:{color:muted},grid:{color:muted+'22'}}}}})}
+// Each pair contains the light and dark theme variants respectively.
+const chartPalettes={
+  wanweek:      [['#047857','#235dcc'],['#36d399','#60a5fa']],
+  trafficchart: [['#036e91','#b14181'],['#38c8ef','#f68cbc']],
+  txchart:      [['#2563eb','#059669','#c55708'],['#70a5ff','#49d9a4','#ffad62']],
+  crchart:      [['#476694','#00828c','#c9364f'],['#93b6e3','#32d3d9','#ff788d']],
+  devicechart:  [['#2872ae','#b85c25','#15816d','#ac4561','#78812b','#536b80'],
+                 ['#70b9ec','#f6ac70','#51c6ac','#ee91aa','#bbcb71','#a7bece']]
+};
+function chartColor(id,i,label,light){
+  if(id==='appchart')return appColor(label);
+  if(id==='appbars'||id==='timerweek')id='devicechart';
+  const palette=chartPalettes[id][light?0:1];
+  return palette[i] || 'hsl('+((137*i+Object.keys(chartPalettes).indexOf(id)*17)%222)+',65%,'+(light?39:65)+'%)';
+}
+function chart(id,labels,series){
+  if(!window.Chart||$(id).closest('.page').hidden)return;
+  const horizontal=id==='appbars';
+  const stacked=horizontal||['trafficchart','appchart','timerweek','wanweek'].includes(id);
+  const bars=stacked||id==='devicechart';
+  const light=document.documentElement.dataset.theme==='light';
+  const muted=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
+  if(charts[id])charts[id].destroy();
+  const datasets=series.map(([label,data],i)=>{
+    const color=chartColor(id,i,label,light);
+    return {label,data,borderColor:color,backgroundColor:bars?color:color+'22',
+      pointRadius:0,pointHoverRadius:4,tension:.2,spanGaps:false};
+  });
+  const category={stacked,ticks:{color:muted,maxTicksLimit:7},grid:{display:false}};
+  const value={stacked,beginAtZero:true,ticks:{color:muted},grid:{color:muted+'22'}};
+  if(horizontal){
+    const limit=$(id).parentElement.clientWidth<500?13:32;
+    category.ticks={padding:12,color:muted,autoSkip:false,callback:index=>{
+      const chars=Array.from(labels[index]);
+      return chars.length>limit?chars.slice(0,limit-1).join('')+'…':labels[index];
+    }};
+  }
+  const tooltip={filter:x=>x.raw!==null};
+  if(['timerweek','devicechart','appchart','appbars'].includes(id)){
+    tooltip.callbacks={label:x=>x.dataset.label+' · '+usageTime(Math.round(x.raw*60000)),
+      footer:rows=>rows.length>1?'Tổng · '+usageTime(Math.round(rows.reduce((s,r)=>s+r.raw,0)*60000)):''};
+  }
+  const logoDots={id:'appColors',afterDraw({ctx,scales,chartArea}){
+    ctx.save();
+    labels.forEach((name,i)=>{
+      ctx.fillStyle=appColor(name);
+      ctx.beginPath();
+      ctx.arc(chartArea.left-7,scales.y.getPixelForValue(i),4,0,Math.PI*2);
+      ctx.fill();
+    });
+    ctx.restore();
+  }};
+  charts[id]=new Chart($(id),{type:bars?'bar':'line',data:{labels,datasets},plugins:horizontal?[logoDots]:[],
+    options:{indexAxis:horizontal?'y':'x',responsive:true,maintainAspectRatio:false,animation:false,
+      interaction:{mode:'index',axis:horizontal?'y':'x',intersect:false},
+      plugins:{legend:{labels:{color:muted,boxWidth:10}},tooltip},
+      scales:horizontal?{x:value,y:category}:{x:category,y:value}}});
+}
 function estimate(raw){const m=/^(?:(\d+)\.)?(\d+):(\d+):(\d+)(?:\.\d+)?$/.exec(String(raw??''));if(!m)return '—';const d=Number(m[1]||0),hr=Number(m[2]),min=Number(m[3]);return (d?d+' ngày ':'')+(hr?hr+' giờ ':'')+min+' phút'}
 const clock=t=>new Date(t*1000).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
 function renderAdguard(d){
@@ -41,14 +198,340 @@ function renderAdguard(d){
 }
 function renderTx(d){renderAdguard(d);const l=d.latest||{},m=l.m||{},a=l.asf||{},bots=Array.isArray(a.bots)?a.bots:[];const fresh=l.t&&Date.now()/1000-l.t<=900;badge('txstate',fresh,fresh?'● Online':l.t?'Dữ liệu cũ':'Chưa có mẫu');$('txmeta').textContent='Armbian · Uptime '+duration(m.uptime)+' · DNS '+(!fresh||m.dnsAvailable===undefined?'chưa có dữ liệu':m.dnsAvailable===1?'TCP 53 kết nối được':'TCP 53 không kết nối được');$('txmetrics').innerHTML=metric('CPU',m.cpu,'%',0,true)+metric('RAM',pct(m.ram,m.ramTotal),'%',1,true)+metric('Nhiệt độ',m.temp,'°C',2,true)+metric('Đĩa',pct(m.disk,m.diskTotal),'%',3,true);$('asfversion').textContent=a.Version?'v'+a.Version:'';const known=bots.length&&bots.every(b=>num(b.remaining)!==null);$('asfbody').innerHTML=bots.length?bots.map((b,i)=>{const games=Array.isArray(b.CurrentGamesFarming)?b.CurrentGamesFarming:[],queue=Array.isArray(b.GamesToFarm)?b.GamesToFarm:[];return '<div class="bot"><div class="sub">'+esc(b.BotName)+' · '+esc(b.IsConnectedAndLoggedOn===false?'Mất kết nối':b.Paused?'Tạm dừng':b.NowFarming?'Đang farm':'Đang chờ')+'</div>'+ (games.length?games.map(g=>'<div class="game-row"><span class="game">'+esc(g.GameName??g.AppID)+'</span><span>'+fmt(g.CardsRemaining)+' thẻ</span></div>').join(''):'<div class="game">Không có game đang farm</div>')+'<div class="asf-stats"><div>Tổng thẻ còn lại<strong>'+fmt(b.remaining)+'</strong></div><div>Thời gian còn lại (ước tính)<strong>'+esc(estimate(b.TimeRemaining))+'</strong></div></div><details data-bot="'+i+'"><summary>Hàng đợi · '+queue.length+' game</summary>'+queue.map(g=>'<div class="game-row"><span>'+esc(g.GameName??g.AppID)+'</span><span>'+fmt(g.CardsRemaining)+' thẻ</span></div>').join('')+'</details></div>'}).join(''):'Chưa có dữ liệu bot';const p=d.points||[];chart('txchart',p.map(r=>clock(r[0])),[['CPU %',p.map(r=>r[1])],['RAM %',p.map(r=>r[3])],['°C',p.map(r=>r[2])]])}
 function traffic(d){const today=d.today||'',daily=d.dailyList||[],monthly=d.monthlyList||[];const rows=period==='day'?daily.filter(r=>r.date===today):monthly.filter(r=>period==='month'?r.month===today.slice(0,7):r.month.startsWith(today.slice(0,4)));const sum=k=>rows.length?rows.reduce((s,r)=>s+(num(r[k])??0),0):null;$('trafficmetrics').innerHTML=metric('Download',sum('rx_gb'),'GB',0)+metric('Upload',sum('tx_gb'),'GB',1)+metric('Tổng cộng',sum('total_gb'),'GB',3);$('trafficnote').textContent=(d.unverifiedCount||0)+' mẫu chưa xác minh'+(daily.some(r=>r.approximate||r.needs_review)?' · Có ngày cần kiểm tra':'');$('monthly').innerHTML='<table><thead><tr><th>Tháng</th><th>Download</th><th>Upload</th><th>Tổng GB</th></tr></thead><tbody>'+monthly.map(r=>'<tr><td>'+esc(r.month)+'</td><td>'+fmt(r.rx_gb)+'</td><td>'+fmt(r.tx_gb)+'</td><td>'+fmt(r.total_gb)+'</td></tr>').join('')+'</tbody></table>';const select=$('month'),old=select.value,months=[...new Set([today.slice(0,7),...daily.map(r=>r.date.slice(0,7))])].filter(Boolean).sort().reverse();select.innerHTML=months.map(m=>'<option>'+esc(m)+'</option>').join('');if(months.includes(old))select.value=old;const key=select.value;if(!key)return;const [y,m]=key.split('-').map(Number),days=new Date(y,m,0).getDate(),labels=Array.from({length:days},(_,i)=>key+'-'+String(i+1).padStart(2,'0')),map=new Map(daily.map(r=>[r.date,r]));chart('trafficchart',labels,[['Download GB',labels.map(k=>map.get(k)?.rx_gb??null)],['Upload GB',labels.map(k=>map.get(k)?.tx_gb??null)]])}
-function renderCr(d){const l=d.latest||{};badge('crstate',l.online,l.online?'● Online':d.latest?'Dữ liệu cũ':'Chưa có mẫu');$('crmeta').textContent='Xiaomi · Uptime '+duration(l.uptime);$('crmetrics').innerHTML=metric('CPU',l.cpu,'%',0,true)+metric('RAM',l.ram_pct,'%',1,true)+metric('Nhiệt độ',l.temp_c,'°C',2,true)+metric('Thiết bị',l.clients,'',3);$('conn').innerHTML=metric('Ping',l.ping_ms,'ms',0)+metric('WAN',l.wan_speed,'Mbps',1)+metric('Clients',l.clients,'',2);$('bands').textContent='Phân bố Wi-Fi: '+(l.clients_band||'—')+(l.wan_speed==='down'?' · WAN down':'');const p=d.rawTrend||[],q=d.connectionTrend||[];chart('crchart',p.map(r=>clock(r.ts)),[['CPU %',p.map(r=>r.compacted?null:r.cpu)],['RAM %',p.map(r=>r.compacted?null:r.ram)],['°C',p.map(r=>r.compacted?null:r.temp)]]);chart('pingchart',q.map(r=>clock(r.ts)),[['Ping ms',q.map(r=>r.ping_ms)]]);traffic(d)}
-function render(id,d){if(id==='tx3')renderTx(d);else if(id==='cr8806')renderCr(d);else{let el=$('module-'+id);if(!el){el=document.createElement('section');el.className='card';el.id='module-'+id;$('extra').append(el)}el.innerHTML='<h2>'+esc(modules.find(m=>m.id===id)?.name)+'</h2><pre>'+esc(JSON.stringify(d,null,2))+'</pre>'}}
-function health(){ $('healthbody').innerHTML=modules.map(m=>{const success=lastSuccess[m.id],attempt=lastAttempt[m.id],failed=attempt>(success||0),time=success?new Date(success).toLocaleTimeString('vi-VN'):attempt?new Date(attempt).toLocaleTimeString('vi-VN'):'';const label=success?'Cập nhật '+time+(failed?' · Lần thử mới nhất lỗi':''):attempt?'Chưa tải thành công · Lỗi lúc '+time:'Chờ dữ liệu';return '<div class="health-row"><span>'+esc(m.name)+'</span><span>'+esc(label)+'</span></div>'}).join('')}
-function load(m){if(pending[m.id])return;pending[m.id]=true;google.script.run.withSuccessHandler(d=>{pending[m.id]=false;lastAttempt[m.id]=Date.now();lastSuccess[m.id]=lastAttempt[m.id];state[m.id]=d;health();try{render(m.id,d);$('status').textContent='Cập nhật '+new Date().toLocaleTimeString('vi-VN')}catch(e){$('status').textContent='Lỗi hiển thị '+m.name}}).withFailureHandler(e=>{pending[m.id]=false;lastAttempt[m.id]=Date.now();health();if(m.id==='tx3'||m.id==='cr8806')badge(m.id==='tx3'?'txstate':'crstate',false,'Lỗi nguồn dữ liệu');$('status').textContent=m.name+': '+(e.message||e)}).hubData(m.id)}
-function showCharts(show){$('chartgrid').hidden=!show;$('togglecharts').textContent=show?'Thu gọn biểu đồ':'Hiện biểu đồ';$('togglecharts').setAttribute('aria-expanded',String(show));if(show)Object.keys(state).forEach(id=>render(id,state[id]))}
-$('togglecharts').onclick=()=>showCharts($('chartgrid').hidden);
-document.querySelectorAll('#nav button,#period button').forEach(b=>b.setAttribute('aria-pressed',String(b.classList.contains('active'))));$('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-target]');if(!b)return;document.querySelectorAll('#nav button').forEach(x=>{const selected=x===b;x.classList.toggle('active',selected);x.setAttribute('aria-pressed',String(selected))});if(b.dataset.target==='history')showCharts(true);if(b.dataset.target==='top')window.scrollTo({top:0,behavior:'smooth'});else $(b.dataset.target)?.scrollIntoView({behavior:'smooth',block:'start'})});
-$('refresh').onclick=()=>modules.forEach(load);$('period').onclick=e=>{if(!e.target.dataset.p)return;period=e.target.dataset.p;document.querySelectorAll('#period button').forEach(b=>{const selected=b.dataset.p===period;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected))});if(state.cr8806)traffic(state.cr8806)};$('month').onchange=()=>state.cr8806&&traffic(state.cr8806);
+function renderCr(d){const l=d.latest||{};badge('crstate',l.online,l.online?'● Online':d.latest?'Dữ liệu cũ':'Chưa có mẫu');$('crmeta').textContent='Xiaomi · Uptime '+duration(l.uptime);$('crmetrics').innerHTML=metric('CPU',l.cpu,'%',0,true)+metric('RAM',l.ram_pct,'%',1,true)+metric('Nhiệt độ',l.temp_c,'°C',2,true)+metric('Thiết bị',l.clients,'',3);$('conn').innerHTML=metric('WAN',l.wan_speed,'Mbps',1)+metric('Clients',l.clients,'',2);$('bands').textContent='Phân bố Wi-Fi: '+(l.clients_band||'—')+(l.wan_speed==='down'?' · WAN down':'');const p=d.rawTrend||[];chart('crchart',p.map(r=>clock(r.ts)),[['CPU %',p.map(r=>r.compacted?null:r.cpu)],['RAM %',p.map(r=>r.compacted?null:r.ram)],['°C',p.map(r=>r.compacted?null:r.temp)]]);traffic(d)}
+const timerLabels = {
+  usage_overrun:'Vượt thời gian được cấp', pairing:'Lỗi ghép nối', accessibility_disconnect:'Ngắt trợ năng',
+  overlay_attach:'Không tạo được lớp phủ', overlay_resize:'Lỗi kích thước lớp phủ',
+  timer_restore:'Khôi phục đồng hồ', ota_check:'Lỗi kiểm tra cập nhật',
+  ota_download:'Lỗi tải bản cập nhật', ota_install:'Lỗi cài đặt', process_exit:'Ứng dụng dừng'
+};
+let timerNames = {};
+function timerName(id) {
+  return timerNames[id] || 'Thiết bị';
+}
+function usageQuery() {
+  const mode = $('timer-mode').value || 'run';
+  const aggregate = mode !== 'run';
+  const date = $('timer-date').value || (aggregate ? new Date(Date.now()+7*3600000).toISOString().slice(0,10) : '');
+  return {aggregate,history:!!$('session-history').open,range:$('trend-range').value||'7',anchor:$('timer-date').value||'',errors:!!$('timer-errors').open,period:date.slice(0,mode==='year'?4:mode==='month'?7:10)};
+}
+function movePeriod(step) {
+  const mode=$('timer-mode').value, field=$('timer-date');
+  const date=new Date((field.value||new Date(Date.now()+7*3600000).toISOString().slice(0,10))+'T00:00:00Z');
+  if(mode==='month') date.setUTCMonth(date.getUTCMonth()+step,1);
+  else if(mode==='year') date.setUTCFullYear(date.getUTCFullYear()+step,0,1);
+  else date.setUTCDate(date.getUTCDate()+step);
+  field.value=date.toISOString().slice(0,10);
+  changeUsagePeriod();
+}
+$('timer-prev').onclick=()=>movePeriod(-1);
+$('timer-next').onclick=()=>movePeriod(1);
+$('session-history').ontoggle=()=>{
+  const m=modules.find(x=>x.id==='timerlock');
+  if(m && $('session-history').open)load(m);
+};
+$('timer-errors').ontoggle=()=>{
+  if(!$('timer-errors').open) return;
+  const m=modules.find(x=>x.id==='timerlock');
+  if(m) load(m);
+};
+function changeUsagePeriod() {
+  const m = modules.find(x=>x.id==='timerlock');
+  if (!m) return;
+  $('trend-period').textContent='Đang cập nhật biểu đồ…';
+  $('timer-usage-summary').textContent='Đang tính thời lượng…';
+  $('timer-usage-table').hidden=true;
+  $('timer-run').hidden=true;
+  load(m);
+}
+$('timer-mode').onchange=changeUsagePeriod;
+$('timer-date').onchange=changeUsagePeriod;
+function usageTime(ms) {
+  const seconds=Math.floor(ms/1000), hours=Math.floor(seconds/3600);
+  return (hours ? hours+' giờ ' : '')+Math.floor(seconds/60)%60+' phút '+seconds%60+' giây';
+}
+// Usage records contain app labels, not icon images. Keep colors stable across periods.
+function appColor(name){
+  const key=name.trim().toLowerCase();
+  const brands=[
+    [/youtube/,'#ef1827'],[/vioedu/,'#14ae65'],[/brave/,'#fb542b'],
+    [/solid explorer/,'#268de3'],[/chrome/,'#4285f4'],[/roblox/,'#335fff'],
+    [/minecraft/,'#609a37'],[/facebook/,'#1877f2'],[/messenger/,'#1682da'],
+    [/zalo/,'#0068ff'],[/tiktok/,'#13c7c8'],[/spotify/,'#1db954'],
+    [/instagram/,'#df377d'],[/netflix/,'#e50914'],[/discord/,'#5865f2'],
+    [/firefox/,'#ff7139'],[/whatsapp/,'#25b961'],[/telegram/,'#229ed9'],
+    [/^khác$/,'#8995a8']
+  ];
+  const known=brands.find(([pattern])=>pattern.test(key));
+  if(known)return known[1];
+  let hash=0;
+  for(const c of key)hash=(Math.imul(hash,31)+c.codePointAt(0))>>>0;
+  return 'hsl('+(hash%221)+',60%,51%)';
+}
+function appLabel(name){
+  return '<span class="app-dot" style="background:'+appColor(name)+'" aria-hidden="true"></span>'+esc(name);
+}
+function appBreakdown(items){
+  const totals=new Map();
+  items.forEach((item,i)=>{
+    for(const [name,values] of item.apps){
+      if(!totals.has(name))totals.set(name,items.map(()=>0));
+      totals.get(name)[i]+=values.reduce((sum,v)=>sum+v,0);
+    }
+  });
+  const sum=values=>values.reduce((s,v)=>s+v,0);
+  const rows=[...totals].sort((a,b)=>sum(b[1])-sum(a[1])||a[0].localeCompare(b[0],'vi')).slice(0,7);
+  return {labels:rows.map(r=>r[0]),series:items.map((item,i)=>[
+    timerName(item.device),rows.map(r=>r[1][i]?r[1][i]/60000:null)
+  ])};
+}
+function appRow(name,ms,total) {
+  const percent=Math.round(ms*100/total);
+  return '<tr><td>'+appLabel(name)+'<progress style="accent-color:'+appColor(name)+'" max="100" value="'+percent+'" aria-label="Tỷ lệ"></progress></td><td>'+
+    usageTime(ms)+' · '+percent+'%</td></tr>';
+}
+function renderTotals(d) {
+  $('timer-run').hidden=true;
+  const device=$('timer-device').value;
+  const groups=d.totals.filter(g=>!device||g.device===device);
+  if(groups.length&&!device)for(const id of d.devices||[]){
+    if(!groups.some(g=>g.device===id))groups.push({device:id,apps:[]});
+  }
+  $('timer-usage-summary').textContent='Thời gian ước tính · Kỳ '+d.period+' · Giờ Việt Nam'+(groups.length?'':' · Chưa có dữ liệu');
+  $('timer-usage-table').hidden=!groups.length;
+  const matrix=new Map(), sums=groups.map(()=>0);
+  groups.forEach((g,i)=>g.apps.forEach(([app,ms])=>{
+    if(!matrix.has(app)) matrix.set(app,groups.map(()=>0));
+    matrix.get(app)[i]+=ms;
+    sums[i]+=ms;
+  }));
+  const total=a=>a.reduce((x,y)=>x+y,0);
+  const rows=[...matrix].sort((a,b)=>total(b[1])-total(a[1]));
+  const max=rows.reduce((m,[,a])=>Math.max(m,...a),1);
+  $('matrix-head').innerHTML='<tr><th>Ứng dụng</th>'+groups.map(g=>'<th>'+esc(timerName(g.device))+'</th>').join('')+'<th>Tổng</th></tr>';
+  const cells=(a,heat)=>a.map(v=>'<td style="background:rgba(20,171,145,'+(heat?0.36*v/max:0)+')">'+(v?usageTime(v):'—')+'</td>').join('')+'<th>'+usageTime(total(a))+'</th>';
+  $('timer-usage-body').innerHTML=rows.map(([app,a])=>'<tr><th>'+appLabel(app)+'</th>'+cells(a,true)+'</tr>').join('')+
+    '<tr class="timer-total"><th>Tổng</th>'+cells(sums,false)+'</tr>';
+}
+function usageSeries(items,axis,filter){
+  const devices=[], combined=new Map();
+  for(const item of items){
+    const amounts=axis.map(()=>0);
+    for(const [app,values] of item.apps){
+      values.forEach((ms,i)=>amounts[i]+=ms);
+      if(filter && item.device!==filter)continue;
+      if(!combined.has(app))combined.set(app,axis.map(()=>0));
+      const a=combined.get(app);
+      values.forEach((ms,i)=>a[i]+=ms);
+    }
+    devices.push([timerName(item.device),amounts]);
+  }
+  const sum=a=>a.reduce((x,y)=>x+y,0);
+  const ranked=[...combined].sort((a,b)=>sum(b[1])-sum(a[1])||a[0].localeCompare(b[0]));
+  const apps=ranked.slice(0,5);
+  if(ranked.length>5)apps.push(['Khác',axis.map((_,i)=>sum(ranked.slice(5).map(r=>r[1][i])))]);
+  const minutes=rows=>rows.map(([label,a])=>[label,a.map(ms=>ms?ms/60000:null)]);
+  return {devices:minutes(devices),apps:minutes(apps)};
+}
+function renderTrends(d){
+  const items=d.devices.map(device=>d.trends.find(t=>t.device===device)||
+    {device,week:d.week.map(()=>0),apps:[],runs:0,minutes:null});
+  const filter=$('trend-filter'), old=filter.value;
+  filter.replaceChildren(new Option('Tất cả thiết bị',''),...items.map(t=>new Option(timerName(t.device),t.device)));
+  if(d.devices.includes(old))filter.value=old;
+  const today=items.filter(t=>t.runs);
+  const history=(d.history||[]).filter(r=>!$('timer-device').value||r.device===$('timer-device').value);
+  $('history-list').innerHTML='<p class="sub">'+esc(d.anchor)+' · Giờ Việt Nam · Tổng thời lượng cả lượt</p>'+
+    (history.length?'<table><tr><th>Cập nhật</th><th>Thiết bị</th><th>Lệnh</th><th>Cấp</th><th>Đã dùng</th></tr>'+
+      history.map(r=>'<tr><td>'+new Date(r.at).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+'</td><td>'+esc(timerName(r.device))+'</td><td>'+
+      (r.source==='0'?'Tại máy':'#'+esc(r.source))+'</td><td>'+(r.minutes?r.minutes+' phút':'—')+'</td><td>'+usageTime(r.ms)+'</td></tr>').join('')+'</table>':'Chưa có lượt trong ngày.');
+
+  const summary=(name,runs,minutes,ms)=>'<tr><th>'+esc(name)+'</th><td>'+runs+'</td><td>'+(minutes?minutes+' phút':'—')+'</td><td>'+usageTime(ms)+'</td></tr>';
+  const sum=f=>today.reduce((n,t)=>n+f(t),0);
+  $('quick-table').innerHTML=today.length?'<table><thead><tr><th>Thiết bị</th><th>Lượt</th><th>Được cấp</th><th>Đã dùng</th></tr></thead><tbody>'+
+    items.map(t=>t.runs?summary(timerName(t.device),t.runs,t.minutes,t.week[6]):
+      '<tr><th>'+esc(timerName(t.device))+'</th><td colspan="3">Chưa có dữ liệu</td></tr>').join('')+
+    summary('Tổng',sum(t=>t.runs),today.every(t=>t.minutes)?sum(t=>t.minutes):null,sum(t=>t.week[6]))+'</tbody></table>':'Hôm nay chưa có dữ liệu.';
+  $('todayBrief').innerHTML='<h3>Hôm nay · '+(today.length?usageTime(sum(t=>t.week[6])):'Chưa có dữ liệu')+'</h3>'+
+    today.map(t=>'<div class="health-row"><span>'+esc(timerName(t.device))+'</span><b>'+usageTime(t.week[6])+'</b></div>').join('');
+  const label=k=>k.length===7?'T'+k.slice(5):k.slice(5).split('-').reverse().join('/');
+  const series=usageSeries(items,d.axis,filter.value);
+  $('trend-period').textContent=d.axis[0]+' → '+d.axis[d.axis.length-1]+' · Giờ Việt Nam'+(series.apps.length?'':' · Không có dữ liệu ứng dụng');
+  chart('devicechart',d.axis.map(label),series.devices);
+  chart('appchart',d.axis.map(label),series.apps);
+  const breakdown=appBreakdown(items);
+  $('app-caption').textContent=breakdown.labels.length?
+    'Tối đa 7 ứng dụng dùng nhiều nhất trên tất cả thiết bị · '+d.axis[0]+' → '+d.axis[d.axis.length-1]:'Chưa có dữ liệu trong kỳ này.';
+  $('app-scroll').hidden=!breakdown.labels.length;
+  $('app-frame').style.height=Math.max(160,breakdown.labels.length*38+90)+'px';
+  if(breakdown.labels.length)chart('appbars',breakdown.labels,breakdown.series);
+  chart('timerweek',d.week.map(label),items.map(t=>[timerName(t.device),t.week.map(ms=>ms?ms/60000:null)]));
+}
+$('trend-range').onchange=changeUsagePeriod;
+$('trend-filter').onchange=()=>{if(state.timerlock?.trends)renderTrends(state.timerlock)};
+function renderUsage(runs) {
+  $('matrix-head').innerHTML='<tr><th>Ứng dụng</th><th>Thời gian · Tỷ lệ</th></tr>';
+  const select = $('timer-run'), previous = select.value;
+  const device = $('timer-device').value;
+  const list = runs.filter(r => !device || r.device === device);
+  const id = r => r.device + '/' + r.run;
+  const label = r => new Date(r.at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) +
+    ' · ' + r.platform + ' · ' + timerName(r.device) + (r.source !== '0' ? ' · #'+r.source : ' · Cấp tại máy');
+  const latest = new Map();
+  for (const r of list) if (!latest.has(r.device)) latest.set(r.device,r);
+  const multiple = !device && latest.size > 1;
+  select.replaceChildren(new Option(multiple?'Lượt mới nhất của từng máy':'Lượt mới nhất',''),
+    ...list.map(r => new Option(label(r),id(r))));
+  const chosen = list.find(r => id(r) === previous);
+  select.value = chosen ? previous : '';
+  const run = chosen || list[0];
+  select.hidden = !run;
+  $('timer-usage-table').hidden = !run;
+  $('timer-usage-body').innerHTML = '';
+  const summary = $('timer-usage-summary');
+  if (!run) { summary.textContent = 'Chưa có dữ liệu sử dụng.'; return; }
+  const time = ms => {
+    const seconds = Math.floor(ms / 1000);
+    return Math.floor(seconds / 60)+' phút '+seconds % 60+' giây';
+  };
+  if (!chosen && multiple) {
+    summary.textContent = 'Lượt gần nhất của từng thiết bị · '+latest.size+' máy';
+    $('timer-usage-body').innerHTML = [...latest.values()].map(r=>{
+      const sum = r.apps.reduce((n,p)=>n+p[1],0);
+      const limit = r.minutes ? ' / '+r.minutes+' phút' : '';
+      const warning = r.minutes && sum>r.minutes*60000 ? ' · Vượt thời gian cấp' : '';
+      return '<tr class="timer-total"><th scope="row">'+esc(label(r))+'</th><th>'+time(sum)+limit+warning+'</th></tr>'+
+        [...r.apps].sort((a,b)=>b[1]-a[1]).map(([name,ms])=>appRow(name,ms,sum)).join('');
+    }).join('');
+    return;
+  }
+  const total = run.apps.reduce((sum, pair) => sum + pair[1], 0);
+  const limit = run.minutes ? ' / '+run.minutes+' phút được cấp' : '';
+  summary.textContent = label(run)+' · Ước tính '+time(total)+limit;
+  if (run.minutes && total > run.minutes * 60000) {
+    summary.textContent += ' · Số liệu vượt thời gian cấp, cần kiểm tra.';
+  }
+  $('timer-usage-body').innerHTML = [...run.apps].sort((a,b)=>b[1]-a[1])
+    .map(([name,ms])=>appRow(name,ms,total)).join('');
+}
+$('timer-run').onchange=()=>renderUsage(state.timerlock.runs || []);
+function renderTimer(d) {
+  timerNames = d.names || {};
+  const picker = $('timer-device'), previous = picker.value;
+  const ids = Array.from(new Set([...(d.devices||[]), ...d.reports.map(r=>r.device),
+    ...(d.runs||[]).map(r=>r.device), ...(d.totals||[]).map(r=>r.device)])).sort();
+  picker.replaceChildren(new Option('Tất cả thiết bị',''), ...ids.map(id => new Option(timerName(id),id)));
+  if(ids.includes(previous)) picker.value = previous;
+  picker.hidden = !ids.length;
+  if(d.trends) renderTrends(d);
+  if (d.aggregate) renderTotals(d); else renderUsage(d.runs || []);
+  const link = $('timer-link');
+  link.hidden = !d.link;
+  if(d.link) link.href = d.link;
+  const summary=(d.summary||d.reports).filter(r=>!picker.value||picker.value===r.device);
+  $('timer-count').textContent='('+summary.length+')';
+  $('timer-alert').textContent=summary.some(r=>r.critical)?'● Nghiêm trọng trong 24 giờ':'';
+  const rows = d.reports.filter(r => !picker.value || picker.value === r.device);
+  $('timer-summary').textContent = !d.configured ? 'Chưa cấu hình nguồn báo cáo' :
+    !rows.length ? 'Chưa có báo cáo' : rows.length+' / '+d.reports.length+' báo cáo · Mới nhận trước';
+  $('timer-list').hidden = !rows.length;
+  const date = t => new Date(t).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
+  $('timer-body').innerHTML = rows.map(r => {
+    const label = Object.prototype.hasOwnProperty.call(timerLabels,r.code) ? timerLabels[r.code] : r.code;
+    const reason = r.code === 'process_exit' ? ({3:'Thiếu bộ nhớ',4:'Lỗi ứng dụng',5:'Lỗi native',6:'Không phản hồi'})[r.detail] : '';
+    const event = label + (r.repeats>1?' × '+r.repeats:'') + (r.context?' · '+r.context:'') + (reason ? ' · '+reason : '') + (r.detail ? ' ('+r.detail+')' : '');
+    return '<tr>'+[date(r.at),event,timerName(r.device),r.platform+' '+r.version,date(r.received)]
+      .map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';
+  }).join('');
+}
+$('timer-device').onchange=()=>{ $('timer-run').value=''; if(state.timerlock) renderTimer(state.timerlock); };
+function render(id,d){renderBrief(id,d);if(id==='timerlock')renderTimer(d);else if(id==='tx3')renderTx(d);else if(id==='cr8806')renderCr(d);else{let el=$('module-'+id);if(!el){el=document.createElement('section');el.className='card';el.id='module-'+id;$('extra').append(el)}el.innerHTML='<h2>'+esc(modules.find(m=>m.id===id)?.name)+'</h2><pre>'+esc(JSON.stringify(d,null,2))+'</pre>'}}
+function health(){
+  const card=$('health');if(card)card.remove();
+  let body=card?null:$('healthbody');
+  if(!body){
+    const panel=document.createElement('details');
+    panel.id='source-status';panel.className='source-status';
+    panel.setAttribute('aria-label','Trạng thái nguồn dữ liệu');
+    panel.open=!matchMedia('(max-width:700px)').matches;
+    panel.innerHTML='<summary>Nguồn dữ liệu</summary><div id="healthbody" class="source-items" role="status" aria-live="polite"></div>';
+    document.querySelector('aside').append(panel);body=$('healthbody');
+  }
+  body.innerHTML=modules.map(m=>{
+    const success=lastSuccess[m.id],attempt=lastAttempt[m.id],failed=attempt>(success||0);
+    const time=value=>new Date(value).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
+    const state=success?(failed?'stale':'ok'):attempt?'error':'pending';
+    const label=success&&!failed?time(success):attempt?'Lỗi · '+time(attempt):'Chờ';
+    const title=success?'Cập nhật thành công lúc '+time(success)+(failed?' · Lần thử lỗi lúc '+time(attempt):''):attempt?'Chưa tải thành công · Lỗi lúc '+time(attempt):'Đang chờ dữ liệu';
+    return '<div class="health-row" data-state="'+state+'" title="'+esc(title)+'"><span class="source-name">'+esc(m.name)+'</span><span class="source-pill">'+esc(label)+'</span></div>';
+  }).join('');
+}
+function load(m){if(pending[m.id])return;
+const query=m.id==='timerlock'?usageQuery():null;
+function superseded(){
+  pending[m.id]=false;
+  if(query && JSON.stringify(query)!==JSON.stringify(usageQuery())){load(m);return true}
+  return false;
+}
+pending[m.id]=true;google.script.run.withSuccessHandler(d=>{if(superseded())return;lastAttempt[m.id]=Date.now();lastSuccess[m.id]=lastAttempt[m.id];state[m.id]=d;health();try{render(m.id,d);$('status').textContent='Cập nhật '+new Date().toLocaleTimeString('vi-VN')}catch(e){$('status').textContent='Lỗi hiển thị '+m.name}}).withFailureHandler(e=>{if(superseded())return;lastAttempt[m.id]=Date.now();health();if(m.id==='timerlock'){
+  $('trend-period').textContent='Không tải được kỳ mới. Biểu đồ có thể còn dữ liệu cũ.';
+  $('timer-usage-summary').textContent='Không tải được thống kê. Hãy thử làm mới.';
+  $('timer-usage-table').hidden=true;
+  $('timer-summary').textContent='Không tải được báo cáo. Kiểm tra quyền đọc Google Sheet.';}if(m.id==='tx3'||m.id==='cr8806')badge(m.id==='tx3'?'txstate':'crstate',false,'Lỗi nguồn dữ liệu');$('status').textContent=m.name+': '+(e.message||e)}).hubData(m.id,query)}
+let page='top';
+const visible=m=>page==='top'||page===m.id;
+function navigate(target){
+  page=target;
+  document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!=='page-'+page);
+  document.querySelectorAll('#nav button').forEach(b=>{const selected=b.dataset.target===page;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected))});
+  document.querySelector('h1').textContent={top:'Tổng quan',tx3:'TX3 Mini',timerlock:'Timer Lock',cr8806:'CR8806'}[page];
+  for(const m of modules.filter(visible)){
+    if(state[m.id])render(m.id,state[m.id]);
+    if(!last[m.id]||Date.now()-last[m.id]>=m.interval)load(m);
+  }
+  window.scrollTo(0,0);
+}
+$('nav').onclick=e=>{const b=e.target.closest('[data-target]');if(b)navigate(b.dataset.target)};
+function renderBrief(id,d){
+  const row=(k,v)=>'<div class="health-row"><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>';
+  if(id==='tx3'){
+    const l=d.latest||{}, m=l.m||{}, bots=l.asf?.bots;
+    $('txbrief').innerHTML=(d.adguardEnabled?row('AdGuard Home',m.aghRunning===1?'Hoạt động':m.aghRunning===0?'Đã dừng':'—')+
+      row('Truy vấn · Bị chặn',fmt(m.aghQueries)+' · '+fmt(m.aghBlocked)):'')+
+      row('ASF · Bot hoạt động',Array.isArray(bots)?bots.filter(b=>b.IsConnectedAndLoggedOn).length+' / '+bots.length:'—')+
+      row('Game đang farm · Thẻ còn lại',Array.isArray(bots)&&bots.length?
+        fmt(bots.reduce((a,b)=>a+(b.CurrentGamesFarming||[]).length,0))+' · '+
+        (bots.every(b=>num(b.remaining)!==null)?fmt(bots.reduce((a,b)=>a+num(b.remaining),0)):'—'):'—')+
+      '<div class="metrics three">'+metric('CPU',m.cpu,'%',0)+metric('RAM',pct(m.ram,m.ramTotal),'%',1)+metric('Nhiệt độ',m.temp,'°C',2)+'</div>'+
+      '<p class="sub">'+(l.t&&Date.now()/1000-l.t<=900?'Đã cập nhật':'Dữ liệu cũ hoặc chưa có mẫu')+'</p>';
+  }
+  if(id==='cr8806'){
+    const daily=d.dailyList||[],today=d.today||'',r=daily.find(t=>t.date===today)||{};
+    const month=(d.monthlyList||[]).find(t=>t.month===today.slice(0,7));
+    const gb=v=>num(v)===null?'—':fmt(v)+' GB';
+    $('crbrief').innerHTML='<div class="wan-today">Hôm nay<div class="wan-values">'+
+      '<span title="Tải xuống"><i style="color:'+chartColor('wanweek',0,'',document.documentElement.dataset.theme==='light')+'" role="img" aria-label="Tải xuống">↓</i> '+gb(r.rx_gb)+'</span>'+
+      '<span title="Tải lên"><i style="color:'+chartColor('wanweek',1,'',document.documentElement.dataset.theme==='light')+'" role="img" aria-label="Tải lên">↑</i> '+gb(r.tx_gb)+'</span></div></div>'+
+      row('Tháng này',gb(month?.total_gb));
+    if(!today)return;
+    const week=Array.from({length:7},(_,i)=>new Date(Date.parse(today)+(i-6)*86400000).toISOString().slice(0,10));
+    const values=k=>week.map(day=>daily.find(t=>t.date===day)?.[k]??null);
+    chart('wanweek',week.map(t=>t.slice(5).split('-').reverse().join('/')),[['Tải xuống GB',values('rx_gb')],['Tải lên GB',values('tx_gb')]]);
+  }
+}
+
+document.querySelectorAll('#nav button,#period button').forEach(b=>b.setAttribute('aria-pressed',String(b.classList.contains('active'))));$('refresh').onclick=()=>modules.filter(visible).forEach(load);$('period').onclick=e=>{if(!e.target.dataset.p)return;period=e.target.dataset.p;document.querySelectorAll('#period button').forEach(b=>{const selected=b.dataset.p===period;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected))});if(state.cr8806)traffic(state.cr8806)};$('month').onchange=()=>state.cr8806&&traffic(state.cr8806);
 function theme(t){document.documentElement.dataset.theme=t;$('theme').innerHTML=t==='dark'?'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg>':'<svg viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg>';$('theme').title=$('theme').getAttribute('aria-label')||'';$('theme').setAttribute('aria-label',t==='dark'?'Chuyển sang nền sáng':'Chuyển sang nền tối');$('theme').title=$('theme').getAttribute('aria-label');try{localStorage.setItem('hubTheme',t)}catch(e){}Object.keys(state).forEach(id=>render(id,state[id]))}let saved='dark';try{saved=localStorage.getItem('hubTheme')||'dark'}catch(e){}theme(saved);$('theme').onclick=()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
-google.script.run.withSuccessHandler(ms=>{modules.push(...ms);for(const id of ['tx3','cr8806'])if(!ms.some(m=>m.id===id)){badge(id==='tx3'?'txstate':'crstate',false,'Đã tắt')}ms.forEach(load)}).withFailureHandler(e=>$('status').textContent=e.message||e).hubModules();setInterval(()=>{if(!document.hidden)modules.filter(m=>Date.now()-(lastAttempt[m.id]||0)>=m.interval).forEach(load)},15000);
+google.script.run.withSuccessHandler(ms=>{
+  modules.push(...ms);
+  for(const m of ms){
+    const nav=document.querySelector('[data-target="'+m.id+'"]');
+    if(nav) nav.hidden=false;
+    if($('home-'+m.id)) $('home-'+m.id).hidden=false;
+  }
+  $('timerlock').hidden=!ms.some(m=>m.id==='timerlock');
+  health();
+  navigate('top');
+}).withFailureHandler(e=>$('status').textContent=e.message||e).hubModules();
+setInterval(()=>{if(!document.hidden)modules.filter(m=>visible(m)&&Date.now()-(lastAttempt[m.id]||0)>=m.interval).forEach(load)},15000);
 </script></body></html>
