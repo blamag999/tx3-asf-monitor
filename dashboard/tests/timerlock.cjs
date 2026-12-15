@@ -154,3 +154,21 @@ assert.equal(ui.appColor('YouTube Kids'),ui.appColor('YouTube'));
 assert.notEqual(ui.appColor('Chrome'),ui.appColor('Brave'));
 assert.ok(!ui.appLabel('<img>').includes('<img>'));
 console.log('Horizontal per-device totals and brand colors passed');
+vm.runInContext(html.slice(html.indexOf('const chartPalettes='),html.indexOf('function chart(id,')),ui);
+for(const light of [true,false]){
+  const seen=new Set();
+  for(const id of ['wanweek','trafficchart','txchart','crchart','timerweek','devicechart','appbars']){
+    const palette=vm.runInContext('chartPalettes.'+id,ui)[light?0:1];
+    palette.forEach((_,i)=>{
+      const color=ui.chartColor(id,i,'',light);
+      assert.ok(!seen.has(color));
+      seen.add(color);
+      const rgb=color.match(/[0-9a-f]{2}/gi).map(v=>parseInt(v,16)/255);
+      const lum=rgb.map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+        .reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+      assert.ok((light?1.05/(lum+.05):(lum+.05)/.064)>=3,color);
+    });
+  }
+  assert.equal(ui.chartColor('appchart',0,'YouTube',light),ui.appColor('YouTube'));
+}
+console.log('Unique palettes and panel contrast passed');

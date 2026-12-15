@@ -112,17 +112,35 @@ const icons={CPU:'<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y
 const icon=(label,i)=>icons[label]?'<svg viewBox="0 0 24 24" style="color:'+colors[i]+'" aria-hidden="true">'+icons[label]+'</svg>':'';
 function metric(label,v,unit,i,bar=false){return '<div class="metric"><span>'+icon(label,i)+esc(label)+'</span><strong>'+esc(fmt(v))+' <small>'+esc(unit)+'</small></strong>'+(bar&&num(v)!==null?'<div class="track"><i style="background:'+colors[i]+';width:'+Math.max(0,Math.min(100,v))+'%"></i></div>':'')+'</div>'}
 function badge(id,ok,label){$(id).textContent=label;$(id).classList.toggle('bad',!ok)}
+// Each pair contains the light and dark theme variants respectively.
+const chartPalettes={
+  wanweek:      [['#047857','#235dcc'],['#36d399','#60a5fa']],
+  trafficchart: [['#036e91','#b14181'],['#38c8ef','#f68cbc']],
+  txchart:      [['#2563eb','#059669','#c55708'],['#70a5ff','#49d9a4','#ffad62']],
+  crchart:      [['#733dd1','#00828c','#c9364f'],['#b397ff','#32d3d9','#ff788d']],
+  timerweek:    [['#7047d9','#cd4d69','#b77908','#117a92','#638318','#ad3daa'],
+                 ['#a58bfa','#fb8195','#f5bf53','#51bedc','#97c958','#ef8ce2']],
+  devicechart:  [['#4654ca','#bf3c75','#ba6816','#137e71','#68852c','#9048ae'],
+                 ['#858bff','#f072a5','#ffab59','#46cebc','#b1cf65','#ca87ee']],
+  appbars:      [['#8850ba','#ce473e','#937016','#087fa7','#31844b','#b23894'],
+                 ['#c392f0','#ff8276','#e3bb4c','#59c4f4','#6cc988','#f180cc']]
+};
+function chartColor(id,i,label,light){
+  if(id==='appchart')return appColor(label);
+  const palette=chartPalettes[id][light?0:1];
+  return palette[i] || 'hsl('+((137*i+Object.keys(chartPalettes).indexOf(id)*17)%360)+',65%,'+(light?39:65)+'%)';
+}
 function chart(id,labels,series){
   if(!window.Chart||$(id).closest('.page').hidden)return;
   const horizontal=id==='appbars';
   const stacked=horizontal||['trafficchart','appchart','timerweek','wanweek'].includes(id);
   const bars=stacked||id==='devicechart';
-  const palette=['#159d87','#498cf5','#f49b43','#b280eb','#df6388','#8594a6'];
+  const light=document.documentElement.dataset.theme==='light';
   const muted=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
   if(charts[id])charts[id].destroy();
   const datasets=series.map(([label,data],i)=>{
-    const color=id==='appchart'?appColor(label):palette[i]||'hsl('+(137*i%360)+',65%,52%)';
-    return {label,data,borderColor:color,backgroundColor:bars?color:colors[i]+'22',
+    const color=chartColor(id,i,label,light);
+    return {label,data,borderColor:color,backgroundColor:bars?color:color+'22',
       pointRadius:0,pointHoverRadius:4,tension:.2,spanGaps:false};
   });
   const category={stacked,ticks:{color:muted,maxTicksLimit:7},grid:{display:false}};
@@ -461,8 +479,8 @@ function renderBrief(id,d){
     const month=(d.monthlyList||[]).find(t=>t.month===today.slice(0,7));
     const gb=v=>num(v)===null?'—':fmt(v)+' GB';
     $('crbrief').innerHTML='<div class="wan-today">Hôm nay<div class="wan-values">'+
-      '<span title="Tải xuống"><i style="color:var(--green)" role="img" aria-label="Tải xuống">↓</i> '+gb(r.rx_gb)+'</span>'+
-      '<span title="Tải lên"><i style="color:var(--blue)" role="img" aria-label="Tải lên">↑</i> '+gb(r.tx_gb)+'</span></div></div>'+
+      '<span title="Tải xuống"><i style="color:'+chartColor('wanweek',0,'',document.documentElement.dataset.theme==='light')+'" role="img" aria-label="Tải xuống">↓</i> '+gb(r.rx_gb)+'</span>'+
+      '<span title="Tải lên"><i style="color:'+chartColor('wanweek',1,'',document.documentElement.dataset.theme==='light')+'" role="img" aria-label="Tải lên">↑</i> '+gb(r.tx_gb)+'</span></div></div>'+
       row('Tháng này',gb(month?.total_gb));
     if(!today)return;
     const week=Array.from({length:7},(_,i)=>new Date(Date.parse(today)+(i-6)*86400000).toISOString().slice(0,10));
