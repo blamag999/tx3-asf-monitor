@@ -47,6 +47,21 @@ aside{width:184px;padding:18px 10px;background:linear-gradient(180deg,var(--pane
 .wan-values span:before{content:'·';margin-right:9px;color:var(--muted)}
 .wan-values i{font-style:normal;font-weight:800}
 @container(max-width:355px){.wan-today,.wan-values{gap:4px;font-size:12px}.wan-values span:before{margin-right:4px}}
+aside{display:flex;flex-direction:column}
+.source-status{margin-top:auto;max-height:42vh;overflow:auto;padding:14px 9px 8px;border-top:1px solid var(--line)}
+.source-status summary{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.source-status summary::-webkit-details-marker{display:none}
+.source-status summary:after{content:"";width:6px;height:6px;margin-left:auto;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform .15s}
+.source-status[open] summary:after{transform:rotate(225deg)}
+.source-items{display:grid;gap:2px;margin-top:8px}
+.source-status .health-row{display:grid;grid-template-columns:7px minmax(0,1fr);align-items:center;column-gap:8px;min-width:0;padding:6px 7px;border-radius:7px;font-size:11px}
+.source-status .health-row:hover{background:var(--panel)}
+.source-status .health-row span:first-child{grid-column:2;grid-row:1;overflow:hidden;text-overflow:ellipsis;font-weight:600;white-space:nowrap}
+.source-status .health-row span:last-child{grid-column:2;grid-row:2;min-width:0;color:var(--muted);font-size:10px;overflow-wrap:anywhere}
+.source-status .health-row:before{grid-column:1;grid-row:1 / span 2;content:"";width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.source-status .health-row[data-state=ok]:before{background:var(--green)}
+.source-status .health-row[data-state=stale]:before,.source-status .health-row[data-state=error]:before{background:var(--orange)}
+@media(max-width:700px){aside{flex-direction:row;align-items:center}.source-status{position:relative;flex:none;margin:0;padding:0;border:0;overflow:visible}.source-status summary{padding:9px 5px;color:var(--text);font-size:10px;letter-spacing:0;white-space:nowrap}.source-status[open] .source-items{position:absolute;bottom:calc(100% + 8px);right:0;width:min(260px,calc(100vw - 16px));max-height:45vh;overflow:auto;margin:0;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 8px 24px #0004}}
 </style></head><body><aside><div class="brand">◈ Personal Hub<div class="sub">Home Monitoring</div></div><nav class="nav" id="nav"><button data-target="top" class="active">Tổng quan</button><button data-target="tx3" hidden>TX3</button><button id="timer-nav" data-target="timerlock" hidden>Timer Lock</button><button data-target="cr8806" hidden>CR8806</button></nav></aside><main id="top"><header><div><h1>Tổng quan hệ thống</h1><div class="sub">Giám sát thiết bị và dịch vụ</div></div><div class="actions"><span id="status" class="status" role="status">Đang tải…</span><button id="refresh">↻ Làm mới</button><button id="theme" class="theme-toggle" aria-label="Chuyển sang nền sáng" title="Chuyển sang nền sáng">☀</button></div></header>
 <div class="grid page" id="page-top">
 <section class="card device" id="home-tx3" hidden><div class="head"><h2>TX3 Mini</h2><button onclick="navigate('tx3')">Chi tiết →</button></div><div id="txbrief"></div></section>
@@ -432,7 +447,26 @@ function renderTimer(d) {
 }
 $('timer-device').onchange=()=>{ $('timer-run').value=''; if(state.timerlock) renderTimer(state.timerlock); };
 function render(id,d){renderBrief(id,d);if(id==='timerlock')renderTimer(d);else if(id==='tx3')renderTx(d);else if(id==='cr8806')renderCr(d);else{let el=$('module-'+id);if(!el){el=document.createElement('section');el.className='card';el.id='module-'+id;$('extra').append(el)}el.innerHTML='<h2>'+esc(modules.find(m=>m.id===id)?.name)+'</h2><pre>'+esc(JSON.stringify(d,null,2))+'</pre>'}}
-function health(){ $('healthbody').innerHTML=modules.map(m=>{const success=lastSuccess[m.id],attempt=lastAttempt[m.id],failed=attempt>(success||0),time=success?new Date(success).toLocaleTimeString('vi-VN'):attempt?new Date(attempt).toLocaleTimeString('vi-VN'):'';const label=success?'Cập nhật '+time+(failed?' · Lần thử mới nhất lỗi':''):attempt?'Chưa tải thành công · Lỗi lúc '+time:'Chờ dữ liệu';return '<div class="health-row"><span>'+esc(m.name)+'</span><span>'+esc(label)+'</span></div>'}).join('')}
+function health(){
+  const card=$('health');if(card)card.remove();
+  let body=$('healthbody');
+  if(!body){
+    const panel=document.createElement('details');
+    panel.id='source-status';panel.className='source-status';
+    panel.setAttribute('aria-label','Trạng thái nguồn dữ liệu');
+    panel.open=!matchMedia('(max-width:700px)').matches;
+    panel.innerHTML='<summary>Nguồn dữ liệu</summary><div id="healthbody" class="source-items" role="status" aria-live="polite"></div>';
+    document.querySelector('aside').append(panel);body=$('healthbody');
+  }
+  body.innerHTML=modules.map(m=>{
+    const success=lastSuccess[m.id],attempt=lastAttempt[m.id],failed=attempt>(success||0);
+    const time=value=>new Date(value).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
+    const state=success?(failed?'stale':'ok'):attempt?'error':'pending';
+    const label=success?(failed?'Lỗi mới · cũ '+time(success):'OK · '+time(success)):attempt?'Lỗi · '+time(attempt):'Đang chờ';
+    const title=success?'Cập nhật thành công lúc '+time(success)+(failed?' · Lần thử lỗi lúc '+time(attempt):''):attempt?'Chưa tải thành công · Lỗi lúc '+time(attempt):'Đang chờ dữ liệu';
+    return '<div class="health-row" data-state="'+state+'" title="'+esc(title)+'"><span>'+esc(m.name)+'</span><span>'+esc(label)+'</span></div>';
+  }).join('');
+}
 function load(m){if(pending[m.id])return;
 const query=m.id==='timerlock'?usageQuery():null;
 function superseded(){
@@ -497,6 +531,7 @@ google.script.run.withSuccessHandler(ms=>{
     if($('home-'+m.id)) $('home-'+m.id).hidden=false;
   }
   $('timerlock').hidden=!ms.some(m=>m.id==='timerlock');
+  health();
   navigate('top');
 }).withFailureHandler(e=>$('status').textContent=e.message||e).hubModules();
 setInterval(()=>{if(!document.hidden)modules.filter(m=>visible(m)&&Date.now()-(lastAttempt[m.id]||0)>=m.interval).forEach(load)},15000);
