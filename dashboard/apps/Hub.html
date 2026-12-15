@@ -448,7 +448,7 @@ $('timer-device').onchange=()=>{ $('timer-run').value=''; if(state.timerlock) re
 function render(id,d){renderBrief(id,d);if(id==='timerlock')renderTimer(d);else if(id==='tx3')renderTx(d);else if(id==='cr8806')renderCr(d);else{let el=$('module-'+id);if(!el){el=document.createElement('section');el.className='card';el.id='module-'+id;$('extra').append(el)}el.innerHTML='<h2>'+esc(modules.find(m=>m.id===id)?.name)+'</h2><pre>'+esc(JSON.stringify(d,null,2))+'</pre>'}}
 function health(){
   const card=$('health');if(card)card.remove();
-  let body=$('healthbody');
+  let body=card?null:$('healthbody');
   if(!body){
     const panel=document.createElement('details');
     panel.id='source-status';panel.className='source-status';
