@@ -125,6 +125,15 @@ function hubTimerLock_(query) {
   runs.sort((a,b)=>b.at-a.at);
   const totals = Array.from(groups, ([device,apps])=>({device,apps:[...apps]}));
   // Stable public keys keep raw device IDs out of browser responses.
+  // Registry names also apply to old usage rows that have no name column.
+  const registry = book.getSheetByName('Devices');
+  if (registry && registry.getLastRow()>1) {
+    for (const [device,name] of registry.getRange(2,1,registry.getLastRow()-1,2).getValues()) {
+      if (typeof device!=='string' || !/^[a-f0-9]{24}$/.test(device)) continue;
+      devices.add(device);
+      if (typeof name==='string' && name.trim()) names[device]=name.trim().slice(0,64);
+    }
+  }
   const ids = [...new Set([...devices,...reports.map(r=>r.device)])].sort();
   const keys = new Map(), labels = {}, counts = new Map();
   for (const device of ids) {

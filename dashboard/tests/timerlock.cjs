@@ -134,3 +134,12 @@ assert.equal(tablet.runs,2);
 assert.equal(tablet.week[6],120000);
 assert.equal(quick.history.filter(r=>r.device===tablet.device).length,2);
 console.log('Restored runs count one grant and retain both usage entries');
+
+const registry={getLastRow:()=>3,getRange:()=>({getValues:()=>[
+  ['1'.repeat(24),'Tablet A'],['4'.repeat(24),'Desktop B']]})};
+ctx.SpreadsheetApp.openById=()=>({getSheetByName:name=>({Usage:usageSheet,Devices:registry})[name]});
+const named=stats('2026');
+assert.equal(named.names[named.totals[0].device],'Tablet A');
+assert.ok(Object.values(named.names).includes('Desktop B'));
+assert.ok(!JSON.stringify(named).includes('4'.repeat(24)));
+console.log('Registry overrides historical names and lists offline devices');
