@@ -43,7 +43,7 @@ assert.ok(offsets[0]>=0 && offsets[0]<offsets[1] && offsets[1]<offsets[2] && off
 new vm.Script(html.split('<script>')[1].split('</script>')[0]);
 const elements={};
 const ui=vm.createContext({
-  $:id=>elements[id]??={value:'',replaceChildren(){}},
+  $:id=>elements[id]??={style:{},value:'',replaceChildren(){}},
   Option:class {},chart(){},state:{},esc:s=>String(s).replaceAll('<','&lt;')
 });
 vm.runInContext(html.slice(html.indexOf('const timerLabels'),html.indexOf('function render(id,d)')),ui);
@@ -143,3 +143,14 @@ assert.equal(named.names[named.totals[0].device],'Tablet A');
 assert.ok(Object.values(named.names).includes('Desktop B'));
 assert.ok(!JSON.stringify(named).includes('4'.repeat(24)));
 console.log('Registry overrides historical names and lists offline devices');
+
+const breakdown=ui.appBreakdown(items);
+assert.equal(breakdown.labels.length,7);
+assert.equal(breakdown.labels[0],'App 0');
+assert.equal(breakdown.series[0][1][0],1);
+assert.equal(breakdown.series[1][1][0],10);
+assert.equal(breakdown.series[1][1][1],null);
+assert.equal(ui.appColor('YouTube Kids'),ui.appColor('YouTube'));
+assert.notEqual(ui.appColor('Chrome'),ui.appColor('Brave'));
+assert.ok(!ui.appLabel('<img>').includes('<img>'));
+console.log('Horizontal per-device totals and brand colors passed');
