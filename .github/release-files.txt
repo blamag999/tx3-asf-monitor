@@ -106,6 +106,7 @@ recovery/stage.py
 recovery/tests/test_install_suite.py
 recovery/tests/test_restore_adguard.py
 recovery/tests/test_stage_and_restore.py
+recovery/tests/test_tx3_install.py
 tx3-install.sh
 recovery/adguard-vendor.sh
 recovery/install-adguard.sh

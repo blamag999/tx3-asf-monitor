@@ -61,7 +61,7 @@ esac
         mock.chmod(0o755)
         text = INSTALLER.read_text().replace("[[ $EUID == 0 ]]", "[[ -n $FIXTURE ]]")
         text = text.replace("== 0:700", '== "$(id -u):700"')
-        for path in ("/opt/", "/etc/", "/run/lock/", "/var/backups/"):
+        for path in ("/opt/", "/etc/", "/run/lock/", "/var/backups/", "/usr/local/"):
             text = text.replace(path, str(self.root) + path)
         self.script = self.write("bundle/recovery/install-suite.sh", text)
 
@@ -158,3 +158,57 @@ esac
         self.write("etc/tx3-backup/passwords.json", "{}\n")
         self.assertEqual(self.install(0).returncode, 0)
         self.assertEqual((self.root / "etc/tx3-backup/passwords.json").read_text(encoding="utf-8"), "{}\n")
+
+    def test_ota_provisions_missing_managed_features_when_digests_match(self):
+        for name in ("tx3-cpufreq.sh", "tx3-journal-persistent.sh", "tx3-journal-nocow.sh", "tx3-radio.sh"):
+            self.write(f"bundle/optimization/{name}", "#!/bin/sh\n")
+        self.write("bundle/backup/recovery_envelope.py", "# envelope\n")
+        self.write("bundle/backup/install.sh", (
+            "#!/bin/sh\n"
+            '[[ $1 == --no-start ]] && echo upgraded > "$FIXTURE/opt/tx3-backup/backup.sh"\n'
+            'cp backup/recovery_envelope.py "$FIXTURE/opt/tx3-backup/recovery_envelope.py"\n'
+            'echo upgraded > "$FIXTURE/opt/tx3-backup/aes_archive.py"\n'
+        ))
+        self.assertEqual(self.install(0).returncode, 0)
+
+        # Simulate an older installation whose suite-components.json matches digests
+        # but is missing newly added/deleted runtime files and drop-ins.
+        (self.root / "usr/local/libexec/tx3-optimization/tx3-radio.sh").unlink()
+        (self.root / "opt/tx3-recovery/recovery/verified-release.sh").unlink()
+        (self.root / "opt/tx3-backup/recovery_envelope.py").unlink()
+        (self.root / "etc/systemd/system/AdGuardHome.service.d/tx3-hardening.conf").unlink()
+        self.write("bundle/control-panel/VERSION", "panel-v1.5.1\n")
+
+        result = self.install(0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.root / "usr/local/libexec/tx3-optimization/tx3-radio.sh").is_file())
+        self.assertTrue((self.root / "opt/tx3-recovery/recovery/verified-release.sh").is_file())
+        self.assertTrue((self.root / "opt/tx3-backup/recovery_envelope.py").is_file())
+        self.assertTrue((self.root / "etc/systemd/system/AdGuardHome.service.d/tx3-hardening.conf").is_file())
+
+    def test_ota_repairs_partial_backup_and_provisions_missing_monitor_config(self):
+        (self.root / "opt/tx3-backup/backup.sh").unlink()
+        (self.root / "opt/tx3-asf-monitor/collector.py").unlink()
+        (self.root / "opt/tx3-asf-monitor").rmdir()
+        (self.root / "etc/tx3-asf-monitor/config.json").unlink()
+        self.write("bundle/backup/install.sh", (
+            "#!/bin/sh\n"
+            'if [ "$1" != --no-start ]; then exit 99; fi\n'
+            'mkdir -p "$FIXTURE/opt/tx3-backup"\n'
+            'echo repaired > "$FIXTURE/opt/tx3-backup/backup.sh"\n'
+            'echo repaired > "$FIXTURE/opt/tx3-backup/aes_archive.py"\n'
+        ))
+        self.write("bundle/monitor/install.sh", (
+            "#!/bin/sh\n"
+            'mkdir -p "$FIXTURE/opt/tx3-asf-monitor"\n'
+            'echo provisioned > "$FIXTURE/opt/tx3-asf-monitor/collector.py"\n'
+        ))
+        result = self.install(0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "opt/tx3-backup/backup.sh").read_text(), "repaired\n")
+        self.assertEqual((self.root / "opt/tx3-asf-monitor/collector.py").read_text(), "provisioned\n")
+        import json
+        cfg = json.loads((self.root / "etc/tx3-asf-monitor/config.json").read_text())
+        self.assertEqual(cfg["url"], "")
+        self.assertEqual(cfg["secret"], "")
+        self.assertTrue(cfg["interface"])

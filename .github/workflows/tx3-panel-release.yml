@@ -76,7 +76,7 @@ jobs:
             tag="$tag-uat"
           elif [[ "$RC" == true ]]; then
             case "$GITHUB_REF_NAME:$tag" in
-              integration/cp-v8-hotfix-02:panel-v1.6.2|task/TX3-PORTABLE-INSTALL-01:panel-v1.6.5) ;;
+              integration/cp-v8-hotfix-02:panel-v1.6.2|task/TX3-PORTABLE-INSTALL-01:panel-v1.6.6) ;;
               *) exit 1 ;;
             esac
             tag="$tag-rc.1"

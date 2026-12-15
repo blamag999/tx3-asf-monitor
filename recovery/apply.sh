@@ -9,7 +9,7 @@ conf=$3
 snapshot=$4
 password_registry=${5:-}
 # Update this pin only when an owner-approved signed bundle is available.
-suite_tag=${TX3_RECOVERY_SUITE_TAG:-panel-v1.6.4}
+suite_tag=${TX3_RECOVERY_SUITE_TAG:-panel-v1.6.5}
 [[ $suite_tag =~ ^panel-v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]
 asf_hash=ef5384a6afa434c008dce9ee11184578b5027879165449e8360d9b09f08448e9
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -142,7 +142,7 @@ systemctl is-active --quiet asf.service
 systemctl is-active --quiet tx3-panel.service
 curl --noproxy '*' -fsS --retry 5 --retry-connrefused --max-time 5 http://127.0.0.1:8780/admin.js >/dev/null
 # Starting the DynamicUser service allows systemd to assign state ownership.
-systemctl start tx3-asf-monitor.service
+systemctl start tx3-asf-monitor.service || echo "Monitor initial run failed; continuing timer enablement" >&2
 python3 "$script_dir/restore-data.py" "$stage" "$asf_user" "$asf_group" --enablement "${enablement_options[@]}"
 if [[ -f /opt/tx3-panel/system_auth.py ]]; then
     printf '%s\n' 'Open Control Panel over HTTPS and sign in with an authorized Armbian account.'

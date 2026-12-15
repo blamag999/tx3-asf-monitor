@@ -136,10 +136,15 @@ def apply_data(stage, user, group, root=Path("/")):
                     continue
                 if name == "etc/tx3-asf-monitor" and path.name == "config.json" and root == Path("/"):
                     config = json.loads(path.read_text())
-                    route = subprocess.run(["ip", "-j", "-4", "route", "get", "1.1.1.1"],
-                                           capture_output=True, text=True)
-                    if route.returncode == 0:
-                        config["interface"] = json.loads(route.stdout)[0]["dev"]
+                    try:
+                        route = subprocess.run(["ip", "-j", "-4", "route", "get", "1.1.1.1"],
+                                               capture_output=True, text=True)
+                        if route.returncode == 0:
+                            dev = json.loads(route.stdout)[0]["dev"]
+                            if isinstance(dev, str) and re.fullmatch(r"[A-Za-z0-9_.-]+", dev):
+                                config["interface"] = dev
+                    except (OSError, ValueError, IndexError, KeyError, TypeError):
+                        pass
                     with tempfile.NamedTemporaryFile(mode="w") as adjusted:
                         json.dump(config, adjusted)
                         adjusted.flush()

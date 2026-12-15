@@ -252,15 +252,19 @@ preflight_checks() {
     if selected panel; then
         local ss_out panel_pid
         panel_pid=$(systemctl show --property=MainPID --value tx3-panel.service)
-        ss_out=$(ss -H -ltnp 2>/dev/null || true)
         for port in 80 443 9443 8780; do
-            if grep -qE ":${port}\b" <<< "$ss_out"; then
-                if grep -E ":${port}\b" <<< "$ss_out" | grep -vF "pid=$panel_pid," >/dev/null; then
+            ss_out=$(ss -H -ltnp "sport = :$port" 2>/dev/null || true)
+            if [[ -n "$ss_out" ]]; then
+                if [[ -z "$panel_pid" || "$panel_pid" == 0 ]] || grep -vF "pid=$panel_pid," <<< "$ss_out" >/dev/null; then
                     echo "Port $port is already bound by another process" >&2
                     exit 1
                 fi
             fi
         done
+    fi
+    if selected monitor && [[ -z "$LAN_IF" && ! -e /etc/tx3-asf-monitor/config.json ]]; then
+        echo "Unable to detect a network interface for monitor" >&2
+        exit 1
     fi
 }
 
@@ -361,6 +365,20 @@ install_service_hardening() {
     systemctl daemon-reload
 }
 
+sync_recovery_tools() {
+    [[ -f "$SCRIPT_DIR/recovery/recover.sh" && ! -L /opt/tx3-recovery ]] || return 0
+    install -d -m 755 /opt/tx3-recovery/{recovery,backup,docs,extensions/home-server,extensions/home-server/AdGuardHome.service.d,armbian/ssh}
+    install -m 644 "$SCRIPT_DIR"/recovery/{recover.sh,inventory.sh,stage.py,apply.sh,restore-data.py,restore-adguard.sh,adguard-vendor.sh,install-adguard.sh,verified-release.sh,install-suite.sh} /opt/tx3-recovery/recovery/
+    install -m 644 "$SCRIPT_DIR"/backup/{registry.json,rclone-recovery.py,aes-install.sh,aes_archive.py,aes-requirements.txt} /opt/tx3-recovery/backup/
+    for bf in "$SCRIPT_DIR"/backup/password_lifecycle.py "$SCRIPT_DIR"/backup/recovery_envelope.py; do
+        if [[ -f "$bf" ]]; then install -m 644 "$bf" /opt/tx3-recovery/backup/; fi
+    done
+    install -m 644 "$SCRIPT_DIR/docs/07-RECOVERY.md" /opt/tx3-recovery/docs/
+    install -m 644 "$SCRIPT_DIR"/extensions/home-server/{firewall.sh,install-lan.sh,stop-lan.sh,notify.py,status.py,lan_tools.py,tx3-adguard-firewall.service,tx3-management-firewall.service} /opt/tx3-recovery/extensions/home-server/
+    install -m 644 "$SCRIPT_DIR"/extensions/home-server/AdGuardHome.service.d/*.conf /opt/tx3-recovery/extensions/home-server/AdGuardHome.service.d/
+    install -m 644 "$SCRIPT_DIR/armbian/ssh/00-tx3-no-x11.conf" /opt/tx3-recovery/armbian/ssh/
+}
+
 write_manifest() {
     local panel_ver="unknown"
     [[ -f "$SCRIPT_DIR/control-panel/VERSION" ]] && panel_ver=$(tr -d '\r\n' < "$SCRIPT_DIR/control-panel/VERSION")
@@ -375,25 +393,55 @@ vendor = {
     "tailscale": ("Tailscale APT repository", None),
     "vnstat": ("Debian APT repository", None),
 }
+order = ["panel", "asf", "monitor", "adguard", "tailscale", "vnstat", "backup", "optimization"]
+requested = [c for c in components.split(",") if c]
+existing_set = set()
+existing_details = {}
+manifest_file = Path(path)
+if mode in ("install", "repair") and manifest_file.is_file() and not manifest_file.is_symlink():
+    try:
+        previous = json.loads(manifest_file.read_text(encoding="utf-8"))
+        if isinstance(previous, dict):
+            existing_set = {c for c in str(previous.get("components", "")).split(",") if c}
+            if isinstance(previous.get("component_details"), dict):
+                existing_details = previous["component_details"]
+    except (OSError, ValueError, TypeError):
+        pass
+merged_list = [c for c in order if c in (existing_set | set(requested))]
+merged_components = ",".join(merged_list)
 states = dict(line.strip().split(maxsplit=1) for line in health.splitlines() if line.startswith("  "))
 runtime = {}
-for component in components.split(","):
+for component in merged_list:
+    if component not in requested:
+        prior = existing_details.get(component)
+        if isinstance(prior, dict):
+            runtime[component] = prior
+            continue
     source, version = vendor.get(component, ("TX3 unified suite", ver))
     if component in ("tailscale", "vnstat") and checkpoint == "complete":
-        package = subprocess.run(["dpkg-query", "-W", "-f=${Version}", component],
-                                 capture_output=True, text=True)
-        version = package.stdout if package.returncode == 0 else None
+        try:
+            package = subprocess.run(["dpkg-query", "-W", "-f=${Version}", component],
+                                     capture_output=True, text=True)
+            version = package.stdout if package.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError):
+            version = None
     if component == "asf" and Path("/opt/asf/ArchiSteamFarm").is_file():
         version = None  # Existing deployments may carry their own vendor build.
     if component == "adguard" and checkpoint == "complete":
-        vendor_version = subprocess.run(["/opt/AdGuardHome/AdGuardHome", "--version"],
-                                        capture_output=True, text=True)
-        version = vendor_version.stdout.strip() if vendor_version.returncode == 0 else None
+        if Path("/opt/AdGuardHome/AdGuardHome").is_file():
+            try:
+                vendor_version = subprocess.run(["/opt/AdGuardHome/AdGuardHome", "--version"],
+                                                capture_output=True, text=True)
+                version = vendor_version.stdout.strip() if vendor_version.returncode == 0 else None
+            except (OSError, subprocess.SubprocessError):
+                version = None
+        else:
+            version = None
     runtime[component] = {"source": source, "version": version, "status": states.get(component, "Pending")}
 
 data = {
     "schema": 2,
-    "components": components,
+    "components": merged_components,
     "component_details": runtime,
     "checkpoint": checkpoint,
     "panel_version": ver,
@@ -411,7 +459,11 @@ PY
 
 if (( ! SELECTION_EXPLICIT )) && [[ -r $MANIFEST_PATH ]] &&
     [[ $MODE == health-check || $MODE == repair || $RESUME == 1 && $MODE == install ]]; then
-    COMPONENTS=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("components", sys.argv[2]))' "$MANIFEST_PATH" "$COMPONENTS")
+    COMPONENTS=$(python3 -c 'import json,sys
+try:
+    print(json.load(open(sys.argv[1])).get("components", sys.argv[2]))
+except Exception:
+    print(sys.argv[2])' "$MANIFEST_PATH" "$COMPONENTS")
 fi
 [[ $COMPONENTS =~ ^(panel|asf|monitor|adguard|tailscale|vnstat|backup|optimization)(,(panel|asf|monitor|adguard|tailscale|vnstat|backup|optimization))*$ ]] || {
     echo "Invalid component selection" >&2
@@ -426,6 +478,9 @@ fi
 detect_user
 detect_network
 LAN_IF=$(ip -4 route get "${ROUTER_IP:-1.1.1.1}" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}' || true)
+if [[ -z "$LAN_IF" ]] && command -v ip >/dev/null 2>&1; then
+    LAN_IF=$(ip -o link show up 2>/dev/null | awk -F': ' '$2 != "lo" && $2 != "tailscale0" {sub(/@.*/, "", $2); print $2; exit}' || true)
+fi
 
 
 if (( DRY_RUN )); then
@@ -469,7 +524,7 @@ if [[ "$MODE" == uninstall ]]; then
     if [[ -f /opt/tx3-panel/install.sh ]]; then
         bash /opt/tx3-panel/install.sh uninstall --confirm
     fi
-    for unit in tx3-asf-monitor.timer tx3-backup.timer tx3-backup-queue.timer; do
+    for unit in tx3-panel-helper.socket tx3-maintenance.timer tx3-asf-monitor.timer tx3-backup.timer tx3-backup-queue.timer; do
         if [[ -f /etc/systemd/system/$unit ]]; then systemctl disable --now "$unit"; fi
     done
     rm -f -- /etc/systemd/system/tx3-maintenance.{service,timer} \
@@ -552,16 +607,20 @@ if selected panel; then
     fi
 fi
 if selected optimization; then
+    write_manifest optimization
     install -d -m 755 /usr/local/libexec/tx3-optimization
     install -m 755 "$SCRIPT_DIR"/optimization/{tx3-cpufreq.sh,tx3-journal-persistent.sh,tx3-journal-nocow.sh,tx3-radio.sh} /usr/local/libexec/tx3-optimization/
 fi
 if (( WITH_HOME_TOOLS )); then
     install -D -m 755 "$SCRIPT_DIR/extensions/home-server/lan_tools.py" /opt/tx3-home-server/lan_tools.py
 fi
+if selected panel || selected backup; then
+    sync_recovery_tools
+fi
 
 install_service_hardening
 if selected asf; then systemctl enable --now asf.service; fi
-if selected monitor; then systemctl start tx3-asf-monitor.service; fi
+if selected monitor; then systemctl start tx3-asf-monitor.service || echo "Monitor initial run failed; see health-check output" >&2; fi
 health_rc=0
 health_output=$(health_check) || health_rc=$?
 printf '%s\n' "$health_output"

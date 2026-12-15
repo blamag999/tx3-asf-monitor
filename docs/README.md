@@ -2,7 +2,7 @@
 
 | Nhiệm vụ | Hướng dẫn |
 |---|---|
-| Cài máy mới hoặc cập nhật OTA | [Cài đặt và cập nhật](CENTRALIZED-UPDATE.md) |
+| Cài máy mới hoặc cập nhật OTA | [Cài mới](PORTABLE-INSTALL.md), [Cập nhật, sửa và rollback](CENTRALIZED-UPDATE.md) |
 | Truy cập | [SSH](../armbian/SSH.md), [Tailscale](../tailscale/README.md), [Control Panel](../control-panel/README.md) |
 | Lịch gửi số liệu và dashboard | [Monitor](../monitor/README.md), [Personal Hub](../dashboard/README.md), [AdGuard trên Hub](ADGUARD-HUB.md) |
 | Sao lưu và phục hồi | [Backup](../backup/README.md), [Recovery](07-RECOVERY.md) |
