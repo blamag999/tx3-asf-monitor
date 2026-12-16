@@ -35,3 +35,58 @@ sudo journalctl -u tx3-panel.service -n 30 --no-pager
 ```
 
 [Cài đặt, OTA và rollback](../docs/CENTRALIZED-UPDATE.md) · [Sao lưu](../backup/README.md)
+
+## Điều khiển OMV NAS (192.168.31.159)
+
+Thẻ OMV NAS trên Tổng quan kiểm tra kết nối TCP 22/443/80 (không kết nối được
+không đồng nghĩa chắc chắn máy đã tắt). WOL qua LAN từ TX3; shutdown thông qua
+SSH và tài khoản chỉ được phép chạy lệnh tắt NAS. Mọi thao tác ghi nhật ký
+Control Panel; mở web OMV từ LAN hoặc dùng IP Tailscale của NAS khi ở xa.
+Không tự bật AutoShutdown: kiểm thử WOL từ S5 và NFS/game trước.
+
+### Chuẩn bị TX3 (root)
+
+Xác nhận IP/mạng TX3 và NAS là 192.168.31.0/24; bật WOL trong BIOS/OMV.
+Lấy MAC từ card Ethernet của NAS bằng `ip -br link`. Cấu hình trên TX3:
+
+```bash
+install -d -m 755 /etc/tx3-nas
+printf '%s\n' 'THAY_MAC_ETHERNET_NAS' > /etc/tx3-nas/mac
+chmod 644 /etc/tx3-nas/mac
+# Chỉ tạo khóa nếu chưa có; không ghi đè khóa đã đăng ký.
+sudo -u tx3-panel ssh-keygen -t ed25519 -N '' -f /var/lib/tx3-panel/nas_ed25519
+cat /var/lib/tx3-panel/nas_ed25519.pub
+```
+
+### Chuẩn bị NAS (root)
+
+Tạo tài khoản riêng `nas-control` (không cấp nhóm quản trị); xác minh
+`command -v sudo systemctl`, tạo bằng `useradd -m -s /bin/sh nas-control` nếu
+chưa tồn tại, và cài sudo nếu chưa có. Tạo file sudoers tạm rồi kiểm tra
+`visudo -cf` trước khi đặt tại `/etc/sudoers.d/tx3-nas` (mode 0440):
+
+```text
+nas-control ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff --no-block
+```
+
+Cài khóa công khai của TX3 vào `/home/nas-control/.ssh/authorized_keys`.
+Dùng thư mục mode 0700 và file mode 0600, thuộc nas-control. Mỗi dòng phải
+có dạng (thay IP TX3 nếu thực tế khác và thay khóa bằng khóa vừa tạo):
+
+```text
+from="192.168.31.11",restrict,command="/usr/bin/sudo -n /usr/bin/systemctl poweroff --no-block" ssh-ed25519 AAAA... tx3-panel
+```
+
+Không thêm quyền root SSH hoặc khóa không giới hạn. Lấy **host public key**
+trực tiếp từ NAS qua phiên SSH đã xác minh hoặc console:
+`cat /etc/ssh/ssh_host_ed25519_key.pub`. Tạo file
+`/etc/tx3-nas/known_hosts` trên TX3 (root sở hữu, 0644), nội dung một dòng
+`192.168.31.159 ssh-ed25519 AAAA...` với key thực tế; không tự chấp nhận
+host key chưa kiểm chứng. Nếu đổi máy NAS phải xác minh và thay host key.
+
+Lưu ý: khóa SSH này chỉ dùng để tắt NAS; **không dùng ssh thử đăng nhập**
+với khóa này vì forced command sẽ tắt máy. Chưa thử shutdown cho tới khi
+WOL đã được kiểm tra và không có game/phim/truyền file/backup đang hoạt động.
+Sau lệnh, trạng thái kết nối được kiểm tra lại, không coi việc gửi lệnh
+là bằng chứng máy đã tắt. Các file cấu hình/khóa ngoài thư mục app cần
+được sao lưu và cấp lại riêng khi khôi phục TX3; không đưa khóa vào Git.

@@ -6,6 +6,7 @@ import re
 import secrets
 import selectors
 import socket
+import subprocess
 import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +22,7 @@ from adguard import fetch_summary as adguard_summary
 from admin import ARCHIVE, dashboard_activity, inventory, validate
 import cmdlog
 import home_server
+import nas
 import maintenance as maint
 from resources import Resources
 from system_auth import USERNAME
@@ -328,6 +330,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"csrf": csrf, "username": username})
         if not account_request(self.server.panel.helper_path, "pam-authorize", username):
             return self.reject(403)
+        if self.path == "/api/nas":
+            return self.reply(200, nas.status())
         if self.path in ("/api/updates", "/api/updates/local"):
             return self.reply(200, update_info(check_github=self.path == "/api/updates"))
         if self.path == "/api/admin":
@@ -397,6 +401,30 @@ class Handler(BaseHTTPRequestHandler):
             del self.server.panel.sessions[token]
             logging.info("session ended")
             return self.reply(200, {}, self.cookie("", 0))
+        if self.path == "/api/nas":
+            username = self.server.panel.sessions[token][3]
+            if not account_request(self.server.panel.helper_path, "pam-authorize", username):
+                return self.reject(403)
+            try:
+                data = self.body()
+            except (ValueError, TypeError, TimeoutError):
+                return self.reject(400)
+            if data not in ({"action": "wake", "confirmed": True},
+                            {"action": "shutdown", "confirmed": True}) or data.get("confirmed") is not True:
+                return self.reject(400)
+            action = data["action"]
+            try:
+                (nas.wake if action == "wake" else nas.shutdown)()
+                success = True
+            except (OSError, ValueError, subprocess.SubprocessError):
+                success = False
+            try:
+                cmdlog.record("nas-" + action, "NAS " + action,
+                              "succeeded" if success else "failed",
+                              exit_code=0 if success else 1)
+            except OSError:
+                logging.warning("NAS command log write failed")
+            return self.reply(200 if success else 502, {"accepted": success})
         if self.path != "/api/jobs":
             return self.reject(404)
         try:

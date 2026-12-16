@@ -169,6 +169,18 @@
           <div class="row"><span>DNS</span><strong id="cr8806-dns">—</strong></div>
         </div>
       </article>
+      <article class="card" id="nas-card">
+        <div class="adguard-head">
+          <div class="actions"><h2>OMV NAS</h2><span id="nas-state" class="badge neutral">—</span></div>
+          <a href="http://192.168.31.159" target="_blank" rel="noopener noreferrer" data-text="openWebUi">Web UI</a>
+        </div>
+        <div class="row"><span>IP LAN</span><strong>192.168.31.159</strong></div>
+        <div class="actions">
+          <button id="nas-wake" type="button" data-text="nasWake" disabled>Bật NAS</button>
+          <button id="nas-off" type="button" data-text="nasOff" disabled>Tắt NAS</button>
+        </div>
+        <p id="nas-note" class="muted" role="status"></p>
+      </article>
       <article class="card tailscale-card">
         <div class="adguard-head">
           <div class="actions"><h2>Tailscale</h2><span id="tailscale-status" class="badge neutral">—</span></div>
