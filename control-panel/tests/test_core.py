@@ -138,6 +138,7 @@ class CoreTest(unittest.TestCase):
         auth = self.login()
         with patch("server.helper_request", side_effect=PermissionError("internal secret")), \
              patch("server.adguard_summary", side_effect=OSError("internal secret")), \
+             patch("panel_modules.available", return_value={"router", "nas", "tailscale", "adguard"}), \
              patch("home_server.collect_tailscale", return_value={"state": "online"}), \
              self.assertLogs(level="WARNING") as logs:
             code, metrics, _ = self.request("GET", "/api/resources", **auth)
