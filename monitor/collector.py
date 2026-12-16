@@ -2,11 +2,15 @@
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import os
 from pathlib import Path
 import re
+import shutil
+import socket
+import subprocess
 import sys
 import time
 import urllib.request
@@ -85,35 +89,82 @@ def repair_pending_adguard(sample):
             del values[key]
 
 
+def _valid_local_ipv4(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        address = ipaddress.IPv4Address(value)
+    except ValueError:
+        return None
+    if address.is_unspecified or address.is_multicast or address.is_link_local:
+        return None
+    if not (address.is_loopback or address.is_private):
+        return None
+    return str(address)
+
+
+def dns_targets(cfg):
+    configured = cfg.get('dns_host')
+    if configured:
+        address = _valid_local_ipv4(configured)
+        return [address] if address else []
+    targets = []
+    ip_cmd = shutil.which('ip') or '/usr/sbin/ip'
+    try:
+        output = subprocess.check_output(
+            [ip_cmd, '-j', '-4', 'addr', 'show', 'dev', cfg['interface']],
+            stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True, timeout=2,
+        )
+        for device in json.loads(output):
+            for item in device.get('addr_info', []):
+                if item.get('scope') == 'global':
+                    address = _valid_local_ipv4(item.get('local'))
+                    if address and address not in targets:
+                        targets.append(address)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        pass
+    if '127.0.0.1' not in targets:
+        targets.append('127.0.0.1')
+    return targets
+
 
 def main():
     os.umask(0o077)
     cfg = json.loads(CONFIG.read_text())
-    if not (re.fullmatch(r'https://script\.google\.com/macros/s/[\w-]+/exec', cfg['url'])
-            and re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,31}', cfg['device'])
-            and re.fullmatch(r'[A-Za-z0-9_.-]+', cfg['interface'])
-            and re.fullmatch(r'[0-9a-f]{64}', cfg['secret'])):
+    telemetry = bool(cfg["url"] or cfg["secret"])
+    dns_host = cfg.get("dns_host")
+    if (not re.fullmatch(r'[A-Za-z0-9_.-]+', cfg["interface"])
+            or (dns_host is not None and dns_host != "" and not _valid_local_ipv4(dns_host))
+            or (telemetry and not (
+                re.fullmatch(r'https://script\.google\.com/macros/s/[\w-]+/exec', cfg["url"])
+                and re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,31}', cfg["device"])
+                and re.fullmatch(r'[0-9a-f]{64}', cfg["secret"])))):
         sys.exit('Kiểm tra cấu hình monitor.')
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     now = int(time.time())
     values, counters = metrics.collect(state.get('counters', {}), cfg['interface'])
     # Optional local AdGuard DNS TCP endpoint; no credentials or web dependency.
-    import socket
-    try:
-        with socket.create_connection(('192.168.31.11', 53), timeout=1):
-            values['dnsAvailable'] = 1
-    except OSError:
-        values['dnsAvailable'] = 0
+    values['dnsAvailable'] = 0
+    for host in dns_targets(cfg):
+        try:
+            with socket.create_connection((host, 53), timeout=1):
+                values['dnsAvailable'] = 1
+                break
+        except OSError:
+            continue
     # Opt-in only; a failed optional probe never blocks core telemetry.
     if cfg.get('adguard_enabled') is True or Path('/etc/systemd/system/tx3-asf-monitor.service.d/adguard.conf').is_file():
         values.update(adguard_metrics())
     sample = dict(device=cfg['device'], id=uuid.uuid4().hex, at=now, metrics=values,
                   asf=asf.collect(cfg.get('ipc_password')))
+    if not telemetry:
+        persist({**state, "counters": counters, "latest": sample})
+        return
     pending = [p for p in state.get('pending', []) if now - p['at'] < 86400]
     for item in pending:
         repair_pending_adguard(item)
     pending.append(sample)
-    state = dict(counters=counters, pending=pending[-288:])
+    state = dict(counters=counters, pending=pending[-288:], latest=sample)
     persist(state)
     for item in state['pending'][:12]:
         body = envelope(item, cfg['secret'], int(time.time()))

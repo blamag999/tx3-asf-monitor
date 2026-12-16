@@ -125,13 +125,42 @@ except (OSError, ValueError, KeyError, TypeError):
 if not isinstance(previous, dict):
     previous = {}
 required_runtime = {
-    "monitor": "/opt/tx3-asf-monitor/collector.py",
-    "backup": "/opt/tx3-backup/aes_archive.py",
-    "recovery": "/opt/tx3-recovery/recovery/install-suite.sh",
+    "monitor": [
+        ("monitor/collector.py", "/opt/tx3-asf-monitor/collector.py"),
+        ("monitor/asf.py", "/opt/tx3-asf-monitor/asf.py"),
+        ("monitor/metrics.py", "/opt/tx3-asf-monitor/metrics.py"),
+    ],
+    "backup": [
+        ("backup/backup.sh", "/opt/tx3-backup/backup.sh"),
+        ("backup/aes_archive.py", "/opt/tx3-backup/aes_archive.py"),
+        ("backup/password_lifecycle.py", "/opt/tx3-backup/password_lifecycle.py"),
+        ("backup/recovery_envelope.py", "/opt/tx3-backup/recovery_envelope.py"),
+    ],
+    "recovery": [
+        ("recovery/install-suite.sh", "/opt/tx3-recovery/recovery/install-suite.sh"),
+        ("recovery/verified-release.sh", "/opt/tx3-recovery/recovery/verified-release.sh"),
+        ("recovery/install-adguard.sh", "/opt/tx3-recovery/recovery/install-adguard.sh"),
+        ("recovery/adguard-vendor.sh", "/opt/tx3-recovery/recovery/adguard-vendor.sh"),
+    ],
+    "optimization": [
+        ("optimization/tx3-cpufreq.sh", "/usr/local/libexec/tx3-optimization/tx3-cpufreq.sh"),
+        ("optimization/tx3-journal-persistent.sh", "/usr/local/libexec/tx3-optimization/tx3-journal-persistent.sh"),
+        ("optimization/tx3-journal-nocow.sh", "/usr/local/libexec/tx3-optimization/tx3-journal-nocow.sh"),
+        ("optimization/tx3-radio.sh", "/usr/local/libexec/tx3-optimization/tx3-radio.sh"),
+    ],
 }
-for group, path in required_runtime.items():
-    if not Path(path).is_file():
+for group, pairs in required_runtime.items():
+    if any((root / src).is_file() and not Path(dst).is_file() for src, dst in pairs):
         previous.pop(group, None)
+if (
+    (Path("/opt/asf/ArchiSteamFarm").is_file()
+     and (root / "asf/systemd/asf.service.d/tx3-hardening.conf").is_file()
+     and not Path("/etc/systemd/system/asf.service.d/tx3-hardening.conf").is_file())
+    or (Path("/opt/AdGuardHome/AdGuardHome").is_file()
+        and (root / "extensions/home-server/AdGuardHome.service.d/tx3-hardening.conf").is_file()
+        and not Path("/etc/systemd/system/AdGuardHome.service.d/tx3-hardening.conf").is_file())
+):
+    previous.pop("network", None)
 (snapshot / "groups").write_text("".join(name + "\n" for name in digests if previous.get(name) != digests[name]))
 (snapshot / "next-components.json").write_text(json.dumps({
     "schema": 1, "version": Path("control-panel/VERSION").read_text().strip(), "components": digests,
@@ -166,7 +195,6 @@ for group in "${groups[@]}"; do
 done
 if [[ -n $restore ]]; then cp -- "$restore/groups" "$old/groups"; fi
 units=("${timers[@]}" "${panel_units[@]}")
-[[ -f /etc/tx3-asf-monitor/config.json && -d /opt/tx3-asf-monitor ]]
 for path in "${paths[@]}"; do
     [[ ! -L $path ]] || { echo "Managed path is a symlink: $path" >&2; exit 1; }
 done
@@ -272,19 +300,34 @@ fi
 # Back up the affected files before replacing any component.
 rollback_armed=1
 if [[ ${changed[backup]+present} ]]; then
-    if [[ -f /opt/tx3-backup/backup.sh ]]; then
+    if [[ -d /opt/tx3-backup ]]; then
         bash backup/install.sh --no-start
     else
         bash backup/install.sh --fresh --no-start
     fi
 fi
 if [[ ${changed[monitor]+present} ]]; then
-    systemctl stop tx3-asf-monitor.timer tx3-asf-monitor.service
+    for unit in tx3-asf-monitor.timer tx3-asf-monitor.service; do
+        if systemctl is-active --quiet "$unit"; then systemctl stop "$unit"; fi
+    done
+    if [[ ! -e /etc/tx3-asf-monitor/config.json && ! -L /etc/tx3-asf-monitor/config.json ]]; then
+        install -d -m 700 /etc/tx3-asf-monitor
+        lan_if=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}' || true)
+        if [[ -z $lan_if ]] && command -v ip >/dev/null 2>&1; then
+            lan_if=$(ip -o link show up 2>/dev/null | awk -F': ' '$2 != "lo" && $2 != "tailscale0" {sub(/@.*/, "", $2); print $2; exit}' || true)
+        fi
+        python3 - "$(hostname -s 2>/dev/null || echo tx3)" "${lan_if:-eth0}" > /etc/tx3-asf-monitor/config.json <<'PYCONFIG'
+import json
+import sys
+print(json.dumps(dict(device=sys.argv[1], interface=sys.argv[2], url="", secret="", ipc_password="")))
+PYCONFIG
+        chmod 600 /etc/tx3-asf-monitor/config.json
+    fi
     bash monitor/install.sh --no-start
 fi
 if [[ ${changed[recovery]+present} ]]; then
     install -d -m 755 /opt/tx3-recovery/{recovery,backup,docs,extensions/home-server,armbian/ssh}
-    install -m 644 recovery/{recover.sh,inventory.sh,stage.py,apply.sh,restore-data.py,restore-adguard.sh,install-suite.sh} /opt/tx3-recovery/recovery/
+    install -m 644 recovery/{recover.sh,inventory.sh,stage.py,apply.sh,restore-data.py,restore-adguard.sh,adguard-vendor.sh,install-adguard.sh,verified-release.sh,install-suite.sh} /opt/tx3-recovery/recovery/
     install -m 644 backup/{registry.json,rclone-recovery.py,aes-install.sh,aes_archive.py,aes-requirements.txt} /opt/tx3-recovery/backup/
     for bf in backup/password_lifecycle.py backup/recovery_envelope.py; do
         if [[ -f "$bf" ]]; then install -m 644 "$bf" /opt/tx3-recovery/backup/; fi

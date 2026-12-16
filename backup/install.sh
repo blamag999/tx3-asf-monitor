@@ -29,7 +29,7 @@ if [[ -z ${TX3_BACKUP_PYTHON:-} ]]; then
 fi
 aes_python=${TX3_BACKUP_PYTHON:-$(bash aes-install.sh --path)}
 "$aes_python" -I -c 'import pyzipper'
-if (( ! fresh )); then
+if (( ! fresh )) && systemctl is-enabled --quiet tx3-backup.timer; then
     conf=${TX3_RCLONE_CONF:-/etc/tx3-backup/rclone.conf}
     [[ -f $conf && ! -L $conf && -O $conf && $(stat -c '%a' "$conf") == 600 ]] ||
         { echo "Migrate rclone to a root-owned mode 600 configuration before upgrading backup" >&2; exit 1; }
@@ -66,12 +66,14 @@ if (( fresh )); then
 fi
 
 # An upgrade preserves the existing timer enablement.
-[[ $(systemctl is-enabled tx3-backup.timer) == enabled ]]
-[[ $(systemctl show -p ActiveState --value tx3-backup.timer) == active ]]
-[[ $(systemctl show -p ActiveState --value tx3-backup.service) =~ ^(inactive|failed)$ ]]
+backup_was_active=0
+if [[ $(systemctl show -p ActiveState --value tx3-backup.timer) == active ]]; then backup_was_active=1; fi
+[[ $(systemctl show -p ActiveState --value tx3-backup.service) =~ ^(inactive|failed|)$ ]]
+mkdir -p /var/backups
 old=$(mktemp -d /var/backups/tx3-v1-config.XXXXXX)
-cp -a /opt/tx3-backup/backup.sh "$old/backup.sh"
-cp -a /etc/systemd/system/tx3-backup.{service,timer} "$old/"
+for path in /opt/tx3-backup/backup.sh /etc/systemd/system/tx3-backup.{service,timer}; do
+    if [[ -f $path ]]; then cp -a "$path" "$old/"; fi
+done
 if [[ -e /opt/tx3-backup/registry.json ]]; then
     cp -a /opt/tx3-backup/registry.json "$old/"
 fi
@@ -115,8 +117,13 @@ rollback() {
             systemctl stop tx3-backup.service || failed=1
         fi
         if (( ! failed )); then
-            cp -a --remove-destination "$old/backup.sh" /opt/tx3-backup/backup.sh || failed=1
-            cp -a --remove-destination "$old"/tx3-backup.{service,timer} /etc/systemd/system/ || failed=1
+            for path in /opt/tx3-backup/backup.sh /etc/systemd/system/tx3-backup.{service,timer}; do
+                if [[ -f $old/${path##*/} ]]; then
+                    cp -a --remove-destination "$old/${path##*/}" "$path" || failed=1
+                else
+                    rm -f -- "$path" || failed=1
+                fi
+            done
             if [[ -e "$old/registry.json" ]]; then
                 cp -a --remove-destination "$old/registry.json" /opt/tx3-backup/registry.json || failed=1
             else
@@ -133,7 +140,7 @@ rollback() {
         fi
     fi
     flock -u 9 || failed=1
-    if (( ! failed )); then
+    if (( backup_was_active && ! failed )); then
         systemctl start tx3-backup.timer && systemctl is-active --quiet tx3-backup.timer || failed=1
     fi
     if (( queue_was_active && ! failed )); then
@@ -151,18 +158,20 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 if (( queue_was_active )); then systemctl stop tx3-backup-queue.timer; fi
-systemctl stop tx3-backup.timer
-[[ $(systemctl show -p ActiveState --value tx3-backup.service) =~ ^(inactive|failed)$ ]]
+if (( backup_was_active )); then systemctl stop tx3-backup.timer; fi
+[[ $(systemctl show -p ActiveState --value tx3-backup.service) =~ ^(inactive|failed|)$ ]]
 replaced=1
 install -m 644 registry.json rclone-recovery.py aes_archive.py password_lifecycle.py recovery_envelope.py /opt/tx3-backup/
 install -m 700 backup.sh /opt/tx3-backup/backup.sh
 install -m 644 systemd/tx3-backup.{service,timer} "${queue_units[@]/#/systemd/}" /etc/systemd/system/
 systemctl daemon-reload
 if (( ! no_start )); then
-    starting=1
-    systemctl start tx3-backup.timer
-    systemctl is-active --quiet tx3-backup.timer
-    if (( ! queue_was_installed )); then
+    if (( backup_was_active )); then
+        starting=1
+        systemctl start tx3-backup.timer
+        systemctl is-active --quiet tx3-backup.timer
+    fi
+    if (( backup_was_active && ! queue_was_installed )); then
         queue_starting=1
         systemctl enable --now tx3-backup-queue.timer
     elif (( queue_was_active )); then

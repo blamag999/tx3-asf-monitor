@@ -7,7 +7,9 @@ import stat
 import sys
 import tarfile
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 import zipfile
 
 RECOVERY_DIR = Path(__file__).resolve().parents[1]
@@ -168,6 +170,38 @@ class StageAndRestoreTest(unittest.TestCase):
         p5, d5 = self._build_zip("badinv.zip", corrupt_inventory=True)
         with self.assertRaisesRegex(ValueError, "Inventory SHA-256 mismatch"):
             stage.stage(p5, d5, None)
+
+    def test_apply_monitor_config_handles_valid_and_failing_ip_route(self):
+        staged = self.root / "staged-monitor"
+        cfg_file = staged / "etc/tx3-asf-monitor/config.json"
+        cfg_file.parent.mkdir(parents=True)
+        cfg_file.write_text(json.dumps({"device": "tx3", "interface": "eth0"}), encoding="utf-8")
+
+        captured = {}
+
+        def fake_put(source, target, mode, uid=0, gid=0, root=Path("/")):
+            captured["target"] = target
+            captured["data"] = json.loads(Path(source).read_text(encoding="utf-8"))
+
+        with patch.object(restore_data, "ensure_directory"), \
+                patch.object(Path, "chmod"), \
+                patch.object(restore_data, "put", side_effect=fake_put):
+            with patch.object(
+                restore_data.subprocess,
+                "run",
+                return_value=SimpleNamespace(returncode=0, stdout='[{"dev":"end0"}]'),
+            ):
+                restore_data.apply_data(staged, "asf", "asf", root=Path("/"))
+            self.assertEqual(captured["data"]["interface"], "end0")
+
+            for bad_result in (
+                SimpleNamespace(returncode=1, stdout=""),
+                SimpleNamespace(returncode=0, stdout="not-json"),
+                SimpleNamespace(returncode=0, stdout='[{"dev":"bad;if"}]'),
+            ):
+                with patch.object(restore_data.subprocess, "run", return_value=bad_result):
+                    restore_data.apply_data(staged, "asf", "asf", root=Path("/"))
+                self.assertEqual(captured["data"]["interface"], "eth0")
 
 
 if __name__ == "__main__":

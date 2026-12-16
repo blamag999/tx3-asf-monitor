@@ -136,7 +136,7 @@
   },
   "reauth_required": [
     "Tailscale identity (/var/lib/tailscale)",
-    "Panel passphrase (/etc/tx3-panel/panel-password) and LAN CA (/etc/tx3-panel-lan/ca.key)",
+    "Armbian PAM credentials, legacy Panel credential files, and LAN CA private key",
     "Google Drive rclone.conf",
     "Steam Guard (if prompted on new machine)"
   ],
