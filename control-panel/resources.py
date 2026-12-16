@@ -95,20 +95,24 @@ def addresses():
 
 
 def unit_states():
+    import panel_modules as modules
+    units = tuple(u for u in (*UNITS, "vnstat.service") if modules.enabled(modules.UNITS[u]))
+    if not units:
+        return {}
     try:
         result = subprocess.run(
-            ["/usr/bin/systemctl", "show", "--no-pager", "-p", "Id", "-p", "ActiveState", *UNITS],
+            ["/usr/bin/systemctl", "show", "--no-pager", "-p", "Id", "-p", "ActiveState", *units],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True, timeout=2,
         )
         states = {}
         for entry in result.stdout.split("\n\n"):
             fields = dict(line.split("=", 1) for line in entry.splitlines() if "=" in line)
-            if fields.get("Id") in UNITS:
+            if fields.get("Id") in units:
                 states[fields["Id"]] = fields.get("ActiveState")
     except (OSError, subprocess.SubprocessError):
         states = {}
-    return {unit: states.get(unit) for unit in UNITS}
+    return {unit: states.get(unit) for unit in units}
 
 
 class Resources:

@@ -35,6 +35,9 @@ control-panel/home_server.py
 control-panel/install.sh
 control-panel/maintenance.py
 control-panel/nas.py
+control-panel/panel_modules.py
+control-panel/static/modules.js
+control-panel/tests/test_modules.py
 control-panel/optimization_ops.py
 control-panel/resources.py
 control-panel/server.py

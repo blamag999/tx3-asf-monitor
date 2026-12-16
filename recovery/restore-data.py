@@ -26,6 +26,7 @@ DATA = {
 }
 SINGLE_FILES = {
     "var/lib/tx3-panel-update/status.json": 0o644,
+    "var/lib/tx3-panel/modules.json": 0o600,
     "etc/tx3-backup/baseline.env": 0o600,
     "etc/tx3-backup/encryption.json": 0o600,
     "etc/tx3-backup/recovery-key.meta.json": 0o600,
@@ -155,7 +156,16 @@ def apply_data(stage, user, group, root=Path("/")):
     for rel, mode in SINGLE_FILES.items():
         src = stage / rel
         if src.is_file() and not src.is_symlink():
-            put(src, root / rel, mode, 0, 0, root=root)
+            if rel == "var/lib/tx3-panel/modules.json":
+                if src.stat().st_size > 65536:
+                    raise ValueError("Oversized module preferences")
+                config = json.loads(src.read_text())
+                if not isinstance(config, dict) or config.get("schema") != 1:
+                    raise ValueError("Unsupported module preferences")
+                put(src, root / rel, mode, _resolve_uid("tx3-panel", 0),
+                    _resolve_gid("tx3-panel", 0), root=root)
+            else:
+                put(src, root / rel, mode, 0, 0, root=root)
 
 
 def validate_data(stage):

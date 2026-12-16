@@ -47,6 +47,7 @@
         "etc/tx3-panel-adguard",
         "etc/tx3-panel-release.pub",
         "var/lib/tx3-panel-update/status.json",
+        "var/lib/tx3-panel/modules.json",
         "etc/systemd/system/tx3-panel.service",
         "etc/systemd/system/tx3-panel-helper.socket",
         "etc/systemd/system/tx3-panel-helper@.service",

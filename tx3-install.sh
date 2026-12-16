@@ -20,6 +20,10 @@ case "$MODE" in
         ;;
 esac
 
+SETUP_NAS=
+SETUP_MAC=
+SETUP_PREFIX=24
+SETUP_ROUTER=
 TARGET_USER=
 LAN_IF=
 COMPONENTS=panel,asf,monitor,adguard,tailscale,vnstat,backup,optimization
@@ -78,6 +82,23 @@ while (( $# )); do
             SELECTION_EXPLICIT=1
             read -r -p "Components [$COMPONENTS]: " answer
             COMPONENTS=${answer:-$COMPONENTS}
+            if [[ $MODE == install && ! -e $MANIFEST_DIR/modules.json && ,$COMPONENTS, == *,panel,* ]]; then
+                read -r -p "NAS IPv4 (optional, Enter to skip): " SETUP_NAS
+                if [[ -n $SETUP_NAS ]]; then
+                    read -r -p "NAS subnet prefix [24]: " prefix
+                    SETUP_PREFIX=${prefix:-24}
+                    read -r -p "NAS Ethernet MAC for WOL (optional): " SETUP_MAC
+                fi
+                read -r -p "Router IPv4 (Enter for automatic): " SETUP_ROUTER
+                python3 -I -B - "$SCRIPT_DIR/control-panel" "$SETUP_NAS" "$SETUP_MAC" "$SETUP_PREFIX" "$SETUP_ROUTER" <<'CHECK'
+import sys
+sys.path.insert(0, sys.argv[1])
+import panel_modules as m
+cfg = dict(schema=1, complete=False, modes=dict.fromkeys(m.IDS, "off"), network=m.DEFAULTS.copy())
+cfg["network"].update(ip=sys.argv[2] or m.DEFAULTS["ip"], mac=sys.argv[3], prefix=int(sys.argv[4]), router=sys.argv[5])
+m.validate(cfg)
+CHECK
+            fi
             shift ;;
         --local|--remote|--password-file|--recovery-key)
             RESTORE_ARGS+=("$1" "${2:?Missing recovery option value}"); shift 2 ;;
@@ -597,6 +618,10 @@ fi
 if selected panel; then
     write_manifest panel
     bash "$SCRIPT_DIR/control-panel/install.sh" install
+    if [[ $MODE == install && ( -n $SETUP_NAS || -n $SETUP_ROUTER ) ]]; then
+        runuser -u tx3-panel -- /usr/bin/python3 -I -B /opt/tx3-panel/panel_modules.py \
+            "$SETUP_NAS" "$SETUP_MAC" "$SETUP_PREFIX" "$SETUP_ROUTER"
+    fi
     if [[ -n ${TX3_VERIFIED_RELEASE_KEY:-} ]]; then
         fingerprint=$(openssl pkey -pubin -in "$TX3_VERIFIED_RELEASE_KEY" -outform DER | sha256sum)
         [[ ${fingerprint%% *} == daf23a3e71c7b7d344b3980a35e09c015eb5548a940201e598bd9c3853dc98fb ]]

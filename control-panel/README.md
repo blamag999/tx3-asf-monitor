@@ -11,13 +11,14 @@
   ```
   Cài CA công khai `/etc/tx3-panel-lan/ca.crt` trên máy truy cập và mở địa chỉ HTTPS đã cấu hình. Giữ khóa CA trên TX3.
 
-## Ba tab
+## Các trang chính
 
 | Tab | Nội dung |
 |---|---|
 | Tổng quan | CPU, RAM, đĩa, nhiệt độ, ASF, AdGuard Home và Tailscale |
 | Hệ thống | Hostname, múi giờ/NTP, radio, tối ưu và dịch vụ. Menu trên cùng có thao tác nguồn. |
-| Bảo trì | Sao lưu, Rclone, mã hóa, Recovery Key, lịch bảo trì, cập nhật và nhật ký |
+| Sao lưu | Rclone, mã hóa, Recovery Key và lịch sao lưu |
+| Bảo trì | Lịch bảo trì, cập nhật và nhật ký |
 
 **Làm mới** lấy dữ liệu của tab đang mở. Các tác vụ quản trị dài hiển thị tiến độ ở cuối màn hình.
 
@@ -90,3 +91,30 @@ WOL đã được kiểm tra và không có game/phim/truyền file/backup đang
 Sau lệnh, trạng thái kết nối được kiểm tra lại, không coi việc gửi lệnh
 là bằng chứng máy đã tắt. Các file cấu hình/khóa ngoài thư mục app cần
 được sao lưu và cấp lại riêng khi khôi phục TX3; không đưa khóa vào Git.
+
+## Module và thiết lập lần đầu từ v1.7.0
+
+Sau khi đăng nhập, mở **Quản lý module** để chọn Hiện, Ẩn hoặc Tắt tích hợp.
+Ẩn giữ quyền sử dụng API. Tắt chặn các thao tác tương ứng qua panel, không gỡ
+phần mềm, không thay đổi chế độ khởi động systemd hoặc ngừng backup theo lịch.
+Module chưa cài hiển thị lệnh tham khảo để chạy bằng sudo trong bộ cài đã xác minh.
+ASF, AdGuard, Tailscale, router, NAS và sao lưu có trang riêng. Monitor, vnStat
+và tối ưu được lồng trong Tổng quan hoặc Hệ thống. Trạng thái dịch vụ không
+quyết định sự tồn tại của tab. Menu ☰ thu gọn sidebar và mở menu điện thoại.
+
+Trên bản cài mới, chạy `sudo bash tx3-install.sh install --interactive` từ thư mục
+suite. Nếu chọn panel, nhập IPv4 NAS, prefix, MAC và IP router hoặc để trống.
+Không ghi đè thiết lập đã có. Hoàn tất lựa chọn trong lần đăng nhập đầu.
+Máy cũ chưa có modules.json cũng hiển thị trang này một lần. NAS mặc định tắt
+nếu không có MAC cũ. Trường MAC trống chỉ dùng tệp MAC cũ cho IP NAS gốc.
+Địa chỉ Tailscale của NAS là tùy chọn, được dùng cho liên kết Web UI khi truy
+cập panel bằng tên miền .ts.net. Không đổi địa chỉ quản trị thật của NAS.
+Kiểm tra lại host key và quyền SSH khi thay NAS. Đổi IP hoặc cổng SSH cũng phải
+cập nhật known_hosts đúng định dạng OpenSSH. Khóa không nằm trong modules.json.
+
+Tệp /var/lib/tx3-panel/modules.json thuộc tx3-panel, mode 0600, schema 1.
+Nó được lưu riêng khỏi mã OTA và thuộc danh sách backup tùy chọn. Khôi phục
+cấu hình trên máy khác cần kiểm tra lại địa chỉ mạng trước khi điều khiển.
+Nếu tệp không hợp lệ, panel chặn tích hợp và báo lỗi. Sao lưu tệp lỗi rồi
+di chuyển nó ra ngoài thư mục trạng thái để thiết lập lại. Không sửa manifest
+cài đặt để thay đổi lựa chọn giao diện. Không đưa mật khẩu vào tệp cấu hình.
