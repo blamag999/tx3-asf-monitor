@@ -108,6 +108,14 @@ jobs:
         if: steps.version.outputs.publish == 'true' && inputs.run_tests
         run: python3 -B -m unittest discover -s control-panel/tests -v
 
+      - name: Prepare regression test dependencies
+        if: steps.version.outputs.publish == 'true' && inputs.run_tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tx3-test-venv"
+          "$RUNNER_TEMP/tx3-test-venv/bin/python" -m pip --disable-pip-version-check install --only-binary=:all: -r backup/aes-requirements.txt
+          "$RUNNER_TEMP/tx3-test-venv/bin/python" -c 'import pyzipper'
+          echo "$RUNNER_TEMP/tx3-test-venv/bin" >> "$GITHUB_PATH"
+
       - name: Test the suite installers
         if: steps.version.outputs.publish == 'true' && inputs.run_tests
         run: |
