@@ -232,8 +232,8 @@ def collect_tailscale() -> dict[str, Any]:
         }
 
 
-def collect_home_server(config, adguard_data: dict[str, Any] | None = None) -> dict[str, Any]:
+def collect_home_server(config, adguard_data: dict[str, Any] | None = None, enabled=lambda _: True, router="") -> dict[str, Any]:
     return {
-        "cr8806": collect("CR8806", lambda: collect_cr8806(config(), adguard_data), {"state": "unavailable"}),
-        "tailscale": collect("Tailscale", collect_tailscale, {"state": "unavailable"}),
+        "cr8806": collect("CR8806", lambda: collect_cr8806({"router_host":router} if router else config(), adguard_data), {"state": "unavailable"}) if enabled("router") else {},
+        "tailscale": collect("Tailscale", collect_tailscale, {"state": "unavailable"}) if enabled("tailscale") else {},
     }

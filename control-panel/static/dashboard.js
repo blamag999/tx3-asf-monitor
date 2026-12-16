@@ -65,6 +65,7 @@ function serviceName(unit) {
     case "tx3-asf-monitor.timer": return t("telemetrySchedule");
     case "tx3-backup.timer": return t("backupSchedule");
     case "AdGuardHome.service": return "AdGuard Home";
+    case "vnstat.service": return "vnStat";
     default: return unit;
   }
 }
@@ -361,12 +362,12 @@ function render() {
   rows("thermal", thermal.map(zone => [zone.label, zone.celsius.toLocaleString(language) + " °C"]));
   const tail = addresses.filter(link => link.interface.startsWith("tailscale"));
   el("tailscale-ip").textContent = (tail.find(link => !link.address.includes(":")) || tail[0])?.address || "—";
-  renderActivity(services, activity);
+  renderActivity(Object.fromEntries(Object.entries(services).filter(([unit]) => unitVisible(unit))), activity);
   const backup = activity?.backup;
-  rows("system-summary", [[t("hostname"),hostname || "—"],["IP LAN",primary?.address || "—"],["Tailscale",el("tailscale-ip").textContent],[t("lastBackup"),backup ? (t(backup.state)||t("unknown"))+" · "+(timestamp(backup.at)?.textContent||"—") : "—"]]);
-  renderAdguard(adguard);
+  rows("system-summary", [[t("hostname"),hostname || "—"],["IP LAN",primary?.address || "—"],...(moduleVisible("tailscale") ? [["Tailscale",el("tailscale-ip").textContent]] : []),...(moduleVisible("backup") ? [[t("lastBackup"),backup ? (t(backup.state)||t("unknown"))+" · "+(timestamp(backup.at)?.textContent||"—") : "—"]] : [])]);
+  if (moduleVisible("adguard")) renderAdguard(adguard);
   renderHomeServer(current.home_server || {});
-  renderAsf(current.asf, services["asf.service"]);
+  if (moduleVisible("asf")) renderAsf(current.asf, services["asf.service"]);
   el("cpu-meter").value = Number.isFinite(cpu.percent) ? cpu.percent : 0;
   el("ram-summary-meter").value = ram?.total ? 100 * ram.used / ram.total : 0;
   el("ram-summary").textContent = ram?.total ? bytes(ram.used) + " / " + bytes(ram.total) : "—";
@@ -476,7 +477,7 @@ document.addEventListener("panel-language", renderNas);
 document.addEventListener("panel-session", () => { nasReady = null; nasMessage = null; renderNas(); });
 
 async function refresh() {
-  if (!csrf || loading || document.hidden || el("dashboard").hidden) return;
+  if (!moduleState || !csrf || loading || document.hidden || el("dashboard").hidden) return;
   loading = true;
   const session = csrf;
   try {
@@ -496,7 +497,7 @@ async function refresh() {
       render();
       renderFreshness();
       showNotice(null);
-      await refreshNas(session);
+      if (moduleVisible("nas") && ["overview","nas"].includes(selectedPage)) await refreshNas(session);
     } else {
       latestRefreshFailed = true;
       renderFreshness();

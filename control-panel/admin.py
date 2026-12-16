@@ -84,6 +84,8 @@ def dashboard_activity(states):
         if states.get(unit) == "active":
             fields = systemd_clock(unit, "Timer", "NextElapseUSecRealtime", "NextElapseUSecMonotonic")
             schedules[unit] = timer_next(fields, now, monotonic)
+    if "tx3-backup.timer" not in states:
+        return {"schedules": schedules, "backup": None, "timezone": None}
     unit = "tx3-backup.service"
     lines = query([SYSTEMCTL, "show", unit, "-p", "ActiveState", "-p", "Result", "-p", "ExecMainStatus"])
     fields = dict(line.split("=", 1) for line in lines if "=" in line)

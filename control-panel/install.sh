@@ -161,7 +161,7 @@ if [[ -n $restore ]]; then
 else
     chmod 755 "$stage"
     install -d -m 755 "$stage/static"
-    install -m 644 access.py asf_summary.py adguard.py adguard_toggle.py backup_ops.py cmdlog.py configure.py admin.py home_server.py nas.py maintenance.py optimization_ops.py resources.py server.py helper.py system_auth.py update.py VERSION "$stage/"
+    install -m 644 access.py asf_summary.py adguard.py adguard_toggle.py backup_ops.py cmdlog.py configure.py admin.py home_server.py nas.py panel_modules.py maintenance.py optimization_ops.py resources.py server.py helper.py system_auth.py update.py VERSION "$stage/"
     install -m 644 static/* "$stage/static/"
     install -m 644 install.sh "$stage/"
     (cd "$stage"; /usr/bin/python3 -I -B -c 'import sys; sys.path.insert(0, "."); import server, admin, helper, home_server, backup_ops, optimization_ops, update')

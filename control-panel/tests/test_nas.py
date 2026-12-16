@@ -47,6 +47,11 @@ class NasTest(unittest.TestCase):
 
 
 class NasApiTest(unittest.TestCase):
+    def setUp(self):
+        gate = patch.object(nas.panel_modules, "enabled", return_value=True)
+        gate.start()
+        self.addCleanup(gate.stop)
+
     def handler(self, payload):
         import server
         handler = object.__new__(server.Handler)

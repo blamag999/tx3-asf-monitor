@@ -23,6 +23,7 @@ from admin import ARCHIVE, dashboard_activity, inventory, validate
 import cmdlog
 import home_server
 import nas
+import panel_modules as modules
 import maintenance as maint
 from resources import Resources
 from system_auth import USERNAME
@@ -38,6 +39,7 @@ LOGIN_IDLE_RESET = 60
 LOGIN_TRACKED_SOURCES = 256
 STATIC_ROOT = Path(__file__).with_name("static")
 ASSETS = {
+    "/modules.js": ("modules.js", "text/javascript; charset=utf-8"),
     "/": ("index.html", "text/html; charset=utf-8"),
     "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
     "/admin.js": ("admin.js", "text/javascript; charset=utf-8"),
@@ -168,7 +170,9 @@ class Panel(HTTPServer):
         self.home_server_at = 0
 
     def sample_adguard(self, now):
-        if now - self.adguard_at >= 5:
+        if not modules.enabled("adguard"):
+            self.adguard = None
+        elif now - self.adguard_at >= 5:
             self.adguard = home_server.collect("AdGuard", adguard_summary, None)
             self.adguard_at = now
 
@@ -180,7 +184,7 @@ class Panel(HTTPServer):
                 "Home Server",
                 lambda: home_server.collect_home_server(
                     lambda: helper_request(self.helper_path, {"action": "home-config"}, timeout=2)["config"],
-                    self.adguard,
+                    self.adguard, modules.enabled, modules.read()["network"]["router"],
                 ),
                 {"cr8806": {"state": "unavailable"}, "tailscale": {"state": "unavailable"}},
             )
@@ -192,16 +196,18 @@ class Panel(HTTPServer):
         if self.snapshot is None or now - self.sampled_at >= 2:
             self.snapshot = self.resources.snapshot()
             self.sampled_at = now
-        services = self.snapshot["services"]
+        services = {k:v for k,v in self.snapshot["services"].items()
+                    if k not in modules.UNITS or modules.enabled(modules.UNITS[k])}
         if now - self.activity_at >= 20:
             self.activity = home_server.collect("Service activity", lambda: dashboard_activity(services), None)
             self.activity_at = now
         if now - self.asf_at >= 30:
             self.asf = (home_server.collect("ASF", panel_summary, None)
-                        if services.get("asf.service") == "active" else None)
+                        if modules.enabled("asf") and services.get("asf.service") == "active" else None)
             self.asf_at = now
         home = self.home_server_snapshot()
         return self.snapshot | {
+            "services": services,
             "activity": self.activity,
             "adguard": self.adguard,
             "asf": self.asf,
@@ -330,7 +336,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"csrf": csrf, "username": username})
         if not account_request(self.server.panel.helper_path, "pam-authorize", username):
             return self.reject(403)
+        if self.path == "/api/modules":
+            return self.reply(200, {"config": modules.read(), "available": sorted(modules.available())})
+        if self.path == "/api/optimization" and not modules.enabled("optimization"):
+            return self.reject(404)
+        if self.path.startswith("/api/backup/") and not modules.enabled("backup"):
+            return self.reject(404)
         if self.path == "/api/nas":
+            if not modules.enabled("nas"):
+                return self.reject(404)
             return self.reply(200, nas.status())
         if self.path in ("/api/updates", "/api/updates/local"):
             return self.reply(200, update_info(check_github=self.path == "/api/updates"))
@@ -401,7 +415,25 @@ class Handler(BaseHTTPRequestHandler):
             del self.server.panel.sessions[token]
             logging.info("session ended")
             return self.reply(200, {}, self.cookie("", 0))
+        if self.path == "/api/modules":
+            username = self.server.panel.sessions[token][3]
+            if not account_request(self.server.panel.helper_path, "pam-authorize", username):
+                return self.reject(403)
+            try:
+                modules.save(self.body())
+            except (ValueError, TypeError, TimeoutError):
+                return self.reject(400)
+            except OSError:
+                return self.reject(500)
+            panel = self.server.panel
+            panel.snapshot = None
+            panel.home_server_data = panel.asf = panel.adguard = panel.activity = None
+            panel.asf_at = panel.adguard_at = panel.activity_at = -60
+            logging.info("module preferences saved by %s", username)
+            return self.reply(200, {"saved": True})
         if self.path == "/api/nas":
+            if not modules.enabled("nas"):
+                return self.reject(404)
             username = self.server.panel.sessions[token][3]
             if not account_request(self.server.panel.helper_path, "pam-authorize", username):
                 return self.reject(403)
@@ -430,6 +462,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             data = self.body()
             validate(data)
+            module = modules.job_module(data)
+            if module and not modules.enabled(module):
+                return self.reject(403)
         except (ValueError, TypeError, TimeoutError):
             return self.reject(400)
         username = self.server.panel.sessions[token][3]

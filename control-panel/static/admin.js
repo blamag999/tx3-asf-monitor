@@ -687,7 +687,7 @@ function renderSystem(renderSettings = true) {
       toggle("ntp", tr("ntp"), ["yes", "no"].includes(admin.time?.NTP) ? admin.time.NTP === "yes" : null,
         value => runAction("ntp", {value}, tr("ntp"), true))
     );
-    const rows = admin.units.filter(unit => unit.managed).map(unit => {
+    const rows = admin.units.filter(unit => unit.managed && unitVisible(unit.unit)).map(unit => {
       const name = serviceName(unit.unit);
       const label = node("strong", name);
       label.title = unit.unit;
@@ -703,8 +703,8 @@ function renderSystem(renderSettings = true) {
     });
     el("admin-services").replaceChildren(
       sectionTable([tr("serviceName"), tr("runningColumn"), tr("enabled"), ""], rows),
-      toggle("adguard-telemetry", tr("adguardTelemetry"), admin.adguardTelemetry === true,
-        value => runAction("adguard-toggle", {value}, tr("adguardTelemetry"), true))
+      ...(moduleVisible("adguard") ? [toggle("adguard-telemetry", tr("adguardTelemetry"), admin.adguardTelemetry === true,
+        value => runAction("adguard-toggle", {value}, tr("adguardTelemetry"), true))] : [])
     );
   }
   el("admin-wireless").replaceChildren(...["wifi", "bluetooth"].map(id => {
@@ -997,13 +997,16 @@ function renderRecovery() {
 
 function renderActivePage() {
   document.querySelectorAll("[data-admin]").forEach(item => { item.textContent = tr(item.dataset.admin); });
-  el("page-title").textContent = selectedPage === "overview" ? t("overview") : tr(selectedPage);
+  el("page-title").textContent = selectedPage === "overview" ? t("overview") : moduleLabels()[selectedPage] || tr(selectedPage);
   if (selectedPage === "system") renderSystem();
-  if (selectedPage === "maintenance") {
+  if (selectedPage === "modules") moduleForm();
+  if (selectedPage === "backup") {
     renderBackups();
     renderRclone();
     renderEncryption();
     renderRecovery();
+  }
+  if (selectedPage === "maintenance") {
     renderMaintenance();
     renderUpdates();
     if (el("command-log-details").open) renderLogs();
@@ -1021,7 +1024,7 @@ function schedulePrefetch() {
   clearTimeout(prefetchTimer);
   const session = csrf;
   prefetchTimer = setTimeout(async () => {
-    if (!session || csrf !== session || document.hidden || task || pageRequests.size) return;
+    if (!session || csrf !== session || document.hidden || task || pageRequests.size || selectedPage==="modules") return;
     for (const page of ["system", "maintenance"]) {
       if (csrf !== session || document.hidden || task || pageRequests.size) return;
       if (page !== selectedPage && !pageLoadedAt.has(page)) await refreshPage({page, background: true});
@@ -1034,12 +1037,13 @@ async function refreshPage({page = selectedPage, force = false, background = fal
   const pending = pageRequests.get(page);
   if (pending && afterMutation) await pending;
   if (csrf !== session || !session || document.hidden || pageRequests.has(page)) return;
-  if (page !== "overview" && !force && Date.now() - (pageLoadedAt.get(page) || 0) < pageCacheMs) {
+  if (!Object.hasOwn(moduleCards,page) && page !== "overview" && !force && Date.now() - (pageLoadedAt.get(page) || 0) < pageCacheMs) {
     if (page === "maintenance" && !background && !updateState) loadUpdates();
     return;
   }
   const request = (async () => {
-    if (page === "overview") return refresh();
+    if (page === "modules") return;
+    if (page === "overview" || Object.hasOwn(moduleCards,page)) return refresh();
     const reads = page === "system" ? [
       ["/api/admin", data => { admin = data; }, () => renderSystem()],
       ["/api/optimization", data => { optimization = data; }, () => renderSystem(false)]
@@ -1050,6 +1054,12 @@ async function refreshPage({page = selectedPage, force = false, background = fal
       ["/api/maintenance", data => { maintState = data; }, renderMaintenance],
       ["/api/backup/remotes", data => { rcloneState = data; }, renderRclone]
     ];
+    for (let i=reads.length-1;i>=0;i--) {
+      const path=reads[i][0];
+      if ((path==="/api/optimization" && !moduleVisible("optimization")) ||
+          (path.startsWith("/api/backup/") && page!=="backup") ||
+          (path==="/api/maintenance" && page!=="maintenance")) reads.splice(i,1);
+    }
     async function read([path, store, render]) {
       try {
         const data = await readPanel(path);
@@ -1101,6 +1111,7 @@ function switchPage(page) {
   el("system-cards").hidden = page !== "system";
   el("maintenance-cards").hidden = page !== "maintenance";
   el("command-log-details").hidden = page !== "maintenance";
+  moduleLayout(page);
   el("page-header").hidden = !csrf;
   el("page-tools").hidden = !csrf;
   el("sections").hidden = !csrf;
@@ -1120,9 +1131,10 @@ function switchPage(page) {
 
 el("overview-tab").addEventListener("click", () => switchPage("overview"));
 document.querySelectorAll("[data-page]").forEach(btn => btn.addEventListener("click", () => switchPage(btn.dataset.page)));
-el("refresh").addEventListener("click", () => refreshPage({force: true}));
+el("refresh").addEventListener("click", () => selectedPage==="modules" ? loadModules(csrf) : refreshPage({force: true}));
 document.addEventListener("panel-language", () => {
   const page = selectedPage;
+  moduleNav(); moduleLayout(page);
   const label = el("page-menu").querySelector("button");
   if (label) { label.title = tr("menu"); label.setAttribute("aria-label", tr("menu")); }
   renderActivePage();
@@ -1143,7 +1155,11 @@ document.addEventListener("panel-session", () => {
     firstPassword = recoveryFailed = false;
     el("command-log-details").open = false;
   }
-  switchPage("overview");
+  moduleState = null;
+  if (csrf) {
+    el("dashboard").hidden = true;
+    loadModules(csrf,true);
+  } else switchPage("overview");
 });
 
 function updateProtectionButton() {
