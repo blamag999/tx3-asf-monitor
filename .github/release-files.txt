@@ -34,6 +34,7 @@ control-panel/helper.py
 control-panel/home_server.py
 control-panel/install.sh
 control-panel/maintenance.py
+control-panel/nas.py
 control-panel/optimization_ops.py
 control-panel/resources.py
 control-panel/server.py
@@ -54,6 +55,7 @@ control-panel/tests/test_cmdlog.py
 control-panel/tests/test_core.py
 control-panel/tests/test_cp_v8_integration.py
 control-panel/tests/test_maintenance.py
+control-panel/tests/test_nas.py
 control-panel/tests/test_resources.py
 control-panel/tests/test_update.py
 control-panel/update.py

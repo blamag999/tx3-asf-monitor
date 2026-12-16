@@ -2,6 +2,10 @@
 
 const translations = {
   vi: {
+    nasWake:"Bật NAS", nasOff:"Tắt NAS", nasOnline:"Online", nasUnknown:"Không kết nối",
+    nasConfirm:"Tắt NAS? Hãy đóng game, phim và các tác vụ ghi dữ liệu trước.",
+    nasSent:"Đã gửi lệnh; kiểm tra lại trạng thái.", nasFailed:"Không xác nhận được lệnh.",
+    nasSetup:"Cần cấu hình MAC WOL hoặc khóa SSH.",
     login: "Đăng nhập", logout: "Đăng xuất", username: "Tên người dùng", password: "Mật khẩu",
     asfCards:"Card còn lại", asfQueue:"Game chờ", asfRemaining:"Ước tính còn lại", asfRuntime:"Thời gian chạy ASF", asfCurrent:"Game đang farm", asfFarming:"Đang farm", asfPaused:"Tạm dừng", asfIdle:"Đang chờ", asfEmpty:"Không có game đang farm",
     telemetrySchedule: "Lịch gửi số liệu TX3", backupSchedule: "Lịch sao lưu",
@@ -26,6 +30,10 @@ const translations = {
     adguardApiUnavailable: "Không kết nối được API AdGuard Home."
   },
   en: {
+    nasWake:"Wake NAS", nasOff:"Shut down NAS", nasOnline:"Online", nasUnknown:"Unreachable",
+    nasConfirm:"Shut down NAS? Close games, movies and write operations first.",
+    nasSent:"Command sent; check status again.", nasFailed:"Command not acknowledged.",
+    nasSetup:"Configure WOL MAC or SSH key.",
     login: "Sign in", logout: "Sign out", username: "Username", password: "Password",
     asfCards:"Cards left", asfQueue:"Queued games", asfRemaining:"Estimated remaining", asfRuntime:"ASF uptime", asfCurrent:"Farming now", asfFarming:"Farming", asfPaused:"Paused", asfIdle:"Idle", asfEmpty:"No games farming",
     telemetrySchedule: "TX3 telemetry schedule", backupSchedule: "Backup schedule",
@@ -427,6 +435,46 @@ function setSession(session) {
   document.dispatchEvent(new Event("panel-session"));
 }
 
+let nasBusy = false;
+let nasReady = null;
+let nasMessage = null;
+function renderNas() {
+  el("nas-state").textContent = nasReady ? t(nasReady.reachable ? "nasOnline" : "nasUnknown") : "—";
+  el("nas-state").className = "badge " + (nasReady?.reachable ? "good" : "neutral");
+  el("nas-wake").disabled = nasBusy || !nasReady?.wake_ready || nasReady.reachable;
+  el("nas-off").disabled = nasBusy || !nasReady?.shutdown_ready || !nasReady.reachable;
+  el("nas-note").textContent = nasMessage ? t(nasMessage) :
+    nasReady && (!nasReady.wake_ready || !nasReady.shutdown_ready) ? t("nasSetup") : "";
+}
+async function refreshNas(session) {
+  try {
+    const response = await fetch("/api/nas", {signal: AbortSignal.timeout(5000)});
+    const data = response.ok ? await response.json() : null;
+    if (csrf === session) { nasReady = data; renderNas(); }
+  } catch { if (csrf === session) { nasReady = null; renderNas(); } }
+}
+async function nasCommand(action) {
+  if (!csrf || nasBusy || (action === "shutdown" && !window.confirm(t("nasConfirm")))) return;
+  const session = csrf;
+  nasBusy = true;
+  nasMessage = null;
+  renderNas();
+  try {
+    const response = await fetch("/api/nas", {method:"POST",
+      headers:{"Content-Type":"application/json","X-CSRF-Token":session},
+      body:JSON.stringify({action,confirmed:true}), signal:AbortSignal.timeout(12000)});
+    if (csrf === session) nasMessage = response.ok ? "nasSent" : "nasFailed";
+  } catch { if (csrf === session) nasMessage = "nasFailed"; }
+  finally {
+    nasBusy = false;
+    if (csrf === session) { await refreshNas(session); renderNas(); }
+  }
+}
+el("nas-wake").addEventListener("click", () => nasCommand("wake"));
+el("nas-off").addEventListener("click", () => nasCommand("shutdown"));
+document.addEventListener("panel-language", renderNas);
+document.addEventListener("panel-session", () => { nasReady = null; nasMessage = null; renderNas(); });
+
 async function refresh() {
   if (!csrf || loading || document.hidden || el("dashboard").hidden) return;
   loading = true;
@@ -448,6 +496,7 @@ async function refresh() {
       render();
       renderFreshness();
       showNotice(null);
+      await refreshNas(session);
     } else {
       latestRefreshFailed = true;
       renderFreshness();
